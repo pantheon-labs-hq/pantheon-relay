@@ -27,6 +27,14 @@ export async function getLimits(env: Env, now: number): Promise<Limits> {
 export function forgetLimitsCache() { cached = null; }
 
 export const dayKey = (now: number) => new Date(now).toISOString().slice(0, 10);
+// Every day and week key a key's counts can still have (the cron keeps 14 days, run daily): for reading or deleting
+// one key's counts through the table's key (day, who, what) instead of reading the whole table.
+export function countKeys(now: number): string[] {
+  const out: string[] = [];
+  for (let i = -1; i <= 16; i++) out.push(dayKey(now - i * DAY));
+  for (let i = -1; i <= 3; i++) out.push(weekKey(now - i * 7 * DAY));
+  return [...new Set(out)];
+}
 export function weekKey(now: number) {
   const d = new Date(now), day = (d.getUTCDay() + 6) % 7;   // Monday = 0
   return 'w' + new Date(now - day * DAY).toISOString().slice(0, 10);
