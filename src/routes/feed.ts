@@ -12,6 +12,11 @@ import { hubFor, notifyAll, versionsOf } from '../hub';
 import type { Ctx } from '../router';
 
 const MAX_PER_CALL = 50;
+// (Cost pass, 2026-12-20, the lead's call) A slotted envelope that lapses within this of its publishing is a status,
+// as presence is (a slot, 15 minutes, made by Pantheon from the game, nothing typed): it gets no send-log entry, which
+// was 3 of its 8 rows written. Anything typed (squad posts, help lines) lasts an hour or more and keeps its entry. While
+// such a status is in the feed, a report naming its hash is still recorded, from the feed row (POST /v1/report).
+export const STATUS_MS = 20 * 60000;
 
 async function tellReaders(c: Ctx, owner: string, scopes: string[]) {
   await hubFor(c.env, owner).bumpVersion('f:' + owner);
@@ -61,8 +66,10 @@ export async function postPublish(c: Ctx) {
     }
     if (!replaced) stmts.push(db.prepare('INSERT OR IGNORE INTO feed (owner, id, scope, epoch, slot, rt, exp, size, body, r2, hash, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)')
       .bind(caller.fp, e.id, e.to, e.ep, e.slot || null, c.now, exp, r.text.length, body, r2, hash));
-    stmts.push(db.prepare('INSERT OR IGNORE INTO sendlog (env_hash, fp, dev, sess, rt, keep_until) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(hash, caller.fp, caller.dev, caller.tok.slice(0, 32), c.now, c.now + 30 * DAY));
+    if (!(e.slot && e.exp > 0 && e.exp - c.now <= STATUS_MS)) {
+      stmts.push(db.prepare('INSERT OR IGNORE INTO sendlog (env_hash, fp, dev, sess, rt, keep_until) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(hash, caller.fp, caller.dev, caller.tok.slice(0, 32), c.now, c.now + 30 * DAY));
+    }
     scopes.add(e.to);
     results.push({ id: e.id, ok: true, rt: c.now, hash });
   }

@@ -137,7 +137,7 @@ it('measures each route on 1,000 keys with 50 friends each', async () => {
   await measure('POST /v1/acl (a new scope, 50 readers)', 1, () => callW('POST', '/v1/acl', { as: P[0], body: { scopes: [{ scope, readers: friendsOf0 }] } }), 200);
   await measure('POST /v1/acl (the same list again)', 3, () => callW('POST', '/v1/acl', { as: P[0], body: { scopes: [{ scope, readers: friendsOf0 }] } }), 200);
   await measure('POST /v1/acl (one reader added)', 1, () => callW('POST', '/v1/acl', { as: P[0], body: { scopes: [{ scope, readers: [...friendsOf0, P[8].fp] }] } }), 200);
-  await measure('POST /v1/publish (presence: replaces its slot)', 20, () => callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: scopeEnv(P[0], scope, SLOT('presence'), 512, NOW) }] } }), 200);
+  await measure('POST /v1/publish (presence: replaces its slot)', 20, () => callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: { ...scopeEnv(P[0], scope, SLOT('presence'), 512, NOW), exp: NOW + 15 * 60000 } }] } }), 200);
   await measure('POST /v1/publish (8 parts, new slots)', 3, (i) => callW('POST', '/v1/publish', { as: P[0], body: { envs: Array.from({ length: 8 }, (_, k) => ({ env: scopeEnv(P[0], scope, SLOT('part' + i + '_' + k), 2048, NOW) })) } }), 200);
   // A 304 alone: the tag is fetched first, outside the measurement.
   const feedTag = await (async () => { const r = await callW('GET', '/v1/feed/' + P[0].fp, { as: P[1] }); await r.arrayBuffer(); return r.headers.get('etag') || ''; })();
@@ -150,13 +150,13 @@ it('measures each route on 1,000 keys with 50 friends each', async () => {
   })();
   await measure('POST /v1/feeds (50 friends, none changed)', 10, () => callW('POST', '/v1/feeds', { as: P[1], body: feedsTags }), 200);
   await measure('POST /v1/feeds (50 friends, 1 changed)', 1, async () => {
-    await callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: scopeEnv(P[0], scope, SLOT('presence'), 512, NOW) }] } });
+    await callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: { ...scopeEnv(P[0], scope, SLOT('presence'), 512, NOW), exp: NOW + 15 * 60000 } }] } });
     acc = fresh();   // the publish is not part of this
     return callW('POST', '/v1/feeds', { as: P[1], body: feedsTags });
   }, 200);
   await measure('GET /v1/feed/:fp (whole, a friend)', 10, () => callW('GET', '/v1/feed/' + P[0].fp, { as: P[1] }), 200);
   await measure('GET /v1/feed/:fp?after= (one new)', 10, async () => {
-    await callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: scopeEnv(P[0], scope, SLOT('presence'), 512, NOW) }] } });
+    await callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: { ...scopeEnv(P[0], scope, SLOT('presence'), 512, NOW), exp: NOW + 15 * 60000 } }] } });
     return callW('GET', '/v1/feed/' + P[0].fp + '?after=' + (NOW - 1) + '.', { as: P[1] });
   });
   await measure('POST /v1/send (1 envelope)', 20, () => callW('POST', '/v1/send', { as: P[0], body: { envs: [{ env: sealTo(P[0], P[1].box, 512, NOW) }] } }), 200);

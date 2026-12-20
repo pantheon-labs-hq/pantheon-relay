@@ -48,6 +48,10 @@ export async function postReport(c: Ctx) {
     if (s) {
       record = JSON.stringify({ sender: s.fp, dev: s.dev, rt: s.rt, matchesTarget: true });
       await c.env.DB.prepare('UPDATE sendlog SET keep_until = ? WHERE fp = ? AND env_hash = ?').bind(c.now + 365 * DAY, o.target, hash).run();
+    } else {
+      // A status (presence) has no send-log entry; while it is in the target's feed, its row says who published it.
+      const f = await c.env.DB.prepare('SELECT rt FROM feed WHERE owner = ? AND hash = ? AND deleted = 0').bind(o.target, hash).first<{ rt: number }>();
+      if (f) record = JSON.stringify({ sender: o.target, dev: null, rt: f.rt, matchesTarget: true, from: 'feed' });
     }
   }
   const r = await c.env.DB.prepare('INSERT INTO reports (target, by_fp, reason, lane, note, env_hash, evidence, record, t, weight, ip_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
