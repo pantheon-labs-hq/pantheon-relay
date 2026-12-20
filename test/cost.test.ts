@@ -22,8 +22,12 @@ describe('statements use an index', () => {
   it('the cron: counts by day range, acks of expiring mail through mail_exp', async () => {
     expect(await plan('DELETE FROM counts WHERE day < ?', '2026-12-01')).toMatch(/INDEX|PRIMARY KEY/);
     expect(await plan("DELETE FROM counts WHERE day >= 'w' AND day < ?", 'w2026-12-01')).toMatch(/INDEX|PRIMARY KEY/);
-    expect(await plan('DELETE FROM mail_ack WHERE EXISTS (SELECT 1 FROM mail m WHERE m.exp <= ?1 AND m.to_fp = mail_ack.to_fp AND m.id = mail_ack.id)', T0))
-      .toMatch(/mail_ack/);
+    const acks = await plan('DELETE FROM mail_ack WHERE (to_fp, id) IN (SELECT to_fp, id FROM mail WHERE exp <= ?1)', T0);
+    expect(acks).not.toMatch(/SCAN mail_ack|SCAN mail(?!_)/);
+    expect(acks).toMatch(/mail_exp/);
+  });
+  it('a report: the open reports on its target through reports_target', async () => {
+    expect(await plan("SELECT 1 FROM reports WHERE target = ? AND ip_day = ? AND state = 'open'", FP, 'x')).toMatch(/INDEX reports_target/);
   });
 });
 

@@ -137,11 +137,9 @@ it('measures each route on 1,000 keys with 50 friends each', async () => {
   await measure('POST /v1/acl (a scope, 50 readers)', 3, () => callW('POST', '/v1/acl', { as: P[0], body: { scopes: [{ scope, readers: friendsOf0 }] } }), 200);
   await measure('POST /v1/publish (presence: replaces its slot)', 20, () => callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: scopeEnv(P[0], scope, SLOT('presence'), 512, NOW) }] } }), 200);
   await measure('POST /v1/publish (8 parts, new slots)', 3, (i) => callW('POST', '/v1/publish', { as: P[0], body: { envs: Array.from({ length: 8 }, (_, k) => ({ env: scopeEnv(P[0], scope, SLOT('part' + i + '_' + k), 2048, NOW) })) } }), 200);
-  await measure('GET /v1/feed/:fp (304)', 20, async () => {
-    const r = await callW('GET', '/v1/feed/' + P[0].fp, { as: P[1] }); const etag = r.headers.get('etag') || ''; await r.arrayBuffer();
-    acc = { ...acc, read: acc.read, written: acc.written };   // the first call fills the tag; counted too (as Pantheon makes it once)
-    return callW('GET', '/v1/feed/' + P[0].fp, { as: P[1], headers: { 'if-none-match': etag } });
-  });
+  // A 304 alone: the tag is fetched first, outside the measurement.
+  const feedTag = await (async () => { const r = await callW('GET', '/v1/feed/' + P[0].fp, { as: P[1] }); await r.arrayBuffer(); return r.headers.get('etag') || ''; })();
+  await measure('GET /v1/feed/:fp (304)', 20, () => callW('GET', '/v1/feed/' + P[0].fp, { as: P[1], headers: { 'if-none-match': feedTag } }), 304);
   await measure('GET /v1/feed/:fp (whole, a friend)', 10, () => callW('GET', '/v1/feed/' + P[0].fp, { as: P[1] }), 200);
   await measure('GET /v1/feed/:fp?after= (one new)', 10, async () => {
     await callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: scopeEnv(P[0], scope, SLOT('presence'), 512, NOW) }] } });
@@ -149,10 +147,8 @@ it('measures each route on 1,000 keys with 50 friends each', async () => {
   });
   await measure('POST /v1/send (1 envelope)', 20, () => callW('POST', '/v1/send', { as: P[0], body: { envs: [{ env: sealTo(P[0], P[1].box, 512, NOW) }] } }), 200);
   await measure('POST /v1/send (7 envelopes, 7 friends)', 5, () => callW('POST', '/v1/send', { as: P[0], body: { envs: P.slice(1, 8).map(p => ({ env: sealTo(P[0], p.box, 512, NOW) })) } }), 200);
-  await measure('GET /v1/inbox (304)', 20, async () => {
-    const r = await callW('GET', '/v1/inbox', { as: P[2] }); const etag = r.headers.get('etag') || ''; await r.arrayBuffer();
-    return callW('GET', '/v1/inbox', { as: P[2], headers: { 'if-none-match': etag } });
-  });
+  const inboxTag = await (async () => { const r = await callW('GET', '/v1/inbox', { as: P[2] }); await r.arrayBuffer(); return r.headers.get('etag') || ''; })();
+  await measure('GET /v1/inbox (304)', 20, () => callW('GET', '/v1/inbox', { as: P[2], headers: { 'if-none-match': inboxTag } }), 304);
   await measure('GET /v1/inbox (with mail)', 10, () => callW('GET', '/v1/inbox', { as: P[1] }), 200);
   const inbox = (await (await callW('GET', '/v1/inbox', { as: P[1] })).json()) as { items: { id: string }[] };
   const ids = inbox.items.map(x => x.id);
