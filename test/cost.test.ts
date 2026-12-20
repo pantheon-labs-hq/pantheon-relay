@@ -2,7 +2,7 @@
 // use an index, never a whole-table scan, and the per-key reads and deletes of export and forget find their rows.
 import { describe, expect, it } from 'vitest';
 import { countKeys } from '../src/limits';
-import { call, E, j, ready, sealTo, T0, DAYMS } from './helpers';
+import { call, E, j, newId, ready, sealTo, T0, DAYMS } from './helpers';
 
 const plan = async (sql: string, ...args: unknown[]) =>
   (await E.DB.prepare('EXPLAIN QUERY PLAN ' + sql).bind(...args).all<{ detail: string }>()).results.map(r => r.detail).join(' | ');
@@ -41,5 +41,24 @@ describe('export and forget find every row of the key', () => {
     await call('POST', '/v1/forget', { as: a, token: null, body: {}, now: T0 + 1 });
     expect(await E.DB.prepare('SELECT 1 FROM counts WHERE who = ?').bind(a.fp).first()).toBeNull();
     void DAYMS;
+  });
+});
+
+describe('reader lists are written as a difference', () => {
+  it('an unchanged list writes nothing; a change adds and takes away only those readers', async () => {
+    const a = await ready('Ana');
+    const scope = newId(), r = (n: number) => n.toString(16).padStart(64, '0');
+    const post = async (readers: string[]) => expect((await call('POST', '/v1/acl', { as: a, body: { scopes: [{ scope, readers }] } })).status).toBe(200);
+    const rows = async () => (await E.DB.prepare('SELECT rowid, reader FROM acl WHERE owner = ? AND scope = ? ORDER BY reader').bind(a.fp, scope).all<{ rowid: number, reader: string }>()).results;
+    await post([r(1), r(2), r(3)]);
+    const first = await rows();
+    await post([r(3), r(2), r(1), r(1)]);
+    expect(await rows()).toEqual(first);                    // the same rows, not written again
+    await post([r(1), r(3), r(4)]);
+    const after = await rows();
+    expect(after.map(x => x.reader)).toEqual([r(1), r(3), r(4)]);
+    expect(after.filter(x => x.reader !== r(4))).toEqual(first.filter(x => x.reader !== r(2)));
+    await post([]);
+    expect(await rows()).toEqual([]);
   });
 });
