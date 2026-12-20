@@ -35,7 +35,8 @@
     "TERMS_URL": "",
     "CONTACT": "contact@pantheon-labs-hq.com",
     // Admin and moderator public keys (Ed25519, base64url, comma-separated). Public keys only, never private ones.
-    "ADMIN_KEYS": "",
+    // The owner's key on his PC, then the offline spare (kept away from the PC).
+    "ADMIN_KEYS": "Mx6QLwvQUsmB18WVt0kutAUgNTrO1wIxVxoi3GazHLU,vOFhaZmLHnenF4NboE5XQZ5DvPZ8Ta4f7jFpakv0Qcc",
     "MOD_KEYS": "",
     // The moderators' X25519 report key (base64url): reports' evidence is sealed to it on the reporter's PC.
     "REPORT_KEY": "",
