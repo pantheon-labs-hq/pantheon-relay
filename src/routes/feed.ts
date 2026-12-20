@@ -8,10 +8,15 @@ import { fail, json } from '../http';
 import { getLimits, take } from '../limits';
 import { FEED_MS, getKey, isNewKey, PAGE, putBody, readCursor, standingOf } from '../store';
 import { sessionAuth } from '../auth';
-import { hubFor, notifyAll } from '../hub';
+import { hubFor, notifyAll, versionsOf } from '../hub';
 import type { Ctx } from '../router';
 
 const MAX_PER_CALL = 50;
+// (Cost pass, 2026-12-20, the lead's call) A slotted envelope that lapses within this of its publishing is a status,
+// as presence is (a slot, 15 minutes, made by Pantheon from the game, nothing typed): it gets no send-log entry, which
+// was 3 of its 8 rows written. Anything typed (squad posts, help lines) lasts an hour or more and keeps its entry. While
+// such a status is in the feed, a report naming its hash is still recorded, from the feed row (POST /v1/report).
+export const STATUS_MS = 20 * 60000;
 
 async function tellReaders(c: Ctx, owner: string, scopes: string[]) {
   await hubFor(c.env, owner).bumpVersion('f:' + owner);
@@ -46,17 +51,25 @@ export async function postPublish(c: Ctx) {
   for (const r of envs) {
     const e = r.env, hash = await sha256Hex(r.text);
     const { body, r2 } = await putBody(c.env, r.text, hash);
+    const exp = Math.min(e.exp > 0 ? e.exp : Infinity, c.now + FEED_MS);
+    let replaced = false;
     if (e.slot) {
       const old = await db.prepare('SELECT id, r2 FROM feed WHERE owner = ? AND slot = ?').bind(caller.fp, e.slot).first<{ id: string, r2: string | null }>();
       if (old && old.id !== e.id) {
         if (old.r2 && old.r2 !== r2) oldR2.push(old.r2);
-        stmts.push(db.prepare('DELETE FROM feed WHERE owner = ? AND slot = ?').bind(caller.fp, e.slot));
+        // (Cost pass, 2026-12-20) The slot's row is rewritten in place: presence replaces its slot every few minutes,
+        // and a delete and an insert wrote 6 rows (the row and its 4 indexes) where an update writes fewer.
+        stmts.push(db.prepare('UPDATE OR IGNORE feed SET id = ?3, scope = ?4, epoch = ?5, rt = ?6, exp = ?7, size = ?8, body = ?9, r2 = ?10, hash = ?11, deleted = 0 WHERE owner = ?1 AND slot = ?2')
+          .bind(caller.fp, e.slot, e.id, e.to, e.ep, c.now, exp, r.text.length, body, r2, hash));
+        replaced = true;
       }
     }
-    stmts.push(db.prepare('INSERT OR IGNORE INTO feed (owner, id, scope, epoch, slot, rt, exp, size, body, r2, hash, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)')
-      .bind(caller.fp, e.id, e.to, e.ep, e.slot || null, c.now, Math.min(e.exp > 0 ? e.exp : Infinity, c.now + FEED_MS), r.text.length, body, r2, hash));
-    stmts.push(db.prepare('INSERT OR IGNORE INTO sendlog (env_hash, fp, dev, sess, rt, keep_until) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(hash, caller.fp, caller.dev, caller.tok.slice(0, 32), c.now, c.now + 30 * DAY));
+    if (!replaced) stmts.push(db.prepare('INSERT OR IGNORE INTO feed (owner, id, scope, epoch, slot, rt, exp, size, body, r2, hash, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)')
+      .bind(caller.fp, e.id, e.to, e.ep, e.slot || null, c.now, exp, r.text.length, body, r2, hash));
+    if (!(e.slot && e.exp > 0 && e.exp - c.now <= STATUS_MS)) {
+      stmts.push(db.prepare('INSERT OR IGNORE INTO sendlog (env_hash, fp, dev, sess, rt, keep_until) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(hash, caller.fp, caller.dev, caller.tok.slice(0, 32), c.now, c.now + 30 * DAY));
+    }
     scopes.add(e.to);
     results.push({ id: e.id, ok: true, rt: c.now, hash });
   }
@@ -67,22 +80,34 @@ export async function postPublish(c: Ctx) {
 }
 
 // POST /v1/acl { scopes: [ { scope, readers: [fp] } ] }: each scope's whole reader list (replaced).
+// (Cost pass, 2026-12-20) Pantheon sends every list with each share (every 6 hours, and when a reader is added), almost
+// always unchanged. Deleting and adding every row wrote about 180 rows for a list of 50; now only readers added or
+// taken away are written, and only the readers of a changed list are told.
 export async function postAcl(c: Ctx) {
   const caller = await sessionAuth(c.env, c.req, c.now);
   const o = c.json();
   const list = Array.isArray(o.scopes) ? o.scopes as { scope: unknown, readers: unknown }[] : [];
   if (!list.length || list.length > 32) fail(400, 'bad_request', 'Send 1 to 32 scopes in "scopes".');
   const max = (await getLimits(c.env, c.now)).max_friends;
-  const db = c.env.DB, stmts: D1PreparedStatement[] = [];
+  const db = c.env.DB, stmts: D1PreparedStatement[] = [], changed: string[] = [], wanted = new Map<string, string[]>();
   for (const s of list) {
     if (!isB64u(s.scope, 16) || !Array.isArray(s.readers)) fail(400, 'bad_request', 'Each scope needs a 16-byte "scope" id and a "readers" list.');
     const readers = [...new Set((s.readers as unknown[]).filter(x => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)) as string[])];
     if (readers.length > max) fail(400, 'limit', 'A scope has at most ' + max + ' readers.', { max });
-    stmts.push(db.prepare('DELETE FROM acl WHERE owner = ? AND scope = ?').bind(caller.fp, s.scope));
-    for (const r of readers) stmts.push(db.prepare('INSERT OR IGNORE INTO acl (owner, scope, reader) VALUES (?, ?, ?)').bind(caller.fp, s.scope, r));
+    wanted.set(s.scope as string, readers);   // a scope named twice: the last list counts, as before
   }
-  await db.batch(stmts);
-  await tellReaders(c, caller.fp, list.map(s => s.scope as string));
+  for (const [scope, readers] of wanted) {
+    const had = new Set((await db.prepare('SELECT reader FROM acl WHERE owner = ? AND scope = ?').bind(caller.fp, scope).all<{ reader: string }>()).results.map(r => r.reader));
+    const want = new Set(readers), gone = [...had].filter(r => !want.has(r)), added = readers.filter(r => !had.has(r));
+    for (let i = 0; i < gone.length; i += 90) {
+      const chunk = gone.slice(i, i + 90);
+      stmts.push(db.prepare('DELETE FROM acl WHERE owner = ? AND scope = ? AND reader IN (' + chunk.map(() => '?').join(',') + ')').bind(caller.fp, scope, ...chunk));
+    }
+    for (const r of added) stmts.push(db.prepare('INSERT OR IGNORE INTO acl (owner, scope, reader) VALUES (?, ?, ?)').bind(caller.fp, scope, r));
+    if (gone.length || added.length) changed.push(scope);
+  }
+  if (stmts.length) await db.batch(stmts);
+  if (changed.length) await tellReaders(c, caller.fp, changed);
   return json({ ok: true });
 }
 
@@ -93,18 +118,60 @@ export async function getFeed(c: Ctx, owner: string) {
   const etag = '"f' + ver + '"';
   const after = c.url.searchParams.get('after');
   if (!after && c.req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } });
-  const cur = readCursor(after);
-  const mine = caller.fp === owner;
+  return json({ owner, ...(await readFeed(c, caller.fp, owner, readCursor(after))) }, 200, { etag });
+}
+
+// POST /v1/feeds { have: { <owner fp>: <etag or ""> }, inbox?: <etag or ""> }: which of these feeds changed, in one
+// request. (Cost pass, 2026-12-20) Pantheon read each friend's feed on every check: with 50 friends that was 50 Worker
+// requests and 50 Durable Object requests a check even when nothing had changed (each a 304), so the free plan's
+// 100,000 requests a day held a few dozen players. Now a check is one request of each: the tags all come from the
+// hub in one call, and each changed feed's first page comes back here (up to MAX_FEEDS_FILLED of them; the others say
+// "more" and come in the next call or by GET /v1/feed). The inbox's tag is told too, so one call says whether anything
+// is new. Unchanged feeds read nothing from D1.
+const MAX_FEEDS_ASKED = 200, MAX_FEEDS_FILLED = 20;
+export async function postFeeds(c: Ctx) {
+  const caller = await sessionAuth(c.env, c.req, c.now);
+  const o = c.json();
+  const have = o.have && typeof o.have === 'object' && !Array.isArray(o.have) ? o.have as Record<string, unknown> : null;
+  const owners = have ? Object.keys(have).filter(fp => /^[0-9a-f]{64}$/.test(fp)) : [];
+  if (!have || owners.length !== Object.keys(have).length || owners.length > MAX_FEEDS_ASKED) fail(400, 'bad_request', 'Send "have": { owner fingerprint: the etag held, or "" } for 1 to ' + MAX_FEEDS_ASKED + ' feeds.');
+  const inbox = typeof o.inbox === 'string';
+  const keys = owners.map(fp => ({ fp, k: 'f:' + fp }));
+  if (inbox) keys.push({ fp: caller.fp, k: 'm:' + caller.fp });
+  const vers = await versionsOf(c.env, keys);
+  const feeds: Record<string, unknown> = {};
+  let filled = 0;
+  for (const owner of owners) {
+    const etag = '"f' + (vers.get('f:' + owner) || 0) + '"';
+    if (have[owner] === etag) { feeds[owner] = { etag, unchanged: true }; continue; }
+    if (filled >= MAX_FEEDS_FILLED) { feeds[owner] = { more: true }; continue; }
+    filled++;
+    feeds[owner] = { etag, ...(await readFeed(c, caller.fp, owner, readCursor(null))) };
+  }
+  const out: Record<string, unknown> = { feeds };
+  if (inbox) { const etag = '"m' + (vers.get('m:' + caller.fp) || 0) + '"'; out.inbox = { etag, unchanged: o.inbox === etag }; }
+  return json(out);
+}
+
+// One page of a feed for a reader: only the scopes whose ACL names the reader (all of them for the owner).
+async function readFeed(c: Ctx, reader: string, owner: string, cur: { rt: number, id: string }) {
+  const mine = reader === owner;
+  // (Cost pass, 2026-12-20) The scopes this reader may see are read once (acl_reader), and the cursor is one range on
+  // feed_owner ((rt, id) after the cursor): a whole feed of 12 parts read 75 rows, now about 16, and "after" reads
+  // only what is new.
+  const scopes = mine ? null : (await c.env.DB.prepare('SELECT scope FROM acl WHERE reader = ? AND owner = ?').bind(reader, owner).all<{ scope: string }>()).results.map(r => r.scope);
+  if (scopes && !scopes.length) return { items: [], next: null };
+  const marks = scopes ? scopes.map((_, i) => '?' + (i + 6)).join(',') : '';
   const rows = (await c.env.DB.prepare(
-    'SELECT id, scope, epoch, slot, rt, size, body, hash, r2, deleted FROM feed f WHERE owner = ?1 AND (rt > ?2 OR (rt = ?2 AND id > ?3)) AND exp > ?5 ' +
-    (mine ? '' : 'AND scope IN (SELECT scope FROM acl WHERE owner = ?1 AND reader = ?4) ') + 'ORDER BY rt, id LIMIT ?6'
-  ).bind(owner, cur.rt, cur.id, caller.fp, c.now, PAGE + 1).all<{ id: string, scope: string, epoch: number, slot: string | null, rt: number, size: number,
+    'SELECT id, scope, epoch, slot, rt, size, body, hash, r2, deleted FROM feed f WHERE owner = ?1 AND (rt, id) > (?2, ?3) AND exp > ?4 ' +
+    (scopes ? 'AND scope IN (' + marks + ') ' : '') + 'ORDER BY rt, id LIMIT ?5'
+  ).bind(owner, cur.rt, cur.id, c.now, PAGE + 1, ...(scopes || [])).all<{ id: string, scope: string, epoch: number, slot: string | null, rt: number, size: number,
     body: string | null, hash: string, r2: string | null, deleted: number }>()).results;
   const page = rows.slice(0, PAGE);
   const items = page.map(r => r.deleted ? { id: r.id, rt: r.rt, deleted: true }
     : { id: r.id, rt: r.rt, scope: r.scope, ep: r.epoch, slot: r.slot, size: r.size, ...(r.body ? { env: JSON.parse(r.body) } : { blob: r.hash }) });
   const last = page[page.length - 1];
-  return json({ owner, items, next: rows.length > PAGE && last ? last.rt + '.' + last.id : null }, 200, { etag });
+  return { items, next: rows.length > PAGE && last ? last.rt + '.' + last.id : null };
 }
 
 // POST /v1/delete { ids }: my own feed envelopes; a tombstone is kept 30 days so readers drop them too.

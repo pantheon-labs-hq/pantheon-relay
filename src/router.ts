@@ -4,7 +4,7 @@ import { errorResponse, json, parseJson, readBody } from './http';
 import { countRequest, load, pollMinutes } from './limits';
 import { getCard, getExport, getMe, getName, postCard, postDevices, postForget, postName, postSession } from './routes/identity';
 import { getInbox, MAX_SEND_BODY, postAck, postRefuse, postSend } from './routes/mail';
-import { getBlob, getFeed, postAcl, postDelete, postPublish } from './routes/feed';
+import { getBlob, getFeed, postAcl, postDelete, postFeeds, postPublish } from './routes/feed';
 import { getLink, postLink, postLinkMsg } from './routes/link';
 import { postAdmin, postReport } from './routes/reports';
 import { getInfo, getLog, getLogHead, getLive } from './routes/info';
@@ -36,6 +36,7 @@ const ROUTES: [string, RegExp, Handler, number][] = [
   ['GET', new RegExp('^/v1/blob/' + FP + '$'), getBlob, 0],
   ['POST', /^\/v1\/acl$/, postAcl, 256 * 1024],
   ['GET', new RegExp('^/v1/feed/' + FP + '$'), getFeed, 0],
+  ['POST', /^\/v1\/feeds$/, postFeeds, 64 * 1024],
   ['GET', /^\/v1\/live$/, getLive, 0],
   ['POST', /^\/v1\/report$/, postReport, 128 * 1024],
   ['POST', /^\/v1\/refuse$/, postRefuse, 256 * 1024],
