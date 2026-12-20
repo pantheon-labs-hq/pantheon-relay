@@ -153,3 +153,21 @@ describe('POST /v1/feeds: which feeds changed, in one request', () => {
     expect((await call('POST', '/v1/feeds', { as: b, body: { have: [] } })).status).toBe(400);
   });
 });
+
+describe('a status (a slot lapsing within 20 minutes) gets no send-log entry', () => {
+  it('presence-like envelopes are not logged, longer or unslotted ones are; a report on a live status is still recorded', async () => {
+    const a = await ready('Ana'), b = await ready('Bo');
+    const scope = newId();
+    await call('POST', '/v1/acl', { as: a, body: { scopes: [{ scope, readers: [b.fp] }] } });
+    const status = { ...scopeEnv(a, scope, newId()), exp: T0 + 15 * 60000 };
+    const squad = { ...scopeEnv(a, scope, newId()), exp: T0 + 2 * 3600000 };
+    const loose = { ...scopeEnv(a, scope), exp: T0 + 15 * 60000 };
+    const res = await j<{ results: { id: string, hash: string }[] }>(await call('POST', '/v1/publish', { as: a, body: { envs: [{ env: status }, { env: squad }, { env: loose }] } }));
+    const logged = async (h: string) => !!(await E.DB.prepare('SELECT 1 FROM sendlog WHERE fp = ? AND env_hash = ?').bind(a.fp, h).first());
+    expect(await logged(res.results[0].hash)).toBe(false);
+    expect(await logged(res.results[1].hash)).toBe(true);
+    expect(await logged(res.results[2].hash)).toBe(true);
+    const rep = await j<{ recorded: boolean }>(await call('POST', '/v1/report', { as: b, body: { target: a.fp, reason: 'spam', hash: res.results[0].hash } }));
+    expect(rep.recorded).toBe(true);
+  });
+});
