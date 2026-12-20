@@ -1,11 +1,19 @@
-// The scheduled work: every 10 minutes the log head is signed; on the hour, what has expired is deleted.
+// The scheduled work: every 10 minutes the log head is signed; on the hour, expired mail and feed (and their acks and
+// bodies) and old send-log entries go, each through an index; once a day (the 03:00 UTC run) the rest is tidied.
+// (Cost pass, 2026-12-20) The tidying used to run hourly and read whole tables (counts, sessions, links, boxes, acks):
+// with 1,000 players that was 95,000 rows read an hour, near half the free plan's 5M a day. Counts now go by their
+// key's day range (week rows, "w...", sort after every date), and the rest runs daily.
 import type { Env } from './env';
 import { DAY } from './env';
 import { signHead } from './klog';
 import { dayKey, weekKey } from './limits';
 
-export async function expire(env: Env, now: number): Promise<Record<string, number>> {
+export const DAILY_HOUR = 3;   // UTC
+
+export async function expire(env: Env, now: number, daily = true): Promise<Record<string, number>> {
   const db = env.DB, out: Record<string, number> = {};
+  // The acks of mail that expires go with it: the mail through mail_exp, each ack through mail_ack's key.
+  out.mail_ack = (await db.prepare('DELETE FROM mail_ack WHERE (to_fp, id) IN (SELECT to_fp, id FROM mail WHERE exp <= ?1)').bind(now).run()).meta.changes;
   for (const table of ['mail', 'feed']) {
     for (let round = 0; round < 10; round++) {
       const rows = (await db.prepare('SELECT r2 FROM ' + table + ' WHERE exp <= ? AND r2 IS NOT NULL LIMIT 1000').bind(now).all<{ r2: string }>()).results;
@@ -16,17 +24,21 @@ export async function expire(env: Env, now: number): Promise<Record<string, numb
     out[table] = (await db.prepare('DELETE FROM ' + table + ' WHERE exp <= ?').bind(now).run()).meta.changes;
   }
   const run = async (name: string, sql: string, ...args: unknown[]) => { out[name] = (await db.prepare(sql).bind(...args).run()).meta.changes; };
-  await run('mail_ack', 'DELETE FROM mail_ack WHERE NOT EXISTS (SELECT 1 FROM mail m WHERE m.to_fp = mail_ack.to_fp AND m.id = mail_ack.id)');
   await run('sendlog', 'DELETE FROM sendlog WHERE keep_until <= ?', now);
+  if (!daily) return out;
+  // Once a day. Ended sessions are already refused by their exp; these only free space.
+  await run('acks_left', 'DELETE FROM mail_ack WHERE NOT EXISTS (SELECT 1 FROM mail m WHERE m.to_fp = mail_ack.to_fp AND m.id = mail_ack.id)');
   await run('sessions', 'DELETE FROM sessions WHERE exp <= ?', now);
   await run('link', 'DELETE FROM link WHERE exp <= ?', now);
   await run('boxes', 'DELETE FROM boxes WHERE until IS NOT NULL AND until <= ?', now);
-  await run('counts', "DELETE FROM counts WHERE (day NOT LIKE 'w%' AND day < ?) OR (day LIKE 'w%' AND day < ?)", dayKey(now - 14 * DAY), weekKey(now - 14 * DAY));
+  out.counts = (await db.prepare('DELETE FROM counts WHERE day < ?').bind(dayKey(now - 14 * DAY)).run()).meta.changes
+    + (await db.prepare("DELETE FROM counts WHERE day >= 'w' AND day < ?").bind(weekKey(now - 14 * DAY)).run()).meta.changes;
   await run('usage', 'DELETE FROM usage WHERE day < ?', dayKey(now - 90 * DAY));
   return out;
 }
 
 export async function scheduled(env: Env, now: number, cron: string) {
   await signHead(env, now);
-  if (new Date(now).getUTCMinutes() < 10 || cron === 'expire') await expire(env, now);
+  const d = new Date(now);
+  if (d.getUTCMinutes() < 10 || cron === 'expire') await expire(env, now, cron === 'expire' || d.getUTCHours() === DAILY_HOUR);
 }

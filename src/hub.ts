@@ -37,6 +37,7 @@ export class Hub extends DurableObject<Env> {
 
   // The version tag of a mailbox ("m:<fp>") or a feed ("f:<owner fp>").
   async version(k: string): Promise<number> { return this.get(k); }
+  async versions(ks: string[]): Promise<number[]> { return ks.map(k => this.get(k)); }
   async bumpVersion(k: string): Promise<number> { return this.bump(k); }
 
   // "Something new" for each player: bumps their mailbox version (for mail and notices) and tells their sockets.
@@ -84,6 +85,21 @@ export function hubFor(env: Env, fp: string): DurableObjectStub<Hub> {
   const shards = Math.max(1, Math.min(64, Number(env.HUB_SHARDS) || 1));
   const shard = parseInt(fp.slice(0, 4), 16) % shards;
   return env.HUB.get(env.HUB.idFromName('hub-' + shard));
+}
+// Many version tags in one request per shard (POST /v1/feeds).
+export async function versionsOf(env: Env, keys: { fp: string, k: string }[]): Promise<Map<string, number>> {
+  const shards = Math.max(1, Math.min(64, Number(env.HUB_SHARDS) || 1)), by = new Map<number, { fp: string, k: string }[]>();
+  for (const it of keys) {
+    const s = parseInt(it.fp.slice(0, 4), 16) % shards;
+    if (!by.has(s)) by.set(s, []);
+    by.get(s)!.push(it);
+  }
+  const out = new Map<string, number>();
+  await Promise.all([...by.values()].map(async g => {
+    const ns = await hubFor(env, g[0].fp).versions(g.map(x => x.k));
+    g.forEach((x, i) => out.set(x.k, ns[i]));
+  }));
+  return out;
 }
 // Notes grouped by shard: one request per shard involved.
 export async function notifyAll(env: Env, items: { fp: string, note: Note }[]): Promise<void> {
