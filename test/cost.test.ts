@@ -111,3 +111,45 @@ describe('a slot is rewritten in place', () => {
     expect(f.items.map(i => i.id)).toEqual([e2.id]);
   });
 });
+
+describe('POST /v1/feeds: which feeds changed, in one request', () => {
+  type Feeds = { feeds: Record<string, { etag?: string, unchanged?: boolean, more?: boolean, items?: { id: string }[] }>, inbox?: { etag: string, unchanged: boolean } };
+  it('fills changed feeds (only what the reader may see), says unchanged for held tags, and tells the inbox tag', async () => {
+    const a = await ready('Ana'), b = await ready('Bo'), c = await ready('Cy');
+    const sa = newId(), sc = newId(), hidden = newId();
+    await call('POST', '/v1/acl', { as: a, body: { scopes: [{ scope: sa, readers: [b.fp] }] } });
+    await call('POST', '/v1/acl', { as: c, body: { scopes: [{ scope: sc, readers: [b.fp] }] } });
+    const ea = scopeEnv(a, sa, newId()), ec = scopeEnv(c, sc), eh = scopeEnv(a, hidden);
+    await call('POST', '/v1/publish', { as: a, body: { envs: [{ env: ea }, { env: eh }] } });
+    await call('POST', '/v1/publish', { as: c, body: { envs: [{ env: ec }] } });
+    const ask = async (have: Record<string, string>, inbox: string, now = T0) => j<Feeds>(await call('POST', '/v1/feeds', { as: b, now, body: { have, inbox } }));
+    const first = await ask({ [a.fp]: '', [c.fp]: '' }, '');
+    expect(first.feeds[a.fp].items!.map(i => i.id)).toEqual([ea.id]);
+    expect(first.feeds[c.fp].items!.map(i => i.id)).toEqual([ec.id]);
+    expect(first.inbox!.unchanged).toBe(false);
+    const tags = { [a.fp]: first.feeds[a.fp].etag!, [c.fp]: first.feeds[c.fp].etag! };
+    const again = await ask(tags, first.inbox!.etag);
+    expect(again.feeds[a.fp]).toEqual({ etag: tags[a.fp], unchanged: true });
+    expect(again.feeds[c.fp].unchanged).toBe(true);
+    expect(again.inbox!.unchanged).toBe(true);
+    const ea2 = scopeEnv(a, sa, newId());
+    await call('POST', '/v1/publish', { as: a, now: T0 + 1, body: { envs: [{ env: ea2 }] } });
+    await call('POST', '/v1/send', { as: c, now: T0 + 1, body: { envs: [{ env: sealTo(c, b.box) }] } });
+    const later = await ask(tags, first.inbox!.etag, T0 + 1);
+    expect(later.feeds[a.fp].items!.map(i => i.id)).toEqual([ea.id, ea2.id]);
+    expect(later.feeds[a.fp].etag).not.toBe(tags[a.fp]);
+    expect(later.feeds[c.fp].unchanged).toBe(true);
+    expect(later.inbox!.unchanged).toBe(false);
+  });
+  it('fills at most 20 feeds a call; the rest say "more"; a bad list is refused', async () => {
+    const b = await ready('Bo');
+    const have: Record<string, string> = {};
+    for (let i = 0; i < 21; i++) have[(i + 1).toString(16).padStart(64, '0')] = '';
+    const r = await j<Feeds>(await call('POST', '/v1/feeds', { as: b, body: { have } }));
+    expect(Object.values(r.feeds).filter(f => f.more)).toHaveLength(1);
+    expect(Object.values(r.feeds).filter(f => f.items)).toHaveLength(20);
+    expect(r.inbox).toBeUndefined();
+    expect((await call('POST', '/v1/feeds', { as: b, body: { have: { 'not-a-key': '' } } })).status).toBe(400);
+    expect((await call('POST', '/v1/feeds', { as: b, body: { have: [] } })).status).toBe(400);
+  });
+});

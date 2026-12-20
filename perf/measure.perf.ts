@@ -142,6 +142,18 @@ it('measures each route on 1,000 keys with 50 friends each', async () => {
   // A 304 alone: the tag is fetched first, outside the measurement.
   const feedTag = await (async () => { const r = await callW('GET', '/v1/feed/' + P[0].fp, { as: P[1] }); await r.arrayBuffer(); return r.headers.get('etag') || ''; })();
   await measure('GET /v1/feed/:fp (304)', 20, () => callW('GET', '/v1/feed/' + P[0].fp, { as: P[1], headers: { 'if-none-match': feedTag } }), 304);
+  // (Cut H) One request for all 50 friends' feeds and the inbox.
+  const feedsTags = await (async () => {
+    const r = await callW('POST', '/v1/feeds', { as: P[1], body: { have: Object.fromEntries([P[0].fp, ...friendsOf0.slice(0, 49)].map(f => [f, ''])), inbox: '' } });
+    const o = await r.json() as { feeds: Record<string, { etag: string }>, inbox: { etag: string } };
+    return { have: Object.fromEntries(Object.entries(o.feeds).map(([k, v]) => [k, v.etag])), inbox: o.inbox.etag };
+  })();
+  await measure('POST /v1/feeds (50 friends, none changed)', 10, () => callW('POST', '/v1/feeds', { as: P[1], body: feedsTags }), 200);
+  await measure('POST /v1/feeds (50 friends, 1 changed)', 1, async () => {
+    await callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: scopeEnv(P[0], scope, SLOT('presence'), 512, NOW) }] } });
+    acc = fresh();   // the publish is not part of this
+    return callW('POST', '/v1/feeds', { as: P[1], body: feedsTags });
+  }, 200);
   await measure('GET /v1/feed/:fp (whole, a friend)', 10, () => callW('GET', '/v1/feed/' + P[0].fp, { as: P[1] }), 200);
   await measure('GET /v1/feed/:fp?after= (one new)', 10, async () => {
     await callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: scopeEnv(P[0], scope, SLOT('presence'), 512, NOW) }] } });
