@@ -119,8 +119,21 @@ export async function postAck(c: Ctx) {
   const ids = Array.isArray(o.ids) ? (o.ids as unknown[]).filter(x => isB64u(x, 16)) as string[] : [];
   if (!ids.length || ids.length > 500) fail(400, 'bad_request', 'Send 1 to 500 mail ids in "ids".');
   const db = c.env.DB;
-  await db.batch(ids.map(id => db.prepare('INSERT OR IGNORE INTO mail_ack (to_fp, id, dev) VALUES (?, ?, ?)').bind(caller.fp, id, caller.dev)));
   const gone: string[] = [], r2: string[] = [];
+  // (Cost pass, 2026-12-20) Most keys have one device: its ack is the last one, so the mail goes at once, with no ack
+  // row written and then deleted (4 rows written for each message before, 1 now).
+  const devs = (await db.prepare('SELECT dev FROM devices WHERE fp = ? AND removed IS NULL').bind(caller.fp).all<{ dev: string }>()).results;
+  if (devs.length === 1 && devs[0].dev === caller.dev) {
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90), marks = chunk.map((_, j) => '?' + (j + 2)).join(',');
+      const rows = (await db.prepare('DELETE FROM mail WHERE to_fp = ?1 AND id IN (' + marks + ') RETURNING id, r2').bind(caller.fp, ...chunk).all<{ id: string, r2: string | null }>()).results;
+      for (const r of rows) { gone.push(r.id); if (r.r2) r2.push(r.r2); }
+      await db.prepare('DELETE FROM mail_ack WHERE to_fp = ?1 AND id IN (' + marks + ')').bind(caller.fp, ...chunk).run();   // a removed device's, if any
+    }
+    if (r2.length) await c.env.BLOBS.delete(r2);
+    return json({ acked: ids.length, deleted: gone.length });
+  }
+  await db.batch(ids.map(id => db.prepare('INSERT OR IGNORE INTO mail_ack (to_fp, id, dev) VALUES (?, ?, ?)').bind(caller.fp, id, caller.dev)));
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50), marks = chunk.map((_, j) => '?' + (j + 2)).join(',');
     const rows = (await db.prepare(

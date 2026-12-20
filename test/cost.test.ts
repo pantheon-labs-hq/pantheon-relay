@@ -74,3 +74,19 @@ describe('reader lists are written as a difference', () => {
     expect(await rows()).toEqual([]);
   });
 });
+
+describe('acks on a key with one device', () => {
+  it('the mail and its body go at once, with no ack row kept', async () => {
+    const a = await ready('Ana'), b = await ready('Bo');
+    const sent = await j<{ results: { id: string }[] }>(await call('POST', '/v1/send', { as: a, body: { envs: [{ env: sealTo(a, b.box) }, { env: sealTo(a, b.box, 32768) }] } }));
+    const ids = sent.results.map(r => r.id);
+    const big = await E.DB.prepare('SELECT r2 FROM mail WHERE to_fp = ? AND r2 IS NOT NULL').bind(b.fp).first<{ r2: string }>();
+    expect(await E.BLOBS.head(big!.r2)).not.toBeNull();
+    const r = await j<{ acked: number, deleted: number }>(await call('POST', '/v1/ack', { as: b, body: { ids } }));
+    expect(r).toEqual({ acked: 2, deleted: 2 });
+    expect(await E.DB.prepare('SELECT 1 FROM mail WHERE to_fp = ?').bind(b.fp).first()).toBeNull();
+    expect(await E.DB.prepare('SELECT 1 FROM mail_ack WHERE to_fp = ?').bind(b.fp).first()).toBeNull();
+    expect(await E.BLOBS.head(big!.r2)).toBeNull();
+    expect(await j(await call('POST', '/v1/ack', { as: b, body: { ids } }))).toEqual({ acked: 2, deleted: 0 });
+  });
+});
