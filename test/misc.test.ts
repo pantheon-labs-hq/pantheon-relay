@@ -90,3 +90,31 @@ describe('the push mailbox', () => {
     void H;
   });
 });
+
+describe('expiry cost (2026-12-20)', () => {
+  it('counts go by day range, week rows by their own; the hourly run leaves the daily tidying alone', async () => {
+    const day = (ms: number) => new Date(ms).toISOString().slice(0, 10), now = T0 + 20 * DAYMS;
+    const who = 'c'.repeat(64);
+    for (const [d, what] of [[day(T0), 'send'], [day(now - DAYMS), 'send'], ['w' + day(T0 - 7 * DAYMS), 'name_week'], ['w' + day(now - 2 * DAYMS), 'name_week']]) {
+      await E.DB.prepare('INSERT INTO counts (day, who, what, n, bytes) VALUES (?, ?, ?, 1, 0)').bind(d, who, what).run();
+    }
+    await E.DB.prepare('INSERT INTO sessions (tok_hash, fp, dev, made, exp) VALUES (?, ?, ?, ?, ?)').bind('d'.repeat(64), who, 'dev', T0, T0 + 1).run();
+    const hourly = await expire(E, now, false);
+    const left = await E.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE tok_hash = ?').bind('d'.repeat(64)).first<{ n: number }>();
+    expect(hourly.counts).toBeUndefined();
+    expect(left!.n).toBe(1);
+    const daily = await expire(E, now);
+    const kept = (await E.DB.prepare('SELECT day FROM counts WHERE who = ? ORDER BY day').bind(who).all<{ day: string }>()).results.map(r => r.day);
+    expect(daily.counts).toBeGreaterThanOrEqual(2);   // other tests' counts of that day go too
+    expect(kept).toEqual([day(now - DAYMS), 'w' + day(now - 2 * DAYMS)]);
+    expect(daily.sessions).toBeGreaterThanOrEqual(1);
+  });
+  it('the acks of expiring mail go with it', async () => {
+    const a = await ready('Ana'), b = await ready('Bo');
+    const sent = await j<{ results: { id: string }[] }>(await call('POST', '/v1/send', { as: a, body: { envs: [{ env: sealTo(a, b.box) }] } }));
+    await E.DB.prepare('INSERT INTO mail_ack (to_fp, id, dev) VALUES (?, ?, ?)').bind(b.fp, sent.results[0].id, 'another-device').run();
+    const out = await expire(E, T0 + 31 * DAYMS, false);
+    expect(out.mail_ack).toBe(1);
+    expect(await E.DB.prepare('SELECT 1 FROM mail_ack WHERE to_fp = ?').bind(b.fp).first()).toBeNull();
+  });
+});
