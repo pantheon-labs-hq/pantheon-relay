@@ -93,7 +93,8 @@ export async function getInbox(c: Ctx) {
   if (!after && c.req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } });
   const cur = readCursor(after);
   const rows = (await c.env.DB.prepare(
-    'SELECT id, from_fp, rt, size, body, r2, hash, is_req, filtered, sys FROM mail m WHERE to_fp = ?1 AND (rt > ?2 OR (rt = ?2 AND id > ?3)) AND exp > ?5 ' +
+    // (Cost pass, 2026-12-20) The cursor as one range on mail_to ((rt, id) after it), as the feed reads.
+    'SELECT id, from_fp, rt, size, body, r2, hash, is_req, filtered, sys FROM mail m WHERE to_fp = ?1 AND (rt, id) > (?2, ?3) AND exp > ?5 ' +
     'AND NOT EXISTS (SELECT 1 FROM mail_ack a WHERE a.to_fp = m.to_fp AND a.id = m.id AND a.dev = ?4) ORDER BY rt, id LIMIT ?6'
   ).bind(caller.fp, cur.rt, cur.id, caller.dev, c.now, PAGE + 1).all<{ id: string, from_fp: string | null, rt: number, size: number, body: string | null,
     r2: string | null, hash: string | null, is_req: number, filtered: number, sys: number }>()).results;

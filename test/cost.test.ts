@@ -31,6 +31,18 @@ describe('statements use an index', () => {
   });
 });
 
+describe('reading a feed or the inbox', () => {
+  it('a reader\'s scopes of one owner come from acl_reader alone', async () => {
+    expect(await plan('SELECT scope FROM acl WHERE reader = ? AND owner = ?', FP, FP)).toMatch(/USING COVERING INDEX acl_reader \(reader=\? AND owner=\?\)/);
+  });
+  it('the cursor is one range on the owner\'s or recipient\'s index', async () => {
+    const feed = await plan('SELECT id FROM feed f WHERE owner = ?1 AND (rt, id) > (?2, ?3) AND exp > ?4 AND scope IN (?6, ?7) ORDER BY rt, id LIMIT ?5', FP, 5, 'x', T0, 51, 's1', 's2');
+    expect(feed).toMatch(/SEARCH f USING INDEX feed_owner \(owner=\? AND \(rt,id\)>\(\?,\?\)\)/);
+    const inbox = await plan('SELECT id FROM mail m WHERE to_fp = ?1 AND (rt, id) > (?2, ?3) AND exp > ?5 AND NOT EXISTS (SELECT 1 FROM mail_ack a WHERE a.to_fp = m.to_fp AND a.id = m.id AND a.dev = ?4) ORDER BY rt, id LIMIT ?6', FP, 5, 'x', 'd', T0, 51);
+    expect(inbox).toMatch(/SEARCH m USING INDEX mail_to \(to_fp=\? AND \(rt,id\)>\(\?,\?\)\)/);
+  });
+});
+
 describe('export and forget find every row of the key', () => {
   it('counts from today and this week are in the export and go with forget', async () => {
     const a = await ready('Ana'), b = await ready('Bo');
