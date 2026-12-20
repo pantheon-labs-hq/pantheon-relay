@@ -100,27 +100,29 @@ Deploying is the owner's step. It always happens by hand, from `main`, through t
    - `node tools/make-key.mjs log | npx wrangler secret put LOG_KEY`. The key goes straight into Cloudflare and is never shown.
    - `npx wrangler secret put IP_SALT`, then type a long random text.
 3. Make the deploy token, with the smallest scopes (see the next section).
-4. In this repository: Settings > Secrets and variables > Actions:
-   - secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`;
-   - variable `D1_DATABASE_ID`.
+4. In this repository: Settings > Environments > New environment `production`:
+   - required reviewer: yourself, so a deploy waits for your click; deployment branches: `main` only;
+   - environment secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`;
+   - environment variable `D1_DATABASE_ID` (the database's page > Settings).
 
-   Then Settings > Environments > `production`: add yourself as a required reviewer, so a deploy waits for your click.
+   Keeping them in the environment rather than the repository means only an approved deploy from `main` can read them.
 5. Actions > deploy > Run workflow. It runs the tests, applies the database migrations, and deploys to `relay.pantheon-labs-hq.com`. The custom domain is made on the first deploy.
 
 ### The deploy token
 
-Cloudflare dashboard > My Profile > API Tokens > Create Token > Custom token:
+Cloudflare dashboard > user menu > Settings > API credentials > API tokens > Create token > Start from scratch:
 - **Permissions:**
   - Account > Workers Scripts > Edit
   - Account > D1 > Edit
   - Account > Workers R2 Storage > Edit
   - Zone > Workers Routes > Edit
   - Zone > DNS > Edit (for the custom domain)
+  - Zone > Zone > Read (to find the zone for the custom domain)
 - **Account resources:** only your account.
 - **Zone resources:** only `pantheon-labs-hq.com`.
-- **TTL:** an end date you'll be reminded of, if you want one.
+- **Expiration:** 1 year, with a reminder a week before. When it ends, deploys stop until a new token is made; the running relay is not affected.
 
-The token is shown once. Paste it straight into the repository secret `CLOUDFLARE_API_TOKEN`. Don't keep a copy anywhere else: if it's lost, make a new one and delete the old.
+The token is shown once. Paste it straight into the `production` environment secret `CLOUDFLARE_API_TOKEN`. Don't keep a copy anywhere else: if it's lost, make a new one and delete the old.
 
 ### The admin key
 
