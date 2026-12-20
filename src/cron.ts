@@ -12,8 +12,8 @@ export const DAILY_HOUR = 3;   // UTC
 
 export async function expire(env: Env, now: number, daily = true): Promise<Record<string, number>> {
   const db = env.DB, out: Record<string, number> = {};
-  // The acks of mail that expires go with it (mail_exp, then mail_ack's key), so no ack is left behind to look for.
-  out.mail_ack = (await db.prepare('DELETE FROM mail_ack WHERE EXISTS (SELECT 1 FROM mail m WHERE m.exp <= ?1 AND m.to_fp = mail_ack.to_fp AND m.id = mail_ack.id)').bind(now).run()).meta.changes;
+  // The acks of mail that expires go with it: the mail through mail_exp, each ack through mail_ack's key.
+  out.mail_ack = (await db.prepare('DELETE FROM mail_ack WHERE (to_fp, id) IN (SELECT to_fp, id FROM mail WHERE exp <= ?1)').bind(now).run()).meta.changes;
   for (const table of ['mail', 'feed']) {
     for (let round = 0; round < 10; round++) {
       const rows = (await db.prepare('SELECT r2 FROM ' + table + ' WHERE exp <= ? AND r2 IS NOT NULL LIMIT 1000').bind(now).all<{ r2: string }>()).results;
