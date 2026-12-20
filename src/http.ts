@@ -1,0 +1,33 @@
+// Answers: JSON, errors in one shape ({ error, message }), and the load header on every answer.
+
+export class HttpError extends Error {
+  constructor(public status: number, public code: string, message: string, public extra: Record<string, unknown> = {}) { super(message); }
+}
+export function fail(status: number, code: string, message: string, extra: Record<string, unknown> = {}): never {
+  throw new HttpError(status, code, message, extra);
+}
+
+export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
+}
+export function errorResponse(e: unknown): Response {
+  if (e instanceof HttpError) return json({ error: e.code, message: e.message, ...e.extra }, e.status);
+  console.error('relay error', e instanceof Error ? e.stack || e.message : String(e));
+  return json({ error: 'server', message: 'Something went wrong on the relay.' }, 500);
+}
+
+// The body, read once with a size cap. JSON bodies only.
+export async function readBody(req: Request, max: number): Promise<Uint8Array> {
+  const len = Number(req.headers.get('content-length') || '0');
+  if (len > max) fail(413, 'too_large', 'The request is too large.', { max });
+  const buf = new Uint8Array(await req.arrayBuffer());
+  if (buf.length > max) fail(413, 'too_large', 'The request is too large.', { max });
+  return buf;
+}
+export function parseJson(bytes: Uint8Array): Record<string, unknown> {
+  if (!bytes.length) return {};
+  let o: unknown;
+  try { o = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { fail(400, 'bad_json', 'The body is not JSON.'); }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) fail(400, 'bad_json', 'The body must be a JSON object.');
+  return o as Record<string, unknown>;
+}

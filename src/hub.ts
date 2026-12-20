@@ -1,0 +1,98 @@
+// The push mailbox: a Durable Object holding players' hibernating WebSockets (one per device) and the version
+// tags that make polling cheap (a 304 reads no D1 rows).
+//
+// Changed from the design (20-relay.md says one object per player): players are spread over HUB_SHARDS objects
+// by their fingerprint. Telling 20 friends "something new" then costs one Durable Object request per shard
+// instead of one per friend, which keeps presence inside the free plan's 100,000 requests a day. With one shard
+// (the start), every note is one request. Raise HUB_SHARDS when one object gets busy; nothing else changes.
+import { DurableObject } from 'cloudflare:workers';
+import type { Env } from './env';
+
+export interface Note { t: 'mail' | 'feed' | 'notice', from?: string }
+
+export class Hub extends DurableObject<Env> {
+  private vers = new Map<string, number>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS ver (k TEXT PRIMARY KEY, n INTEGER NOT NULL)');
+    // Pings are answered without waking the object (no charge while idle).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  private get(k: string): number {
+    const hit = this.vers.get(k);
+    if (hit !== undefined) return hit;
+    const row = this.ctx.storage.sql.exec<{ n: number }>('SELECT n FROM ver WHERE k = ?', k).toArray()[0];
+    const n = row ? row.n : 0;
+    this.vers.set(k, n);
+    return n;
+  }
+  private bump(k: string): number {
+    const n = this.get(k) + 1;
+    this.ctx.storage.sql.exec('INSERT INTO ver (k, n) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET n = excluded.n', k, n);
+    this.vers.set(k, n);
+    return n;
+  }
+
+  // The version tag of a mailbox ("m:<fp>") or a feed ("f:<owner fp>").
+  async version(k: string): Promise<number> { return this.get(k); }
+  async bumpVersion(k: string): Promise<number> { return this.bump(k); }
+
+  // "Something new" for each player: bumps their mailbox version (for mail and notices) and tells their sockets.
+  // No content ever goes out: only which kind, and for feeds whose.
+  async notify(items: { fp: string, note: Note }[]): Promise<number> {
+    let sent = 0;
+    for (const { fp, note } of items) {
+      if (note.t !== 'feed') this.bump('m:' + fp);
+      const msg = JSON.stringify(note);
+      for (const ws of this.ctx.getWebSockets('p:' + fp)) {
+        try { ws.send(msg); sent++; } catch { /* a closing socket */ }
+      }
+    }
+    return sent;
+  }
+  async online(fp: string): Promise<number> { return this.ctx.getWebSockets('p:' + fp).length; }
+  // Closes a player's sockets (sign out everywhere, a removed device, forget, a ban).
+  async closeSockets(fp: string, dev?: string): Promise<void> {
+    for (const ws of this.ctx.getWebSockets(dev ? 'd:' + fp + ':' + dev : 'p:' + fp)) {
+      try { ws.close(4001, 'signed out'); } catch { /* already closed */ }
+    }
+  }
+
+  // The socket itself: the Worker has checked the session and passes who it is in headers.
+  async fetch(req: Request): Promise<Response> {
+    const fp = req.headers.get('x-pnth-fp') || '', dev = req.headers.get('x-pnth-dev') || '';
+    if (req.headers.get('upgrade') !== 'websocket' || !fp || !dev) return new Response('expected a WebSocket', { status: 426 });
+    // One socket per device: an older one for the same device is closed.
+    for (const old of this.ctx.getWebSockets('d:' + fp + ':' + dev)) { try { old.close(4000, 'replaced by a newer connection'); } catch { /* */ } }
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], ['p:' + fp, 'd:' + fp + ':' + dev]);
+    pair[1].send(JSON.stringify({ t: 'hello', mail: this.get('m:' + fp) }));
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+  async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer): Promise<void> {
+    // Players send nothing but pings (answered automatically). Anything else is ignored.
+    if (typeof msg === 'string' && msg.length > 64) ws.close(1009, 'too large');
+  }
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    try { ws.close(code === 1005 ? 1000 : code, 'closing'); } catch { /* */ }
+  }
+}
+
+export function hubFor(env: Env, fp: string): DurableObjectStub<Hub> {
+  const shards = Math.max(1, Math.min(64, Number(env.HUB_SHARDS) || 1));
+  const shard = parseInt(fp.slice(0, 4), 16) % shards;
+  return env.HUB.get(env.HUB.idFromName('hub-' + shard));
+}
+// Notes grouped by shard: one request per shard involved.
+export async function notifyAll(env: Env, items: { fp: string, note: Note }[]): Promise<void> {
+  const by = new Map<string, { stub: DurableObjectStub<Hub>, items: { fp: string, note: Note }[] }>();
+  const shards = Math.max(1, Math.min(64, Number(env.HUB_SHARDS) || 1));
+  for (const it of items) {
+    const s = String(parseInt(it.fp.slice(0, 4), 16) % shards);
+    if (!by.has(s)) by.set(s, { stub: hubFor(env, it.fp), items: [] });
+    by.get(s)!.items.push(it);
+  }
+  await Promise.all([...by.values()].map(g => g.stub.notify(g.items)));
+}
