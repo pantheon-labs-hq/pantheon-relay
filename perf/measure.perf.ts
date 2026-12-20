@@ -134,7 +134,9 @@ it('measures each route on 1,000 keys with 50 friends each', async () => {
   const code = friendCode(fromHex(P[1].fp)!);
   await measure('GET /v1/card/:code', 10, () => callW('GET', '/v1/card/' + encodeURIComponent(code), { as: P[0] }), 200);
   await measure('GET /v1/name?q=', 10, () => callW('GET', '/v1/name?q=Tenno5', { as: P[0] }), 200);
-  await measure('POST /v1/acl (a scope, 50 readers)', 3, () => callW('POST', '/v1/acl', { as: P[0], body: { scopes: [{ scope, readers: friendsOf0 }] } }), 200);
+  await measure('POST /v1/acl (a new scope, 50 readers)', 1, () => callW('POST', '/v1/acl', { as: P[0], body: { scopes: [{ scope, readers: friendsOf0 }] } }), 200);
+  await measure('POST /v1/acl (the same list again)', 3, () => callW('POST', '/v1/acl', { as: P[0], body: { scopes: [{ scope, readers: friendsOf0 }] } }), 200);
+  await measure('POST /v1/acl (one reader added)', 1, () => callW('POST', '/v1/acl', { as: P[0], body: { scopes: [{ scope, readers: [...friendsOf0, P[8].fp] }] } }), 200);
   await measure('POST /v1/publish (presence: replaces its slot)', 20, () => callW('POST', '/v1/publish', { as: P[0], body: { envs: [{ env: scopeEnv(P[0], scope, SLOT('presence'), 512, NOW) }] } }), 200);
   await measure('POST /v1/publish (8 parts, new slots)', 3, (i) => callW('POST', '/v1/publish', { as: P[0], body: { envs: Array.from({ length: 8 }, (_, k) => ({ env: scopeEnv(P[0], scope, SLOT('part' + i + '_' + k), 2048, NOW) })) } }), 200);
   // A 304 alone: the tag is fetched first, outside the measurement.

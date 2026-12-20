@@ -67,22 +67,34 @@ export async function postPublish(c: Ctx) {
 }
 
 // POST /v1/acl { scopes: [ { scope, readers: [fp] } ] }: each scope's whole reader list (replaced).
+// (Cost pass, 2026-12-20) Pantheon sends every list with each share (every 6 hours, and when a reader is added), almost
+// always unchanged. Deleting and adding every row wrote about 180 rows for a list of 50; now only readers added or
+// taken away are written, and only the readers of a changed list are told.
 export async function postAcl(c: Ctx) {
   const caller = await sessionAuth(c.env, c.req, c.now);
   const o = c.json();
   const list = Array.isArray(o.scopes) ? o.scopes as { scope: unknown, readers: unknown }[] : [];
   if (!list.length || list.length > 32) fail(400, 'bad_request', 'Send 1 to 32 scopes in "scopes".');
   const max = (await getLimits(c.env, c.now)).max_friends;
-  const db = c.env.DB, stmts: D1PreparedStatement[] = [];
+  const db = c.env.DB, stmts: D1PreparedStatement[] = [], changed: string[] = [], wanted = new Map<string, string[]>();
   for (const s of list) {
     if (!isB64u(s.scope, 16) || !Array.isArray(s.readers)) fail(400, 'bad_request', 'Each scope needs a 16-byte "scope" id and a "readers" list.');
     const readers = [...new Set((s.readers as unknown[]).filter(x => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)) as string[])];
     if (readers.length > max) fail(400, 'limit', 'A scope has at most ' + max + ' readers.', { max });
-    stmts.push(db.prepare('DELETE FROM acl WHERE owner = ? AND scope = ?').bind(caller.fp, s.scope));
-    for (const r of readers) stmts.push(db.prepare('INSERT OR IGNORE INTO acl (owner, scope, reader) VALUES (?, ?, ?)').bind(caller.fp, s.scope, r));
+    wanted.set(s.scope as string, readers);   // a scope named twice: the last list counts, as before
   }
-  await db.batch(stmts);
-  await tellReaders(c, caller.fp, list.map(s => s.scope as string));
+  for (const [scope, readers] of wanted) {
+    const had = new Set((await db.prepare('SELECT reader FROM acl WHERE owner = ? AND scope = ?').bind(caller.fp, scope).all<{ reader: string }>()).results.map(r => r.reader));
+    const want = new Set(readers), gone = [...had].filter(r => !want.has(r)), added = readers.filter(r => !had.has(r));
+    for (let i = 0; i < gone.length; i += 90) {
+      const chunk = gone.slice(i, i + 90);
+      stmts.push(db.prepare('DELETE FROM acl WHERE owner = ? AND scope = ? AND reader IN (' + chunk.map(() => '?').join(',') + ')').bind(caller.fp, scope, ...chunk));
+    }
+    for (const r of added) stmts.push(db.prepare('INSERT OR IGNORE INTO acl (owner, scope, reader) VALUES (?, ?, ?)').bind(caller.fp, scope, r));
+    if (gone.length || added.length) changed.push(scope);
+  }
+  if (stmts.length) await db.batch(stmts);
+  if (changed.length) await tellReaders(c, caller.fp, changed);
   return json({ ok: true });
 }
 
