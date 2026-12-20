@@ -1,13 +1,15 @@
 // The relay's Cloudflare settings. Read README.md before changing anything here.
 // No account id, database id or secret belongs in this file: the repository is public.
-// database_id is filled in at deploy time from the repository variable D1_DATABASE_ID (see README, "Deploy").
+// database_id is filled in at deploy time from the production environment variable D1_DATABASE_ID (see README, "Deploy").
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "pantheon-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  // workers.dev stays on for testing only; players use the custom domain below.
-  "workers_dev": true,
+  // Only the custom domain below: no workers.dev address (the account has no workers.dev subdomain,
+  // and one public address is easier to watch).
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [ { "pattern": "relay.pantheon-labs-hq.com", "custom_domain": true } ],
   "observability": { "enabled": true, "head_sampling_rate": 0.1 },
 
