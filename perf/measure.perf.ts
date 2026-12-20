@@ -73,7 +73,7 @@ async function measure(name: string, times: number, f: (i: number) => Promise<Re
   }
   const top = [...acc.bySql.entries()].sort((a, b) => (b[1].read + b[1].written * 20) - (a[1].read + a[1].written * 20)).slice(0, 6)
     .map(([sql, s]) => ({ sql, read: Math.round(s.read / times), written: Math.round(s.written / times) }));
-  rows.push({ route: name, status, read: Math.round(acc.read / times), written: +(acc.written / times).toFixed(1), ms: +(ms / times).toFixed(2), queries: +(acc.queries / times).toFixed(1), top });
+  rows.push({ route: name, status, read: Math.round(acc.read / times), written: +(acc.written / times).toFixed(1), ms: +(ms / times).toFixed(2), sqlMs: +(acc.sqlMs / times).toFixed(2), queries: +(acc.queries / times).toFixed(1), top });
 }
 
 // ---- the made-up population, made in SQL (no route is called for it, nothing is counted) ----
