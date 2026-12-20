@@ -100,8 +100,10 @@ async function seed() {
     SELECT ${fp('(x / 5)')}, 'm' || x, ${fp('((x / 5) + 1 + x % 50) % ' + N)}, ?1 - (x % 600) * 60000, ?1 + 29 * 86400000, 900, '{"pad":"' || hex(randomblob(400)) || '"}', printf('%064x', x + 7000000) FROM c`, NOW);
   await run(`INSERT INTO mail_ack (to_fp, id, dev) SELECT to_fp, id, 'dev' || (CAST(substr(id, 2) AS INTEGER) / 5) FROM mail WHERE CAST(substr(id, 2) AS INTEGER) % 3 > 0`);
   // the send log: 30 days of 55 envelopes a key a day (mail and feed)
-  await run(`INSERT INTO sendlog (env_hash, fp, dev, sess, rt, keep_until) ${seq(N * SENDLOG_PER_DAY * 30)}
-    SELECT printf('%064x', x + 20000000), ${fp('x % ' + N)}, 'dev' || (x % ${N}), 'sess', ?1 - (x / ${N * SENDLOG_PER_DAY}) * 86400000, ?1 + (30 - x / ${N * SENDLOG_PER_DAY}) * 86400000 FROM c`, NOW);
+  for (let d = 0; d < 30; d++) {   // a day at a time (one statement of 1.65M rows is too long for local D1)
+    await run(`INSERT INTO sendlog (env_hash, fp, dev, sess, rt, keep_until) ${seq(N * SENDLOG_PER_DAY)}
+      SELECT printf('%064x', x + 20000000 + ?2 * ${N * SENDLOG_PER_DAY}), ${fp('x % ' + N)}, 'dev' || (x % ${N}), 'sess', ?1 - ?2 * 86400000, ?1 + (30 - ?2) * 86400000 FROM c`, NOW, d);
+  }
   // counts: 14 days of 6 limits per key, and this week's names
   await run(`INSERT INTO counts (day, who, what, n, bytes) ${seq(N * 6 * 14)}
     SELECT date(?1 / 1000 - (x / ${N * 6}) * 86400, 'unixepoch'), ${fp('x % ' + N)}, CASE (x / ${N}) % 6 WHEN 0 THEN 'send' WHEN 1 THEN 'publish' WHEN 2 THEN 'session' WHEN 3 THEN 'req' WHEN 4 THEN 'card_get' ELSE 'name_get' END, 5, 9000 FROM c`, NOW);
@@ -165,6 +167,7 @@ it('measures each route on 1,000 keys with 50 friends each', async () => {
   await measure('GET /v1/export', 1, () => callW('GET', '/v1/export', { as: P[6] }), 200);
   await measure('POST /v1/forget', 1, () => callW('POST', '/v1/forget', { as: P[7], signed: true, body: {} }), 200);
   await measure('cron: every 10 minutes (sign the log head)', 1, () => scheduled(ENV, NOW + 5 * 60000 + 600000 * 7, '*/10 * * * *'));
-  await measure('cron: on the hour (sign + expire)', 1, () => scheduled(ENV, Date.UTC(2026, 11, 21, 3, 0, 0), 'expire'));
+  await measure('cron: on the hour (sign + expire)', 1, () => scheduled(ENV, Date.UTC(2026, 11, 21, 5, 0, 0), '*/10 * * * *'));
+  await measure('cron: once a day, 03:00 UTC (+ tidying)', 1, () => scheduled(ENV, Date.UTC(2026, 11, 22, 3, 0, 0), '*/10 * * * *'));
   console.log('PERF ' + JSON.stringify({ population: counts, routes: rows }));
 });

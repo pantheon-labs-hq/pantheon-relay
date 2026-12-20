@@ -39,13 +39,15 @@ export async function postReport(c: Ctx) {
   const blocked = await c.env.DB.prepare('SELECT 1 FROM refuse WHERE owner = ? AND fp = ?').bind(o.target, caller.fp).first();
   const sameNet = await c.env.DB.prepare("SELECT 1 FROM reports WHERE target = ? AND ip_day = ? AND state = 'open'").bind(o.target, net).first();
   const weight = blocked || sameNet ? 0 : me && isNewKey(me, c.now, limits.new_key_days) ? 0.25 : 1;
-  // The relay's own record: who sent the reported envelope, from the send log; kept a year while the report is open.
+  // The relay's own record: that the target sent the reported envelope (and from which device, when), from the send
+  // log; kept a year while the report is open. (Cost pass, 2026-12-20) The log is kept by sender, so only the target's
+  // own entries are looked at: an envelope the target did not send is "not recorded".
   let record: string | null = null;
   if (hash) {
-    const s = await c.env.DB.prepare('SELECT fp, dev, rt FROM sendlog WHERE env_hash = ?').bind(hash).first<{ fp: string, dev: string, rt: number }>();
+    const s = await c.env.DB.prepare('SELECT fp, dev, rt FROM sendlog WHERE fp = ? AND env_hash = ?').bind(o.target, hash).first<{ fp: string, dev: string, rt: number }>();
     if (s) {
-      record = JSON.stringify({ sender: s.fp, dev: s.dev, rt: s.rt, matchesTarget: s.fp === o.target });
-      await c.env.DB.prepare('UPDATE sendlog SET keep_until = ? WHERE env_hash = ?').bind(c.now + 365 * DAY, hash).run();
+      record = JSON.stringify({ sender: s.fp, dev: s.dev, rt: s.rt, matchesTarget: true });
+      await c.env.DB.prepare('UPDATE sendlog SET keep_until = ? WHERE fp = ? AND env_hash = ?').bind(c.now + 365 * DAY, o.target, hash).run();
     }
   }
   const r = await c.env.DB.prepare('INSERT INTO reports (target, by_fp, reason, lane, note, env_hash, evidence, record, t, weight, ip_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
@@ -79,10 +81,10 @@ export async function postAdmin(c: Ctx, action: string) {
   }
   if (action === 'resolve') {
     if (!Number.isSafeInteger(o.report) || !['dismissed', 'actioned', 'abuse'].includes(o.state as string)) fail(400, 'bad_request', 'Send "report" (its id) and "state": dismissed, actioned or abuse.');
-    const r = await db.prepare('UPDATE reports SET state = ? WHERE id = ? RETURNING env_hash').bind(o.state, o.report).first<{ env_hash: string | null }>();
+    const r = await db.prepare('UPDATE reports SET state = ? WHERE id = ? RETURNING env_hash, target').bind(o.state, o.report).first<{ env_hash: string | null, target: string }>();
     if (!r) fail(404, 'not_found', 'No such report.');
     // A dismissed report no longer holds its send-log entry for a year.
-    if (r!.env_hash && o.state !== 'actioned') await db.prepare('UPDATE sendlog SET keep_until = ? WHERE env_hash = ?').bind(c.now + 30 * DAY, r!.env_hash).run();
+    if (r!.env_hash && o.state !== 'actioned') await db.prepare('UPDATE sendlog SET keep_until = ? WHERE fp = ? AND env_hash = ?').bind(c.now + 30 * DAY, r!.target, r!.env_hash).run();
     return json({ ok: true });
   }
   // warn, limit, ban, unban: a key, a reason, and the statement of reasons sent to the player.
