@@ -8,7 +8,7 @@ import { fail, json } from '../http';
 import { getLimits, take } from '../limits';
 import { FEED_MS, getKey, isNewKey, PAGE, putBody, readCursor, standingOf } from '../store';
 import { sessionAuth } from '../auth';
-import { hubFor, notifyAll } from '../hub';
+import { hubFor, notifyAll, versionsOf } from '../hub';
 import type { Ctx } from '../router';
 
 const MAX_PER_CALL = 50;
@@ -111,13 +111,49 @@ export async function getFeed(c: Ctx, owner: string) {
   const etag = '"f' + ver + '"';
   const after = c.url.searchParams.get('after');
   if (!after && c.req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } });
-  const cur = readCursor(after);
-  const mine = caller.fp === owner;
+  return json({ owner, ...(await readFeed(c, caller.fp, owner, readCursor(after))) }, 200, { etag });
+}
+
+// POST /v1/feeds { have: { <owner fp>: <etag or ""> }, inbox?: <etag or ""> }: which of these feeds changed, in one
+// request. (Cost pass, 2026-12-20) Pantheon read each friend's feed on every check: with 50 friends that was 50 Worker
+// requests and 50 Durable Object requests a check even when nothing had changed (each a 304), so the free plan's
+// 100,000 requests a day held a few dozen players. Now a check is one request of each: the tags all come from the
+// hub in one call, and each changed feed's first page comes back here (up to MAX_FEEDS_FILLED of them; the others say
+// "more" and come in the next call or by GET /v1/feed). The inbox's tag is told too, so one call says whether anything
+// is new. Unchanged feeds read nothing from D1.
+const MAX_FEEDS_ASKED = 200, MAX_FEEDS_FILLED = 20;
+export async function postFeeds(c: Ctx) {
+  const caller = await sessionAuth(c.env, c.req, c.now);
+  const o = c.json();
+  const have = o.have && typeof o.have === 'object' && !Array.isArray(o.have) ? o.have as Record<string, unknown> : null;
+  const owners = have ? Object.keys(have).filter(fp => /^[0-9a-f]{64}$/.test(fp)) : [];
+  if (!have || owners.length !== Object.keys(have).length || owners.length > MAX_FEEDS_ASKED) fail(400, 'bad_request', 'Send "have": { owner fingerprint: the etag held, or "" } for 1 to ' + MAX_FEEDS_ASKED + ' feeds.');
+  const inbox = typeof o.inbox === 'string';
+  const keys = owners.map(fp => ({ fp, k: 'f:' + fp }));
+  if (inbox) keys.push({ fp: caller.fp, k: 'm:' + caller.fp });
+  const vers = await versionsOf(c.env, keys);
+  const feeds: Record<string, unknown> = {};
+  let filled = 0;
+  for (const owner of owners) {
+    const etag = '"f' + (vers.get('f:' + owner) || 0) + '"';
+    if (have[owner] === etag) { feeds[owner] = { etag, unchanged: true }; continue; }
+    if (filled >= MAX_FEEDS_FILLED) { feeds[owner] = { more: true }; continue; }
+    filled++;
+    feeds[owner] = { etag, ...(await readFeed(c, caller.fp, owner, readCursor(null))) };
+  }
+  const out: Record<string, unknown> = { feeds };
+  if (inbox) { const etag = '"m' + (vers.get('m:' + caller.fp) || 0) + '"'; out.inbox = { etag, unchanged: o.inbox === etag }; }
+  return json(out);
+}
+
+// One page of a feed for a reader: only the scopes whose ACL names the reader (all of them for the owner).
+async function readFeed(c: Ctx, reader: string, owner: string, cur: { rt: number, id: string }) {
+  const mine = reader === owner;
   // (Cost pass, 2026-12-20) The scopes this reader may see are read once (acl_reader), and the cursor is one range on
   // feed_owner ((rt, id) after the cursor): a whole feed of 12 parts read 75 rows, now about 16, and "after" reads
   // only what is new.
-  const scopes = mine ? null : (await c.env.DB.prepare('SELECT scope FROM acl WHERE reader = ? AND owner = ?').bind(caller.fp, owner).all<{ scope: string }>()).results.map(r => r.scope);
-  if (scopes && !scopes.length) return json({ owner, items: [], next: null }, 200, { etag });
+  const scopes = mine ? null : (await c.env.DB.prepare('SELECT scope FROM acl WHERE reader = ? AND owner = ?').bind(reader, owner).all<{ scope: string }>()).results.map(r => r.scope);
+  if (scopes && !scopes.length) return { items: [], next: null };
   const marks = scopes ? scopes.map((_, i) => '?' + (i + 6)).join(',') : '';
   const rows = (await c.env.DB.prepare(
     'SELECT id, scope, epoch, slot, rt, size, body, hash, r2, deleted FROM feed f WHERE owner = ?1 AND (rt, id) > (?2, ?3) AND exp > ?4 ' +
@@ -128,7 +164,7 @@ export async function getFeed(c: Ctx, owner: string) {
   const items = page.map(r => r.deleted ? { id: r.id, rt: r.rt, deleted: true }
     : { id: r.id, rt: r.rt, scope: r.scope, ep: r.epoch, slot: r.slot, size: r.size, ...(r.body ? { env: JSON.parse(r.body) } : { blob: r.hash }) });
   const last = page[page.length - 1];
-  return json({ owner, items, next: rows.length > PAGE && last ? last.rt + '.' + last.id : null }, 200, { etag });
+  return { items, next: rows.length > PAGE && last ? last.rt + '.' + last.id : null };
 }
 
 // POST /v1/delete { ids }: my own feed envelopes; a tombstone is kept 30 days so readers drop them too.

@@ -73,6 +73,7 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `POST /v1/publish` | session | `{ envs: [ { env } ] }` scope envelopes into my feed (a `slot` replaces the older one) |
 | `POST /v1/acl` | session | `{ scopes: [ { scope, readers: [fp] } ] }` who may fetch each scope |
 | `GET /v1/feed/:fp?after=` | session | a friend's feed, only the scopes that name me; 304s |
+| `POST /v1/feeds` | session | which of up to 200 feeds changed since the tags I hold, and my inbox's tag, in one request; the first page of up to 20 changed feeds |
 | `POST /v1/delete` | session | `{ ids }` my feed envelopes (a tombstone stays 30 days) |
 | `GET /v1/blob/:hash` | session | a body over 4 KB, for someone it was sent to |
 | `GET /v1/live` | session | the push WebSocket: `{"t":"mail"}`, `{"t":"feed","from":fp}`, `{"t":"notice"}`; send `ping` for `pong` |
