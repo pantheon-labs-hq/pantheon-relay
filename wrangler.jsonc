@@ -1,0 +1,49 @@
+// The relay's Cloudflare settings. Read README.md before changing anything here.
+// No account id, database id or secret belongs in this file: the repository is public.
+// database_id is filled in at deploy time from the repository variable D1_DATABASE_ID (see README, "Deploy").
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pantheon-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // workers.dev stays on for testing only; players use the custom domain below.
+  "workers_dev": true,
+  "routes": [ { "pattern": "relay.pantheon-labs-hq.com", "custom_domain": true } ],
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+
+  "d1_databases": [
+    { "binding": "DB", "database_name": "pantheon-relay", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [
+    { "binding": "BLOBS", "bucket_name": "pantheon-relay-blobs" }
+  ],
+  "durable_objects": {
+    "bindings": [ { "name": "HUB", "class_name": "Hub" } ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Hub"] }
+  ],
+  // Every 10 minutes: sign the transparency log's head; on the hour, delete what has expired.
+  "triggers": { "crons": ["*/10 * * * *"] },
+
+  "vars": {
+    "RELAY_NAME": "Pantheon relay",
+    // The host players' requests are signed for. Changed only when the relay moves.
+    "RELAY_HOST": "relay.pantheon-labs-hq.com",
+    "TERMS_URL": "",
+    "CONTACT": "contact@pantheon-labs-hq.com",
+    // Admin and moderator public keys (Ed25519, base64url, comma-separated). Public keys only, never private ones.
+    "ADMIN_KEYS": "",
+    "MOD_KEYS": "",
+    // The moderators' X25519 report key (base64url): reports' evidence is sealed to it on the reporter's PC.
+    "REPORT_KEY": "",
+    // A new address when the relay has moved (https://...). Empty while it has not.
+    "MOVED_TO": "",
+    "HUB_SHARDS": "1",
+    // The plan's daily request cap, for the load figure (Workers Free: 100,000 a day).
+    "DAILY_CAP": "100000"
+  }
+  // Secrets (set with `wrangler secret put`, never in this file):
+  //   LOG_KEY  the transparency log's Ed25519 private key, PKCS#8, base64url
+  //   IP_SALT  random text, used to hash IP addresses with a daily salt (the address itself is never stored)
+}

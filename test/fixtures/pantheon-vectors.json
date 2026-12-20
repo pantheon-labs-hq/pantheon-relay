@@ -1,0 +1,78 @@
+{
+ "note": "Copied from Pantheon (scholar-andrew/pantheon, tests/fixtures/social-vectors.json): made from RFC 8032 test keys and a made-up name. The relay must check these exactly as Pantheon makes them.",
+ "dlist1": {
+  "bytes": "504e444c3100000020d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a00000001310000000d313736363030303030303030300000000131000000203d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c000000044465736b0000000d31373636303030303030303030",
+  "json": {
+   "devs": [
+    {
+     "k": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw",
+     "label": "Desk",
+     "since": 1766000000000
+    }
+   ],
+   "id": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "made": 1766000000000,
+   "p": "PNDL1",
+   "seq": 1,
+   "sig": "MKiJhQcsILNOOQnxpcDH1DcisCyTKnZVihNmqWb_vPu6EmHqd-TXkn_CJ4lRC1DoyYBXheX6HdUX4HjRgs6ODw"
+  },
+  "sig": "30a88985072c20b34e3909f1a5c0c7d43722b02c932a76558a1366a966ffbcfbba1261ea77e4d7927fc22789510b50e8c9805785e5fa1dd517e078d182ce8e0f"
+ },
+ "card1": {
+  "bytes": "504e4b433100000020d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a00000020406004a14d5c8bd7a48a52e0dd24c6a13db68aa7969d194c1938f644481c23a4000000203d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c000000208520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a0000000d313736363030303030303030300000000131000000074b616923313233000000025b5d0000000d31373636303030303030303030",
+  "json": {
+   "box": "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo",
+   "boxSince": 1766000000000,
+   "dev": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw",
+   "dl": {
+    "devs": [
+     {
+      "k": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw",
+      "label": "Desk",
+      "since": 1766000000000
+     }
+    ],
+    "id": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "made": 1766000000000,
+    "p": "PNDL1",
+    "seq": 1,
+    "sig": "MKiJhQcsILNOOQnxpcDH1DcisCyTKnZVihNmqWb_vPu6EmHqd-TXkn_CJ4lRC1DoyYBXheX6HdUX4HjRgs6ODw"
+   },
+   "id": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "made": 1766000000000,
+   "name": "Kai#123",
+   "p": "PNKC1",
+   "routes": [],
+   "seq": 1,
+   "sig": "tRx5fLuse8WUaVtOXtdwXPJ7LN5n3tasdKrVzC8ByB6F320rDN8msDOGnY4TWuhiN7o8irEai5HCFW8phHD_AQ"
+  },
+  "sig": "b51c797cbbac7bc594695b4e5ed7705cf27b2cde67ded6ac74aad5cc2f01c81e85df6d2b0cdf26b033869d8e135ae86237ba3c8ab11a8b91c2156f298470ff01"
+ },
+ "codes": [
+  {
+   "code": "PNTH-47Z3-3QX1-AJH6-2RKW",
+   "fingerprint": "21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+   "pub": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+  },
+  {
+   "code": "PNTH-77VH-7M56-8GJK-Y12U",
+   "fingerprint": "39f713d0a644253f04529421b9f51b9b08979d08295959c4f3990ee617f5139f",
+   "pub": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+  },
+  {
+   "code": "PNTH-VB07-7R0J-7FFA-B7E*",
+   "fingerprint": "dac073e0123bdea59dd9b3bda9cf6037f63aca82627d7abcd5c4ac29dd74003e",
+   "pub": "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025"
+  },
+  {
+   "code": "PNTH-B8WX-FY3S-X8HQ-K7Y2",
+   "fingerprint": "5a39d7f879ea23799fd9bfda4a983cd801d0eb705c6c85f6483ea71e7b367141",
+   "pub": "82d37f5704b63455326bee1c2c77036a2ae470ab4cfafba8b1adfe80a4f98323"
+  },
+  {
+   "code": "PNTH-FSDM-EJRM-JRTM-YTZQ",
+   "fingerprint": "7e5b474b1496354f6bf7b49e86b680b9f4c1bc8299049b69c216d85cfd4f359c",
+   "pub": "ecb761056da28ef5aa40cbea4ee71e301d9ce7eca453bc50b930639cecdab3d1"
+  }
+ ]
+}

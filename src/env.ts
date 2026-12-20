@@ -1,0 +1,22 @@
+import type { Hub } from './hub';
+
+export interface Env {
+  DB: D1Database;
+  BLOBS: R2Bucket;
+  HUB: DurableObjectNamespace<Hub>;
+  RELAY_NAME: string;
+  RELAY_HOST: string;
+  TERMS_URL: string;
+  CONTACT: string;
+  ADMIN_KEYS: string;
+  MOD_KEYS: string;
+  REPORT_KEY: string;
+  MOVED_TO: string;
+  HUB_SHARDS: string;
+  DAILY_CAP: string;
+  LOG_KEY?: string;
+  IP_SALT?: string;
+}
+
+export const DAY = 24 * 3600 * 1000;
+export const VERSION = '0.1.0';
