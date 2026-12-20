@@ -46,15 +46,21 @@ export async function postPublish(c: Ctx) {
   for (const r of envs) {
     const e = r.env, hash = await sha256Hex(r.text);
     const { body, r2 } = await putBody(c.env, r.text, hash);
+    const exp = Math.min(e.exp > 0 ? e.exp : Infinity, c.now + FEED_MS);
+    let replaced = false;
     if (e.slot) {
       const old = await db.prepare('SELECT id, r2 FROM feed WHERE owner = ? AND slot = ?').bind(caller.fp, e.slot).first<{ id: string, r2: string | null }>();
       if (old && old.id !== e.id) {
         if (old.r2 && old.r2 !== r2) oldR2.push(old.r2);
-        stmts.push(db.prepare('DELETE FROM feed WHERE owner = ? AND slot = ?').bind(caller.fp, e.slot));
+        // (Cost pass, 2026-12-20) The slot's row is rewritten in place: presence replaces its slot every few minutes,
+        // and a delete and an insert wrote 6 rows (the row and its 4 indexes) where an update writes fewer.
+        stmts.push(db.prepare('UPDATE OR IGNORE feed SET id = ?3, scope = ?4, epoch = ?5, rt = ?6, exp = ?7, size = ?8, body = ?9, r2 = ?10, hash = ?11, deleted = 0 WHERE owner = ?1 AND slot = ?2')
+          .bind(caller.fp, e.slot, e.id, e.to, e.ep, c.now, exp, r.text.length, body, r2, hash));
+        replaced = true;
       }
     }
-    stmts.push(db.prepare('INSERT OR IGNORE INTO feed (owner, id, scope, epoch, slot, rt, exp, size, body, r2, hash, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)')
-      .bind(caller.fp, e.id, e.to, e.ep, e.slot || null, c.now, Math.min(e.exp > 0 ? e.exp : Infinity, c.now + FEED_MS), r.text.length, body, r2, hash));
+    if (!replaced) stmts.push(db.prepare('INSERT OR IGNORE INTO feed (owner, id, scope, epoch, slot, rt, exp, size, body, r2, hash, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)')
+      .bind(caller.fp, e.id, e.to, e.ep, e.slot || null, c.now, exp, r.text.length, body, r2, hash));
     stmts.push(db.prepare('INSERT OR IGNORE INTO sendlog (env_hash, fp, dev, sess, rt, keep_until) VALUES (?, ?, ?, ?, ?, ?)')
       .bind(hash, caller.fp, caller.dev, caller.tok.slice(0, 32), c.now, c.now + 30 * DAY));
     scopes.add(e.to);

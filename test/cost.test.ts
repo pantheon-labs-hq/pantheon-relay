@@ -2,7 +2,7 @@
 // use an index, never a whole-table scan, and the per-key reads and deletes of export and forget find their rows.
 import { describe, expect, it } from 'vitest';
 import { countKeys } from '../src/limits';
-import { call, E, j, newId, ready, sealTo, T0, DAYMS } from './helpers';
+import { call, E, j, newId, ready, scopeEnv, sealTo, T0, DAYMS } from './helpers';
 
 const plan = async (sql: string, ...args: unknown[]) =>
   (await E.DB.prepare('EXPLAIN QUERY PLAN ' + sql).bind(...args).all<{ detail: string }>()).results.map(r => r.detail).join(' | ');
@@ -88,5 +88,26 @@ describe('acks on a key with one device', () => {
     expect(await E.DB.prepare('SELECT 1 FROM mail_ack WHERE to_fp = ?').bind(b.fp).first()).toBeNull();
     expect(await E.BLOBS.head(big!.r2)).toBeNull();
     expect(await j(await call('POST', '/v1/ack', { as: b, body: { ids } }))).toEqual({ acked: 2, deleted: 0 });
+  });
+});
+
+describe('a slot is rewritten in place', () => {
+  it('one row stays, with the new envelope, a later time and its old body gone; a cursor reader sees the new one', async () => {
+    const a = await ready('Ana'), b = await ready('Bo');
+    const scope = newId(), slot = newId();
+    await call('POST', '/v1/acl', { as: a, body: { scopes: [{ scope, readers: [b.fp] }] } });
+    const e1 = scopeEnv(a, scope, slot, 32768);
+    await call('POST', '/v1/publish', { as: a, body: { envs: [{ env: e1 }] } });
+    const old = await E.DB.prepare('SELECT r2, rt FROM feed WHERE owner = ? AND slot = ?').bind(a.fp, slot).first<{ r2: string, rt: number }>();
+    expect(await E.BLOBS.head(old!.r2)).not.toBeNull();
+    const e2 = scopeEnv(a, scope, slot);
+    await call('POST', '/v1/publish', { as: a, now: T0 + 5, body: { envs: [{ env: e2 }] } });
+    const rows = (await E.DB.prepare('SELECT id, rt, r2, body FROM feed WHERE owner = ?').bind(a.fp).all<{ id: string, rt: number, r2: string | null, body: string | null }>()).results;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: e2.id, rt: T0 + 5, r2: null });
+    expect(rows[0].body).toBeTruthy();
+    expect(await E.BLOBS.head(old!.r2)).toBeNull();
+    const f = await j<{ items: { id: string }[] }>(await call('GET', '/v1/feed/' + a.fp + '?after=' + old!.rt + '.' + e1.id, { as: b, now: T0 + 5 }));
+    expect(f.items.map(i => i.id)).toEqual([e2.id]);
   });
 });
