@@ -1,2 +1,142 @@
 # pantheon-relay
-The relay server for Pantheon's friends features (Cloudflare Worker).
+
+The relay server for Pantheon's friends features (Mitra), a Cloudflare Worker in TypeScript.
+
+Pantheon is a Warframe build planner for Windows. Players can add friends and share parts of their account with them. Everything a player shares is sealed on their own PC before it leaves. The relay only moves and keeps those sealed envelopes. It cannot read them.
+
+## What the relay holds, and what it can't see
+
+| It holds | It never sees |
+|---|---|
+| key cards and device lists (public keys, signed) | the content of any envelope (`seal` and `scope` envelopes are encrypted on players' PCs) |
+| in-game names a player chose to list | passwords, e-mail addresses (there are no accounts) |
+| sealed envelopes until they're delivered (mail, 30 days at most) or replaced (feeds, 180 days at most) | IP addresses (only a hash with a daily salt, for limits) |
+| who sends to whom and when, sizes in steps, who may read whose feed, when a player is online | |
+| a send log: each envelope's hash with the session it came over, kept 30 days (a year if it's reported) | |
+| a transparency log of key and name changes, as hashes only | |
+
+The relay is friends-only for now. It has no public posts, no public feed and no public routes.
+
+## Running it on your PC
+
+Needs Node 22 or newer. Nothing here goes online.
+
+```
+npm ci
+npm test            # every test, in the Workers runtime on this PC (Miniflare: local D1, R2, Durable Objects)
+npm run typecheck
+npm run dev         # wrangler dev: the relay at http://localhost:8787, with local storage in .wrangler/
+```
+
+`npm run dev` needs a log key for local use only. Put one in `.dev.vars`, which git ignores:
+
+```
+node tools/make-key.mjs log > key.txt   # then put LOG_KEY=<the text> in .dev.vars and delete key.txt
+npx wrangler d1 migrations apply pantheon-relay --local
+```
+
+The tests use made-up players and the published RFC 8032 test keys. No real player, name or code is in this repository.
+
+## How it's built
+
+| Part | What it does |
+|---|---|
+| `src/router.ts` | the routes; every answer carries `X-Pnth-Load` and `X-Pnth-Poll` |
+| `src/auth.ts` | device-key signatures (`X-Pnth-Auth`), 24-hour sessions (`Authorization: Bearer`), admin keys (`X-Pnth-Admin`) |
+| `src/format.ts` | Pantheon's formats: device lists `PNDL1`, key cards `PNKC1`, envelopes `PNV1` (shape checks only) |
+| `src/routes/identity.ts` | sessions, device lists with the 72-hour cooling-off, cards, the name directory, me, export, forget |
+| `src/routes/mail.ts` | sending sealed mail, the inbox (cursors, 304s), acks across a player's devices, refusing keys |
+| `src/routes/feed.ts` | publishing scope envelopes, slots, the ACL, friends' feeds, deleting, R2 bodies by hash |
+| `src/routes/link.ts` | the pairing box for linking a second PC |
+| `src/routes/reports.ts` | reports with the send log's record, and moderators' actions (warn, limit, ban) |
+| `src/hub.ts` | the push mailbox: a Durable Object with hibernating WebSockets and the version tags behind cheap 304s |
+| `src/klog.ts` | the transparency log: a hash chain, heads signed every 10 minutes |
+| `src/cron.ts` | every 10 minutes: sign the log head; on the hour: delete what has expired |
+| `migrations/` | the D1 schema |
+
+Storage: D1 for rows, R2 for bodies over 4 KB (stored under the SHA-256 of the envelope, so the same bytes always have the same name), and Durable Objects for push. It all fits Cloudflare's free plan for a few thousand players.
+
+## The API (v1)
+
+All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex characters (the SHA-256 of a player's recovery key).
+
+| Route | Auth | Does |
+|---|---|---|
+| `GET /v1/info` | none | name, versions, limits, load, admin and moderator keys, report key, log key and head, `moved` |
+| `POST /v1/session` | device | a 24-hour session `{ token, exp }`; `{ "all": true }` ends every session |
+| `POST /v1/devices` | device | `{ dl }` a newer device list; starts the 72-hour cooling-off |
+| `POST /v1/card` / `GET /v1/card/:fp-or-code` | device / session | publish my key card / find a card by fingerprint or friend code |
+| `POST /v1/name` / `GET /v1/name?q=` | device / session | `{ list: true \| false }` / exact name lookup, at most 10 keys |
+| `POST /v1/send` | session | `{ envs: [ { env, req? } ] }` sealed envelopes, to each recipient's box key |
+| `GET /v1/inbox?after=` | session | my mail, 50 at a time; `If-None-Match` gives a 304 when nothing is new |
+| `POST /v1/ack` | session | `{ ids }` this device has the mail |
+| `POST /v1/publish` | session | `{ envs: [ { env } ] }` scope envelopes into my feed (a `slot` replaces the older one) |
+| `POST /v1/acl` | session | `{ scopes: [ { scope, readers: [fp] } ] }` who may fetch each scope |
+| `GET /v1/feed/:fp?after=` | session | a friend's feed, only the scopes that name me; 304s |
+| `POST /v1/delete` | session | `{ ids }` my feed envelopes (a tombstone stays 30 days) |
+| `GET /v1/blob/:hash` | session | a body over 4 KB, for someone it was sent to |
+| `GET /v1/live` | session | the push WebSocket: `{"t":"mail"}`, `{"t":"feed","from":fp}`, `{"t":"notice"}`; send `ping` for `pong` |
+| `POST /v1/link`, `GET`/`POST /v1/link/:id` | session / link secret | the pairing box for a second PC (10 minutes) |
+| `POST /v1/refuse` | session | `{ add, remove, requests: "any" \| "none" }` keys my mailbox refuses |
+| `POST /v1/report` | session | `{ target, reason, note?, hash?, evidence? }` |
+| `GET /v1/me` | session | my standing, notices, cooling-off |
+| `GET /v1/export` | session | everything the relay holds for my key (once a day) |
+| `POST /v1/forget` | device | delete everything for my key (refused during cooling-off) |
+| `GET /v1/log/head`, `GET /v1/log?after=` | none | the transparency log |
+| `POST /v1/admin/{reports,actions,warn,limit,ban,unban,resolve,limits}` | admin or moderator key | moderation; only an admin changes the limits |
+
+Errors look like `{ "error": "<code>", "message": "<plain words>" }`.
+
+The signed bytes for each header are in `src/auth.ts`. The formats are in `src/format.ts`.
+
+## Deploying
+
+Deploying is the owner's step. It always happens by hand, from `main`, through the `deploy` workflow. Every change reaches `main` only by pull request.
+
+### Once, before the first deploy (the owner, in the Cloudflare dashboard or with Wrangler signed in)
+
+1. Make the D1 database `pantheon-relay` and the R2 bucket `pantheon-relay-blobs` (Storage & Databases).
+2. Set the Worker's two secrets. Either can be done from this folder once Wrangler is signed in:
+   - `node tools/make-key.mjs log | npx wrangler secret put LOG_KEY`. The key goes straight into Cloudflare and is never shown.
+   - `npx wrangler secret put IP_SALT`, then type a long random text.
+3. Make the deploy token, with the smallest scopes (see the next section).
+4. In this repository: Settings > Secrets and variables > Actions:
+   - secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`;
+   - variable `D1_DATABASE_ID`.
+
+   Then Settings > Environments > `production`: add yourself as a required reviewer, so a deploy waits for your click.
+5. Actions > deploy > Run workflow. It runs the tests, applies the database migrations, and deploys to `relay.pantheon-labs-hq.com`. The custom domain is made on the first deploy.
+
+### The deploy token
+
+Cloudflare dashboard > My Profile > API Tokens > Create Token > Custom token:
+- **Permissions:**
+  - Account > Workers Scripts > Edit
+  - Account > D1 > Edit
+  - Account > Workers R2 Storage > Edit
+  - Zone > Workers Routes > Edit
+  - Zone > DNS > Edit (for the custom domain)
+- **Account resources:** only your account.
+- **Zone resources:** only `pantheon-labs-hq.com`.
+- **TTL:** an end date you'll be reminded of, if you want one.
+
+The token is shown once. Paste it straight into the repository secret `CLOUDFLARE_API_TOKEN`. Don't keep a copy anywhere else: if it's lost, make a new one and delete the old.
+
+### The admin key
+
+Moderation actions are signed by an admin key. Only its public half goes into `ADMIN_KEYS` in `wrangler.jsonc`.
+
+```
+node tools/make-key.mjs admin <a folder outside this one>/pantheon-admin-1.key   # on the owner's PC
+node tools/make-key.mjs admin <the USB stick>/pantheon-admin-spare.key        # the offline spare
+```
+
+Both public keys go into `ADMIN_KEYS`, comma-separated. If the PC is lost or stolen, the spare signs the change that removes the lost key (a pull request to `ADMIN_KEYS`). Moderators' keys go into `MOD_KEYS` in the same way.
+
+### Moving the relay
+
+Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, and every other route answers `308` for 90 days. `wrangler d1 export` and an R2 copy move the data.
+
+## Licence
+
+MIT. See `LICENSE`.

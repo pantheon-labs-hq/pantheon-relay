@@ -1,0 +1,22 @@
+{
+  "name": "pantheon-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The relay server for Pantheon's friends features (a Cloudflare Worker). It only ever holds sealed bytes.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.0",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  }
+}

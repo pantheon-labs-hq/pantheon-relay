@@ -1,0 +1,108 @@
+// Reports and the moderators' actions (24-moderation-safety.md). Private evidence arrives sealed to the moderators'
+// report key on the reporter's PC; the relay adds its own record from the send log, which is how the moderator,
+// and only the moderator, knows who sent a reported private envelope.
+import { DAY } from '../env';
+import { fail, json } from '../http';
+import { forgetLimitsCache, DEFAULT_LIMITS, getLimits, take } from '../limits';
+import { getKey, isNewKey, standingOf, sysMail } from '../store';
+import { adminAuth, sessionAuth } from '../auth';
+import { hmacHex } from '../iphash';
+import { dayKey } from '../limits';
+import type { Ctx } from '../router';
+
+export const REASONS = ['harassment', 'sexual', 'threats', 'spam', 'impersonation', 'rmt', 'cheating', 'personal_info', 'child_safety', 'other'];
+const laneOf = (r: string) => (r === 'child_safety' ? 'child' : r === 'threats' || r === 'personal_info' ? 'urgent' : 'normal');
+const LANE_ORDER = "CASE lane WHEN 'child' THEN 0 WHEN 'urgent' THEN 1 ELSE 2 END";
+const FP = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+
+// The reporter's network, roughly (/24 for IPv4, /48 for IPv6), hashed with the day: same-network reports count once.
+async function netHash(c: Ctx) {
+  const ip = c.req.headers.get('cf-connecting-ip') || 'local';
+  const net = ip.includes(':') ? ip.split(':').slice(0, 3).join(':') : ip.split('.').slice(0, 3).join('.');
+  return (await hmacHex(c.env.IP_SALT || 'pantheon-relay-dev-salt', 'net|' + dayKey(c.now) + '|' + net)).slice(0, 32);
+}
+
+// POST /v1/report { target, reason, note?, hash?, evidence? }
+export async function postReport(c: Ctx) {
+  const caller = await sessionAuth(c.env, c.req, c.now);
+  const o = c.json();
+  if (!FP(o.target)) fail(400, 'bad_request', 'Name the reported key\'s fingerprint in "target".');
+  if (typeof o.reason !== 'string' || !REASONS.includes(o.reason)) fail(400, 'bad_request', 'Give one of the reasons: ' + REASONS.join(', ') + '.');
+  const note = typeof o.note === 'string' ? o.note.slice(0, 500) : '';
+  const hash = typeof o.hash === 'string' && /^[0-9a-f]{64}$/.test(o.hash) ? o.hash : null;
+  const evidence = typeof o.evidence === 'string' && /^[A-Za-z0-9_-]{1,90000}$/.test(o.evidence) ? o.evidence : null;
+  if (o.target === caller.fp) fail(400, 'bad_request', 'You cannot report yourself.');
+  const limits = await getLimits(c.env, c.now);
+  await take(c.env, c.now, caller.fp, 'report', limits.report);
+  const me = await getKey(c.env, caller.fp);
+  const net = await netHash(c);
+  const blocked = await c.env.DB.prepare('SELECT 1 FROM refuse WHERE owner = ? AND fp = ?').bind(o.target, caller.fp).first();
+  const sameNet = await c.env.DB.prepare("SELECT 1 FROM reports WHERE target = ? AND ip_day = ? AND state = 'open'").bind(o.target, net).first();
+  const weight = blocked || sameNet ? 0 : me && isNewKey(me, c.now, limits.new_key_days) ? 0.25 : 1;
+  // The relay's own record: who sent the reported envelope, from the send log; kept a year while the report is open.
+  let record: string | null = null;
+  if (hash) {
+    const s = await c.env.DB.prepare('SELECT fp, dev, rt FROM sendlog WHERE env_hash = ?').bind(hash).first<{ fp: string, dev: string, rt: number }>();
+    if (s) {
+      record = JSON.stringify({ sender: s.fp, dev: s.dev, rt: s.rt, matchesTarget: s.fp === o.target });
+      await c.env.DB.prepare('UPDATE sendlog SET keep_until = ? WHERE env_hash = ?').bind(c.now + 365 * DAY, hash).run();
+    }
+  }
+  const r = await c.env.DB.prepare('INSERT INTO reports (target, by_fp, reason, lane, note, env_hash, evidence, record, t, weight, ip_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+    .bind(o.target, caller.fp, o.reason, laneOf(o.reason as string), note, hash, evidence, record, c.now, weight, net).first<{ id: number }>();
+  return json({ id: r!.id, recorded: !!record }, 201);
+}
+
+// ---- POST /v1/admin/:action ----
+const ACTIONS = ['reports', 'warn', 'limit', 'ban', 'unban', 'resolve', 'limits', 'actions'];
+export async function postAdmin(c: Ctx, action: string) {
+  const who = await adminAuth(c.env, c.req, c.url, c.body, c.now);
+  if (!ACTIONS.includes(action)) fail(404, 'not_found', 'No such admin action.');
+  const o = c.json(), db = c.env.DB;
+  if (action === 'reports') {
+    const state = typeof o.state === 'string' ? o.state : 'open';
+    const rows = (await db.prepare('SELECT r.*, (SELECT made FROM keys WHERE fp = r.target) AS target_made, (SELECT made FROM keys WHERE fp = r.by_fp) AS by_made, ' +
+      '(SELECT COUNT(*) FROM actions a WHERE a.fp = r.target) AS target_actions FROM reports r WHERE state = ? ORDER BY ' + LANE_ORDER + ', t LIMIT 100').bind(state).all()).results;
+    return json({ reports: rows });
+  }
+  if (action === 'actions') {
+    if (!FP(o.fp)) fail(400, 'bad_request', 'Name the key in "fp".');
+    return json({ actions: (await db.prepare('SELECT * FROM actions WHERE fp = ? ORDER BY since DESC').bind(o.fp).all()).results });
+  }
+  if (action === 'limits') {
+    if (who.role !== 'admin') fail(403, 'not_admin', 'Only an admin key changes the limits.');
+    const over: Record<string, number> = {};
+    for (const [k, v] of Object.entries((o.limits || {}) as Record<string, unknown>)) if (k in DEFAULT_LIMITS && typeof v === 'number' && v >= 0) over[k] = v;
+    await db.prepare("INSERT INTO settings (k, v) VALUES ('limits', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(over)).run();
+    forgetLimitsCache();
+    return json({ limits: await getLimits(c.env, c.now) });
+  }
+  if (action === 'resolve') {
+    if (!Number.isSafeInteger(o.report) || !['dismissed', 'actioned', 'abuse'].includes(o.state as string)) fail(400, 'bad_request', 'Send "report" (its id) and "state": dismissed, actioned or abuse.');
+    const r = await db.prepare('UPDATE reports SET state = ? WHERE id = ? RETURNING env_hash').bind(o.state, o.report).first<{ env_hash: string | null }>();
+    if (!r) fail(404, 'not_found', 'No such report.');
+    // A dismissed report no longer holds its send-log entry for a year.
+    if (r!.env_hash && o.state !== 'actioned') await db.prepare('UPDATE sendlog SET keep_until = ? WHERE env_hash = ?').bind(c.now + 30 * DAY, r!.env_hash).run();
+    return json({ ok: true });
+  }
+  // warn, limit, ban, unban: a key, a reason, and the statement of reasons sent to the player.
+  if (!FP(o.fp)) fail(400, 'bad_request', 'Name the key in "fp".');
+  const key = await getKey(c.env, o.fp as string);
+  if (!key) fail(404, 'not_found', 'No such key on the relay.');
+  const reason = typeof o.reason === 'string' ? o.reason.slice(0, 200) : '';
+  const notice = typeof o.notice === 'string' ? o.notice.slice(0, 2000) : '';
+  if (!reason || !notice) fail(400, 'bad_request', 'Every action needs a "reason" (the rule) and a "notice" (the statement of reasons the player gets: what, which rule, how long, how to appeal).');
+  const days = Number.isSafeInteger(o.days) ? o.days as number : action === 'limit' ? 7 : action === 'ban' ? 7 : 0;
+  const until = action === 'warn' ? c.now + 90 * DAY : (action === 'limit' || action === 'ban') && days > 0 ? c.now + days * DAY : null;
+  const stmts = [db.prepare('INSERT INTO actions (fp, what, reason, since, until, by, notice, report) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(o.fp, action, reason, c.now, until, who.pub.slice(0, 12), notice, Number.isSafeInteger(o.report) ? o.report : null)];
+  if (action === 'warn') stmts.push(db.prepare("UPDATE keys SET standing = 'warned', standing_until = ? WHERE fp = ? AND state != 'banned'").bind(until, o.fp));
+  if (action === 'limit') stmts.push(db.prepare("UPDATE keys SET standing = 'limited', standing_until = ? WHERE fp = ? AND state != 'banned'").bind(until, o.fp));
+  if (action === 'ban') stmts.push(db.prepare("UPDATE keys SET state = 'banned', standing = 'banned', standing_until = ? WHERE fp = ?").bind(until, o.fp),
+    db.prepare('DELETE FROM names WHERE fp = ?').bind(o.fp));
+  if (action === 'unban') stmts.push(db.prepare("UPDATE keys SET state = 'ok', standing = 'good', standing_until = NULL WHERE fp = ?").bind(o.fp));
+  await db.batch(stmts);
+  await sysMail(c.env, o.fp as string, 'mod.notice', { what: action, reason, until, notice, appeal: c.env.CONTACT }, c.now);
+  const k = (await getKey(c.env, o.fp as string))!;
+  return json({ ok: true, standing: standingOf(k, c.now), until });
+}
