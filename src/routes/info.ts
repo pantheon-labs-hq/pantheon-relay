@@ -7,6 +7,7 @@ import { sessionAuth } from '../auth';
 import { hubFor } from '../hub';
 import type { Ctx } from '../router';
 import { pagesPublished, pageResponse, pageUrl } from '../pages/render';
+import { tilesOpen } from './tiles';
 import { TERMS_VERSION } from '../pages/text';
 
 const keys = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
@@ -23,6 +24,7 @@ export async function getInfo(c: Ctx) {
     terms: c.env.TERMS_URL || (pagesPublished(c.env) ? pageUrl(c.env, 'terms') : null),
     privacy: pagesPublished(c.env) ? pageUrl(c.env, 'privacy') : null,
     termsVersion: pagesPublished(c.env) ? TERMS_VERSION : null, termsDate: pagesPublished(c.env) ? c.env.TERMS_DATE : null,
+    tiles: await tilesOpen(c.env, c.now),   // whether map tiles are taken: Pantheon sends none without it
     contact: c.env.CONTACT || null, moved: c.env.MOVED_TO || null,
     public: false
   }, 200, { 'cache-control': 'public, max-age=600' });

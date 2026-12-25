@@ -12,6 +12,8 @@ export const DEFAULT_LIMITS = {
   // (Security review, 2026-12-25) The calls that write many rows, so one key cannot use up the day's D1 writes for
   // everyone. Pantheon sends its reader lists every 6 hours and when a list changes.
   acl: 200, acl_rows: 6000, refuse: 3000, feed_store_bytes: 200 * 1024 * 1024,
+  // Map tiles: uploads from one network a day, from everyone a day (0 turns them off), and PCs kept for each tileset.
+  tiles_net: 20, tiles_day: 5000, tiles_set: 200,
   new_key_days: 7, new_key_share: 0.1, max_friends: 200
 };
 export type Limits = typeof DEFAULT_LIMITS;
