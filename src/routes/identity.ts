@@ -7,7 +7,7 @@ import { Card, checkCard, checkDeviceList, DeviceList, nameKey, verifyCardSig, v
 import { fail, json } from '../http';
 import { appendLog } from '../klog';
 import { countKeys, getLimits, ipHash, take, weekKey } from '../limits';
-import { coolingOff, getKey, KeyRow, standingOf, sysMail } from '../store';
+import { coolingOff, getKey, KeyRow, standingFromActions, standingOf, sysMail } from '../store';
 import { deviceAuth, dropSessionCache, openSession, sessionAuth, DeviceCaller } from '../auth';
 import { hubFor } from '../hub';
 import type { Ctx } from '../router';
@@ -100,9 +100,11 @@ export async function postCard(c: Ctx) {
     await take(c.env, c.now, 'ip:' + await ipHash(c.env, c.req, c.now), 'new_identity', limits.new_identities_per_ip);
     await take(c.env, c.now, caller.fp, 'card', limits.card);
     const dlText = JSON.stringify(card.dl), cardText = JSON.stringify(card);
+    // (Moderation, 2026-12-22) A key forgotten and made again keeps the ban, limit or warning its actions give.
+    const st = await standingFromActions(c.env, caller.fp, c.now);
     await c.env.DB.batch([
-      c.env.DB.prepare('INSERT INTO keys (fp, code_prefix, rec_pub, box_pub, card, seq, devlist, dl_seq, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(caller.fp, codePrefix(fromHex(caller.fp)!), card.id, card.box, cardText, card.seq, dlText, card.dl.seq, c.now),
+      c.env.DB.prepare('INSERT INTO keys (fp, code_prefix, rec_pub, box_pub, card, seq, devlist, dl_seq, made, state, standing, standing_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(caller.fp, codePrefix(fromHex(caller.fp)!), card.id, card.box, cardText, card.seq, dlText, card.dl.seq, c.now, st.state, st.standing, st.until),
       ...card.dl.devs.map(d => c.env.DB.prepare('INSERT INTO devices (fp, dev, added, removed) VALUES (?, ?, ?, NULL)').bind(caller.fp, d.k, c.now)),
       c.env.DB.prepare('INSERT OR REPLACE INTO boxes (box_pub, fp, until) VALUES (?, ?, NULL)').bind(card.box, caller.fp)
     ]);
@@ -240,13 +242,30 @@ export async function getExport(c: Ctx) {
   });
 }
 
+// (Moderation, 2026-12-22) A hold: a key named in an open child-safety report cannot erase its own data until the report
+// is closed (preservation: the planning notes' 47-child-safety-procedure.md). The player is not told why: the refusal
+// names no report and no hold. [LAWYER] the wording, and whether a general sentence about holds is needed.
+export async function held(env: Env, fp: string): Promise<boolean> {
+  return !!(await env.DB.prepare("SELECT 1 FROM reports WHERE target = ? AND lane = 'child' AND state = 'open' LIMIT 1").bind(fp).first());
+}
+
 // POST /v1/forget: deletes everything for the key. Kept: moderation actions (so forgetting does not lift a ban),
 // send-log entries a report holds, and the transparency log (hashes only, kept for good).
 export async function postForget(c: Ctx) {
   const caller = await deviceAuth(c.env, c.req, c.url, c.body, c.now);
   const key = (await getKey(c.env, caller.fp))!;
   if (coolingOff(key, c.now)) fail(403, 'cooling_off', 'Not during the 72-hour cooling-off after a device change.', { until: key.cool_until });
-  const db = c.env.DB, fp = caller.fp;
+  if (await held(c.env, caller.fp)) fail(403, 'not_now', 'Forget me cannot be done for this identity right now. To ask about it, write to ' + (c.env.CONTACT || 'the relay\'s contact') + '.');
+  await eraseKey(c.env, caller.fp, c.now);
+  return json({ forgotten: true });
+}
+
+// Deletes everything the relay holds for a key (Forget me, and the admin "erase" for a player under 13). Kept: moderation
+// actions (so a ban stays), send-log entries a report holds, reports themselves (open ones until closed, closed ones a
+// year), and the transparency log (hashes only). The key's sessions and live sockets end.
+export async function eraseKey(env: Env, fp: string, now: number) {
+  const c = { env, now };
+  const db = env.DB;
   const r2 = [
     ...(await db.prepare('SELECT r2 FROM mail WHERE to_fp = ? AND r2 IS NOT NULL').bind(fp).all<{ r2: string }>()).results,
     ...(await db.prepare('SELECT r2 FROM feed WHERE owner = ? AND r2 IS NOT NULL').bind(fp).all<{ r2: string }>()).results
@@ -262,5 +281,4 @@ export async function postForget(c: Ctx) {
   dropSessionCache(fp);
   await hubFor(c.env, fp).closeSockets(fp);
   await appendLog(c.env, 'forget', fp, await sha256Hex(''), c.now);
-  return json({ forgotten: true });
 }

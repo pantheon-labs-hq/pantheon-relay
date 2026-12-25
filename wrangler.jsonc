@@ -11,7 +11,10 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [ { "pattern": "relay.pantheon-labs-hq.com", "custom_domain": true } ],
-  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+  // (Moderation, 2026-12-22) Workers Logs keep the relay's own lines (console.error for an unexpected error, which
+  // carries no IP address or header) for 7 days. Invocation logs are off: they would keep each request's headers,
+  // and so the player's IP address (cf-connecting-ip), for 7 days. Cloudflare's docs, Workers Logs.
+  "observability": { "logs": { "enabled": true, "head_sampling_rate": 0.1, "invocation_logs": false } },
 
   "d1_databases": [
     { "binding": "DB", "database_name": "pantheon-relay", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
@@ -33,6 +36,9 @@
     // The host players' requests are signed for. Changed only when the relay moves.
     "RELAY_HOST": "relay.pantheon-labs-hq.com",
     "TERMS_URL": "",
+    // The day the terms and privacy pages (/terms, /privacy; src/pages/text.ts) are published, YYYY-MM-DD. Empty: both
+    // answer 404 and /v1/info says terms null. Setting it and deploying is publishing them: on the owner's word only.
+    "TERMS_DATE": "",
     "CONTACT": "contact@pantheon-labs-hq.com",
     // Admin and moderator public keys (Ed25519, base64url, comma-separated). Public keys only, never private ones.
     // The owner's key on his PC, then the offline spare (kept away from the PC).

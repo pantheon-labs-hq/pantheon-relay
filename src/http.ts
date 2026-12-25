@@ -12,6 +12,7 @@ export function json(data: unknown, status = 200, headers: Record<string, string
 }
 export function errorResponse(e: unknown): Response {
   if (e instanceof HttpError) return json({ error: e.code, message: e.message, ...e.extra }, e.status);
+  // The relay's only log line: an unexpected error's message and stack. Never a request's headers, address or body.
   console.error('relay error', e instanceof Error ? e.stack || e.message : String(e));
   return json({ error: 'server', message: 'Something went wrong on the relay.' }, 500);
 }

@@ -169,7 +169,7 @@ async function readFeed(c: Ctx, reader: string, owner: string, cur: { rt: number
     body: string | null, hash: string, r2: string | null, deleted: number }>()).results;
   const page = rows.slice(0, PAGE);
   const items = page.map(r => r.deleted ? { id: r.id, rt: r.rt, deleted: true }
-    : { id: r.id, rt: r.rt, scope: r.scope, ep: r.epoch, slot: r.slot, size: r.size, ...(r.body ? { env: JSON.parse(r.body) } : { blob: r.hash }) });
+    : { id: r.id, rt: r.rt, scope: r.scope, ep: r.epoch, slot: r.slot, size: r.size, hash: r.hash, ...(r.body ? { env: JSON.parse(r.body) } : { blob: r.hash }) });   // (moderation) hash: as the inbox
   const last = page[page.length - 1];
   return { items, next: rows.length > PAGE && last ? last.rt + '.' + last.id : null };
 }
