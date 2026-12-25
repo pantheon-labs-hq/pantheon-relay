@@ -12,6 +12,7 @@ export function json(data: unknown, status = 200, headers: Record<string, string
 }
 export function errorResponse(e: unknown): Response {
   if (e instanceof HttpError) return json({ error: e.code, message: e.message, ...e.extra }, e.status);
+  // The relay's only log line: an unexpected error's message and stack. Never a request's headers, address or body.
   console.error('relay error', e instanceof Error ? e.stack || e.message : String(e));
   return json({ error: 'server', message: 'Something went wrong on the relay.' }, 500);
 }
@@ -20,8 +21,21 @@ export function errorResponse(e: unknown): Response {
 export async function readBody(req: Request, max: number): Promise<Uint8Array> {
   const len = Number(req.headers.get('content-length') || '0');
   if (len > max) fail(413, 'too_large', 'The request is too large.', { max });
-  const buf = new Uint8Array(await req.arrayBuffer());
-  if (buf.length > max) fail(413, 'too_large', 'The request is too large.', { max });
+  if (!req.body) return new Uint8Array(0);
+  // Read piece by piece and stopped at the cap: a body sent without its length is never held whole first.
+  const parts: Uint8Array[] = [], reader = req.body.getReader();
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) { await reader.cancel().catch(() => {}); fail(413, 'too_large', 'The request is too large.', { max }); }
+    parts.push(value);
+  }
+  if (parts.length === 1) return parts[0];
+  const buf = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) { buf.set(p, at); at += p.length; }
   return buf;
 }
 export function parseJson(bytes: Uint8Array): Record<string, unknown> {

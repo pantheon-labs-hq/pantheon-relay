@@ -11,7 +11,7 @@ Pantheon is a Warframe build planner for Windows. Players can add friends and sh
 | key cards and device lists (public keys, signed) | the content of any envelope (`seal` and `scope` envelopes are encrypted on players' PCs) |
 | in-game names a player chose to list | passwords, e-mail addresses (there are no accounts) |
 | sealed envelopes until they're delivered (mail, 30 days at most) or replaced (feeds, 180 days at most) | IP addresses (only a hash with a daily salt, for limits) |
-| who sends to whom and when, sizes in steps, who may read whose feed, when a player is online | |
+| who sends to whom and when, sizes in steps, who may read whose feed, whom a player blocks, when a player is online | |
 | a send log: each envelope's hash with the session it came over, kept 30 days (a year if it's reported) | |
 | a transparency log of key and name changes, as hashes only | |
 
@@ -65,14 +65,14 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `GET /v1/info` | none | name, versions, limits, load, admin and moderator keys, report key, log key and head, `moved` |
 | `POST /v1/session` | device | a 24-hour session `{ token, exp }`; `{ "all": true }` ends every session |
 | `POST /v1/devices` | device | `{ dl }` a newer device list; starts the 72-hour cooling-off |
-| `POST /v1/card` / `GET /v1/card/:fp-or-code` | device / session | publish my key card / find a card by fingerprint or friend code |
+| `POST /v1/card` / `GET /v1/card/:fp-or-code` | device / session | publish my key card (409 `box_taken` when its mailbox key belongs to another identity) / find a card by fingerprint or friend code |
 | `POST /v1/name` / `GET /v1/name?q=` | device / session | `{ list: true \| false }` / exact name lookup, at most 10 keys |
 | `POST /v1/send` | session | `{ envs: [ { env, req? } ] }` sealed envelopes, to each recipient's box key |
 | `GET /v1/inbox?after=` | session | my mail, 50 at a time; `If-None-Match` gives a 304 when nothing is new |
 | `POST /v1/ack` | session | `{ ids }` this device has the mail |
 | `POST /v1/publish` | session | `{ envs: [ { env } ] }` scope envelopes into my feed (a `slot` replaces the older one) |
 | `POST /v1/acl` | session | `{ scopes: [ { scope, readers: [fp] } ] }` who may fetch each scope |
-| `GET /v1/feed/:fp?after=` | session | a friend's feed, only the scopes that name me; 304s |
+| `GET /v1/feed/:fp?after=` | session | a friend's feed, only the scopes that name me; 304s. Tags are random; a feed that shares nothing with me always has the tag `"f0"` |
 | `POST /v1/feeds` | session | which of up to 200 feeds changed since the tags I hold, and my inbox's tag, in one request; the first page of up to 20 changed feeds |
 | `POST /v1/delete` | session | `{ ids }` my feed envelopes (a tombstone stays 30 days) |
 | `GET /v1/blob/:hash` | session | a body over 4 KB, for someone it was sent to |
@@ -84,7 +84,7 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `GET /v1/export` | session | everything the relay holds for my key (once a day) |
 | `POST /v1/forget` | device | delete everything for my key (refused during cooling-off) |
 | `GET /v1/log/head`, `GET /v1/log?after=` | none | the transparency log |
-| `POST /v1/admin/{reports,actions,warn,limit,ban,unban,resolve,limits}` | admin or moderator key | moderation; only an admin changes the limits |
+| `POST /v1/admin/{reports,actions,warn,limit,ban,unban,resolve,limits,erase}` | admin or moderator key | moderation; only an admin changes the limits or erases an identity. `reports` gives 100 at a time with the `total`; `{ skip }` gives the next ones |
 
 Errors look like `{ "error": "<code>", "message": "<plain words>" }`.
 
@@ -135,6 +135,16 @@ node tools/make-key.mjs admin <the USB stick>/pantheon-admin-spare.key        # 
 ```
 
 Both public keys go into `ADMIN_KEYS`, comma-separated. If the PC is lost or stolen, the spare signs the change that removes the lost key (a pull request to `ADMIN_KEYS`). Moderators' keys go into `MOD_KEYS` in the same way.
+
+### A mailbox key named by two cards
+
+A mailbox key belongs to the identity that published it first. Migration `0009` gives back any mailbox another identity had taken before that rule. If two cards still name one mailbox key, a person has to decide. This lists them (it only reads, and answers with nothing when all is well):
+
+```
+npx wrangler d1 execute pantheon-relay --remote --command "SELECT k.box_pub, k.fp, k.made, b.fp AS mail_goes_to FROM keys k LEFT JOIN boxes b ON b.box_pub = k.box_pub WHERE b.fp IS NOT k.fp OR k.box_pub IN (SELECT box_pub FROM keys GROUP BY box_pub HAVING COUNT(*) > 1)"
+```
+
+Erase the identity that took it (the Moderation tab, or `POST /v1/admin/erase`). The owner gets the mailbox back the next time they press Connect.
 
 ### Moving the relay
 

@@ -17,6 +17,18 @@ export function standingOf(k: Pick<KeyRow, 'standing' | 'standing_until' | 'stat
   if (k.standing !== 'good' && k.standing !== 'banned' && (!k.standing_until || k.standing_until > now)) return k.standing;
   return 'good';
 }
+// The standing a key's kept moderation actions give now: since the last unban, the newest ban if it still runs, else the
+// newest limit, else the newest warning (as the actions themselves do: a warning never ends a ban or limit), for a key
+// made again after "forget": forgetting deletes the key's row, not its actions, so it must not lift a ban or limit.
+export async function standingFromActions(env: Env, fp: string, now: number): Promise<{ state: string, standing: string, until: number | null }> {
+  const rows = (await env.DB.prepare('SELECT what, until FROM actions WHERE fp = ? ORDER BY since DESC, id DESC LIMIT 50').bind(fp).all<{ what: string, until: number | null }>()).results;
+  const lifted = rows.findIndex(a => a.what === 'unban'), since = lifted < 0 ? rows : rows.slice(0, lifted);
+  for (const [what, state, standing] of [['ban', 'banned', 'banned'], ['limit', 'ok', 'limited'], ['warn', 'ok', 'warned']]) {
+    const a = since.find(x => x.what === what);
+    if (a && (a.until === null || a.until > now)) return { state, standing, until: a.until };
+  }
+  return { state: 'ok', standing: 'good', until: null };
+}
 export const isNewKey = (k: KeyRow, now: number, days: number) => now - k.made < days * DAY;
 export const coolingOff = (k: KeyRow, now: number) => !!k.cool_until && k.cool_until > now;
 
