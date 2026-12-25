@@ -1,9 +1,10 @@
-// The terms of use and the privacy notice (/terms, /privacy), version 1: the owner's text, approved on 2026-12-25.
+// The terms of use and the privacy notice (/terms, /privacy), version 2. Version 1 was approved on 2026-12-25;
+// version 2 says that a map tile's tileset is named with its planet. The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 1;
+export const TERMS_VERSION = 2;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -142,7 +143,7 @@ your friend list as a whole; the game's log (EE.log) itself and the **People you
 with** list; your PC's folders, screen size and Windows user name.
 
 A few things Pantheon learns from the game's log can go out, each described below: where you are playing (presence), a rare
-drop (automatic posts) and a room's name (map tiles).
+drop (automatic posts), and a room's name and planet (map tiles).
 
 ## What the relay holds, and who can see it
 
@@ -209,8 +210,9 @@ when, when you are online, and how many PCs you use. It never learns what is ins
 Pantheon learns the rooms of Warframe's levels from your maps, and shares them so that everyone's maps get better. This is
 **on unless you turn it off**, in Settings > Data and sites. Pantheon tells you before it sends the first one.
 
-- **What is sent**: a room's outline, inner walls and doors, the tileset and the room's name, and how good the reading is.
-  Not your name, account or identity, your squad, your mission, when you played, where you went, or any picture.
+- **What is sent**: a room's outline, inner walls and doors, the tileset with its planet (such as Lua), the room's name, and how
+  good the reading is. Not your name, account or identity, your squad, your mission, when you played, your path through
+  the level, or any picture.
 - **What the relay keeps with it**: a random tag, different for each tileset, so your PC can replace or delete what it sent;
   the day it came; and a scrambled form of the first part of your network address, also different for each tileset, used
   only to see that tiles come from different networks. The address itself is not stored.
