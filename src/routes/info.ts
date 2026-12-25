@@ -6,6 +6,8 @@ import { getLimits, load, pollMinutes } from '../limits';
 import { sessionAuth } from '../auth';
 import { hubFor } from '../hub';
 import type { Ctx } from '../router';
+import { pagesPublished, pageResponse, pageUrl } from '../pages/render';
+import { TERMS_VERSION } from '../pages/text';
 
 const keys = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
 
@@ -17,10 +19,18 @@ export async function getInfo(c: Ctx) {
     load: l, pollMinutes: pollMinutes(l), limits: await getLimits(c.env, c.now),
     admins: keys(c.env.ADMIN_KEYS || ''), moderators: keys(c.env.MOD_KEYS || ''), reportKey: c.env.REPORT_KEY || null,
     logKey: (await loadLogKey(c.env.LOG_KEY))?.pub || null, logHead: head || null,
-    terms: c.env.TERMS_URL || null, contact: c.env.CONTACT || null, moved: c.env.MOVED_TO || null,
+    // The terms and privacy pages once published (TERMS_DATE set); TERMS_URL, when set, points elsewhere instead.
+    terms: c.env.TERMS_URL || (pagesPublished(c.env) ? pageUrl(c.env, 'terms') : null),
+    privacy: pagesPublished(c.env) ? pageUrl(c.env, 'privacy') : null,
+    termsVersion: pagesPublished(c.env) ? TERMS_VERSION : null, termsDate: pagesPublished(c.env) ? c.env.TERMS_DATE : null,
+    contact: c.env.CONTACT || null, moved: c.env.MOVED_TO || null,
     public: false
   }, 200, { 'cache-control': 'public, max-age=600' });
 }
+
+// GET /terms, GET /privacy: the pages, for people (404 until published).
+export async function getTerms(c: Ctx) { return pageResponse(c.env, 'terms'); }
+export async function getPrivacy(c: Ctx) { return pageResponse(c.env, 'privacy'); }
 
 export async function getLogHead(c: Ctx) {
   const head = await c.env.DB.prepare('SELECT n, hash, sig, rt FROM heads ORDER BY n DESC LIMIT 1').first();

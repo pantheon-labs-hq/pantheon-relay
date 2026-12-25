@@ -55,6 +55,16 @@ export async function deviceAuth(env: Env, req: Request, url: URL, body: Uint8Ar
   }
   const signed = await authBytes('PNAUTH1', req.method, pathOf(url), ms, fromB64u(nonceB)!, body, url.host, [fromB64u(fpB)!, fromB64u(devB)!]);
   if (!(await edVerify(devB, signed, sigB))) fail(401, 'auth_sig', 'The device signature does not check.');
+  // (Device nonce, 2026-12-23) As for admin requests: taken once, written only after the signature checks, refused
+  // when the write fails. Pantheon signs each try anew, so a try after a lost reply carries a new nonce.
+  let took = 0;
+  try {
+    took = (await env.DB.prepare('INSERT INTO device_nonce (nonce, t) VALUES (?, ?) ON CONFLICT (nonce) DO NOTHING')
+      .bind(hex(fromB64u(nonceB)!), now).run()).meta.changes;
+  } catch {
+    fail(503, 'unavailable', 'The relay cannot check this request right now. Try again in a minute.');
+  }
+  if (took !== 1) fail(401, 'auth_replay', 'This request was already used. Sign it again.');
   return { kind: 'dev', fp, rec, dev: devB, known };
 }
 
@@ -97,5 +107,18 @@ export async function adminAuth(env: Env, req: Request, url: URL, body: Uint8Arr
   if (!isB64u(nonceB, 16) || !isB64u(sigB, 64) || !Number.isSafeInteger(ms) || Math.abs(now - ms) > SKEW_MS) fail(401, 'auth', 'The admin signature is not in the right shape or its time is off.');
   const signed = await authBytes('PNADM1', req.method, pathOf(url), ms, fromB64u(nonceB)!, body, url.host, [fromB64u(pub)!]);
   if (!(await edVerify(pub, signed, sigB))) fail(401, 'auth_sig', 'The admin signature does not check.');
+  // (Admin nonce, 2026-12-23) Each signed admin request is taken once: its nonce is written only now, after the
+  // signature checks (so a bad signature uses up nothing), and a second copy finds the row. One statement, so two
+  // copies sent together cannot both pass. The row holds the nonce's bytes (as hex), the thing the signature covers.
+  // If the write itself fails (the database is down), the request is refused: an admin action never goes through
+  // unchecked.
+  let took = 0;
+  try {
+    took = (await env.DB.prepare('INSERT INTO admin_nonce (nonce, pub, t) VALUES (?, ?, ?) ON CONFLICT (nonce) DO NOTHING')
+      .bind(hex(fromB64u(nonceB)!), pub, now).run()).meta.changes;
+  } catch {
+    fail(503, 'unavailable', 'The relay cannot check this admin request right now. Try again in a minute.');
+  }
+  if (took !== 1) fail(401, 'auth_replay', 'This admin request was already used. Sign it again.');
   return { kind: 'admin', pub, role: role! };
 }

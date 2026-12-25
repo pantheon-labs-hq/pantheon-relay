@@ -28,8 +28,12 @@ export class Hub extends DurableObject<Env> {
     this.vers.set(k, n);
     return n;
   }
+  // (Security review, 2026-12-25) Each change gives a new random tag, not the next number: a count told anyone who asked
+  // how often a player had published or got mail. 0 stays "nothing yet". Readers only compare tags.
   private bump(k: string): number {
-    const n = this.get(k) + 1;
+    const old = this.get(k), r = new Uint32Array(2);
+    let n = 0;
+    while (!n || n === old) { crypto.getRandomValues(r); n = (r[0] & 0x1fffff) * 0x100000000 + r[1]; }
     this.ctx.storage.sql.exec('INSERT INTO ver (k, n) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET n = excluded.n', k, n);
     this.vers.set(k, n);
     return n;
@@ -39,6 +43,11 @@ export class Hub extends DurableObject<Env> {
   async version(k: string): Promise<number> { return this.get(k); }
   async versions(ks: string[]): Promise<number[]> { return ks.map(k => this.get(k)); }
   async bumpVersion(k: string): Promise<number> { return this.bump(k); }
+
+  // A forgotten identity's tags go too (the next change makes a new random one).
+  async dropVersions(ks: string[]): Promise<void> {
+    for (const k of ks) { this.ctx.storage.sql.exec('DELETE FROM ver WHERE k = ?', k); this.vers.delete(k); }
+  }
 
   // "Something new" for each player: bumps their mailbox version (for mail and notices) and tells their sockets.
   // No content ever goes out: only which kind, and for feeds whose.

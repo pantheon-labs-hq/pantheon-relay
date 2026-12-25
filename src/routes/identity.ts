@@ -7,7 +7,7 @@ import { Card, checkCard, checkDeviceList, DeviceList, nameKey, verifyCardSig, v
 import { fail, json } from '../http';
 import { appendLog } from '../klog';
 import { countKeys, getLimits, ipHash, take, weekKey } from '../limits';
-import { coolingOff, getKey, KeyRow, standingOf, sysMail } from '../store';
+import { coolingOff, getKey, KeyRow, standingFromActions, standingOf, sysMail } from '../store';
 import { deviceAuth, dropSessionCache, openSession, sessionAuth, DeviceCaller } from '../auth';
 import { hubFor } from '../hub';
 import type { Ctx } from '../router';
@@ -85,6 +85,17 @@ export async function postDevices(c: Ctx) {
 }
 
 // ---- key cards ----
+// (Security review, 2026-12-25) A box key is public (it is in every card), and a card only claims it: nothing in the card
+// proves its holder has the private half. So a box key belongs to the identity that published it first. A card naming
+// another identity's box is refused, and the statement that keeps a box can never move one from one identity to another
+// (before, INSERT OR REPLACE did, and the owner's mail then went to whoever claimed the box last).
+async function boxFree(env: Env, box: string, fp: string) {
+  const row = await env.DB.prepare('SELECT fp FROM boxes WHERE box_pub = ?').bind(box).first<{ fp: string }>();
+  if (row && row.fp !== fp) fail(409, 'box_taken', 'That mailbox key belongs to another identity on this relay.');
+}
+const keepBox = (env: Env, box: string, fp: string) =>
+  env.DB.prepare('INSERT INTO boxes (box_pub, fp, until) VALUES (?, ?, NULL) ON CONFLICT (box_pub) DO UPDATE SET until = NULL WHERE boxes.fp = excluded.fp').bind(box, fp);
+
 export async function postCard(c: Ctx) {
   const o = c.json();
   const card = o.card as Card;
@@ -97,14 +108,17 @@ export async function postCard(c: Ctx) {
   if (!key) {
     if (!(await verifyDeviceList(card.dl))) fail(400, 'bad_sig', 'The device list\'s signature does not check.');
     if (!(await verifyCardSig(card))) fail(400, 'bad_sig', 'The card\'s signature does not check.');
+    await boxFree(c.env, card.box, caller.fp);
     await take(c.env, c.now, 'ip:' + await ipHash(c.env, c.req, c.now), 'new_identity', limits.new_identities_per_ip);
     await take(c.env, c.now, caller.fp, 'card', limits.card);
     const dlText = JSON.stringify(card.dl), cardText = JSON.stringify(card);
+    // (Moderation, 2026-12-22) A key forgotten and made again keeps the ban, limit or warning its actions give.
+    const st = await standingFromActions(c.env, caller.fp, c.now);
     await c.env.DB.batch([
-      c.env.DB.prepare('INSERT INTO keys (fp, code_prefix, rec_pub, box_pub, card, seq, devlist, dl_seq, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(caller.fp, codePrefix(fromHex(caller.fp)!), card.id, card.box, cardText, card.seq, dlText, card.dl.seq, c.now),
+      c.env.DB.prepare('INSERT INTO keys (fp, code_prefix, rec_pub, box_pub, card, seq, devlist, dl_seq, made, state, standing, standing_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(caller.fp, codePrefix(fromHex(caller.fp)!), card.id, card.box, cardText, card.seq, dlText, card.dl.seq, c.now, st.state, st.standing, st.until),
       ...card.dl.devs.map(d => c.env.DB.prepare('INSERT INTO devices (fp, dev, added, removed) VALUES (?, ?, ?, NULL)').bind(caller.fp, d.k, c.now)),
-      c.env.DB.prepare('INSERT OR REPLACE INTO boxes (box_pub, fp, until) VALUES (?, ?, NULL)').bind(card.box, caller.fp)
+      keepBox(c.env, card.box, caller.fp)
     ]);
     await appendLog(c.env, 'dlist', caller.fp, await sha256Hex(dlText), c.now);
     const n = await appendLog(c.env, 'card', caller.fp, await sha256Hex(cardText), c.now);
@@ -114,15 +128,20 @@ export async function postCard(c: Ctx) {
   if (card.dl.seq > key.dl_seq) { await applyDeviceList(c.env, key, card.dl, caller, c.now); key = (await getKey(c.env, caller.fp))!; }
   if (JSON.stringify(card.dl) !== key.devlist) fail(409, 'stale_list', 'The card carries an older device list than the relay holds.', { seq: key.dl_seq });
   const cardText = JSON.stringify(card);
-  if (card.seq === key.seq && cardText === key.card) return json({ result: 'same', seq: card.seq });
+  if (card.seq === key.seq && cardText === key.card) {
+    // Its mailbox is written again if it is gone (someone else's claim on it was erased): nothing is written otherwise.
+    await c.env.DB.prepare('INSERT OR IGNORE INTO boxes (box_pub, fp, until) VALUES (?, ?, NULL)').bind(card.box, caller.fp).run();
+    return json({ result: 'same', seq: card.seq });
+  }
   if (card.seq <= key.seq) fail(409, 'stale_card', 'The relay holds a card with the same or a higher seq.', { seq: key.seq });
   if (!(await verifyCardSig(card))) fail(400, 'bad_sig', 'The card\'s signature does not check.');
+  if (card.box !== key.box_pub) await boxFree(c.env, card.box, caller.fp);
   await take(c.env, c.now, caller.fp, 'card', limits.card);
   const stmts = [c.env.DB.prepare('UPDATE keys SET card = ?, seq = ?, box_pub = ? WHERE fp = ? AND seq = ?').bind(cardText, card.seq, card.box, caller.fp, key.seq)];
   if (card.box !== key.box_pub) {
     // The old box key still receives mail for 30 days.
     if (key.box_pub) stmts.push(c.env.DB.prepare('UPDATE boxes SET until = ? WHERE box_pub = ? AND fp = ?').bind(c.now + 30 * DAY, key.box_pub, caller.fp));
-    stmts.push(c.env.DB.prepare('INSERT OR REPLACE INTO boxes (box_pub, fp, until) VALUES (?, ?, NULL)').bind(card.box, caller.fp));
+    stmts.push(keepBox(c.env, card.box, caller.fp));
   }
   const res = await c.env.DB.batch(stmts);
   if (!res[0].meta.changes) fail(409, 'stale_card', 'The card changed at the same moment. Try again.');
@@ -144,7 +163,9 @@ export async function getCard(c: Ctx, q: string) {
     const k = await getKey(c.env, q);
     rows = k ? [k] : [];
   } else {
-    const code = readCode(decodeURIComponent(q));
+    let text = '';
+    try { text = decodeURIComponent(q); } catch { /* a stray % is no code: refused below */ }
+    const code = readCode(text);
     if (!code) fail(400, 'bad_code', 'That is not a friend code or a fingerprint.');
     rows = (await c.env.DB.prepare('SELECT * FROM keys WHERE code_prefix = ? LIMIT 3').bind(code).all<KeyRow>()).results;
   }
@@ -159,6 +180,8 @@ export async function postName(c: Ctx) {
   const o = c.json();
   const key = (await getKey(c.env, caller.fp))!;
   if (o.list === false) {
+    // Already not listed: nothing to write (each change adds a line to the log, which is kept for good).
+    if (!key.listed && !(await c.env.DB.prepare('SELECT 1 FROM names WHERE fp = ?').bind(caller.fp).first())) return json({ listed: false });
     await c.env.DB.batch([
       c.env.DB.prepare('DELETE FROM names WHERE fp = ?').bind(caller.fp),
       c.env.DB.prepare('UPDATE keys SET listed = 0 WHERE fp = ?').bind(caller.fp)
@@ -240,13 +263,30 @@ export async function getExport(c: Ctx) {
   });
 }
 
+// (Moderation, 2026-12-22) A hold: a key named in an open child-safety report cannot erase its own data until the report
+// is closed (preservation: the planning notes' 47-child-safety-procedure.md). The player is not told why: the refusal
+// names no report and no hold. [LAWYER] the wording, and whether a general sentence about holds is needed.
+export async function held(env: Env, fp: string): Promise<boolean> {
+  return !!(await env.DB.prepare("SELECT 1 FROM reports WHERE target = ? AND lane = 'child' AND state = 'open' LIMIT 1").bind(fp).first());
+}
+
 // POST /v1/forget: deletes everything for the key. Kept: moderation actions (so forgetting does not lift a ban),
 // send-log entries a report holds, and the transparency log (hashes only, kept for good).
 export async function postForget(c: Ctx) {
   const caller = await deviceAuth(c.env, c.req, c.url, c.body, c.now);
   const key = (await getKey(c.env, caller.fp))!;
   if (coolingOff(key, c.now)) fail(403, 'cooling_off', 'Not during the 72-hour cooling-off after a device change.', { until: key.cool_until });
-  const db = c.env.DB, fp = caller.fp;
+  if (await held(c.env, caller.fp)) fail(403, 'not_now', 'Forget me cannot be done for this identity right now. To ask about it, write to ' + (c.env.CONTACT || 'the relay\'s contact') + '.');
+  await eraseKey(c.env, caller.fp, c.now);
+  return json({ forgotten: true });
+}
+
+// Deletes everything the relay holds for a key (Forget me, and the admin "erase" for a player under 13). Kept: moderation
+// actions (so a ban stays), send-log entries a report holds, reports themselves (open ones until closed, closed ones a
+// year), and the transparency log (hashes only). The key's sessions and live sockets end.
+export async function eraseKey(env: Env, fp: string, now: number) {
+  const c = { env, now };
+  const db = env.DB;
   const r2 = [
     ...(await db.prepare('SELECT r2 FROM mail WHERE to_fp = ? AND r2 IS NOT NULL').bind(fp).all<{ r2: string }>()).results,
     ...(await db.prepare('SELECT r2 FROM feed WHERE owner = ? AND r2 IS NOT NULL').bind(fp).all<{ r2: string }>()).results
@@ -261,6 +301,6 @@ export async function postForget(c: Ctx) {
   for (let i = 0; i < r2.length; i += 1000) await c.env.BLOBS.delete(r2.slice(i, i + 1000));
   dropSessionCache(fp);
   await hubFor(c.env, fp).closeSockets(fp);
+  await hubFor(c.env, fp).dropVersions(['m:' + fp, 'f:' + fp]);
   await appendLog(c.env, 'forget', fp, await sha256Hex(''), c.now);
-  return json({ forgotten: true });
 }
