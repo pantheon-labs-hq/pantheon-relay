@@ -6,6 +6,7 @@
 import type { Env } from './env';
 import { DAY } from './env';
 import { SKEW_MS } from './auth';
+import { expireTiles } from './routes/tiles';
 import { signHead } from './klog';
 import { dayKey, weekKey } from './limits';
 
@@ -45,6 +46,7 @@ export async function expire(env: Env, now: number, daily = true): Promise<Recor
   await run('usage', 'DELETE FROM usage WHERE day < ?', dayKey(now - 90 * DAY));
   // (Moderation, 2026-12-22) A report goes a year after it was closed (the privacy notice); open ones stay.
   await run('reports', 'DELETE FROM reports WHERE closed IS NOT NULL AND closed <= ?', now - 365 * DAY);
+  out.tiles = await expireTiles(env, now);
   return out;
 }
 

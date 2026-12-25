@@ -1,0 +1,146 @@
+// Map tiles: a room's outline, inner walls and doors, as a player's Pantheon learned them (docs: the design "Shared map
+// tiles"). The relay checks and keeps them; matching and merging happen when a Pantheon release is built, not here.
+// No session and no device signature on purpose: tiles are never tied to a Mitra identity. A PC proves that a sample is
+// its own with a random tag it makes for each tileset, so nothing here says which tilesets came from the same PC.
+// What it refuses: any tile while the privacy page is not published; a tileset no admin has opened; free text.
+import { DAY } from '../env';
+import { isB64u, lp, concat, utf8, fromB64u } from '../bytes';
+import { adminAuth } from '../auth';
+import { sha256Hex } from '../crypto';
+import { fail, json } from '../http';
+import { hmacHex, ipNet, ipSalt } from '../iphash';
+import { dayKey, getLimits, ipHash, load, take } from '../limits';
+import { pagesPublished } from '../pages/render';
+import type { Env } from '../env';
+import type { Ctx } from '../router';
+
+export const MAX_TILES_BODY = 256 * 1024;
+export const TILES_KEEP_MS = 180 * DAY;
+const TILES_MAX = 64, OUTLINE_MAX = 128, WALL_POINTS = 1024, DOORS_MAX = 16, SPAN = 32767, PAGE = 20;
+const SET = /^[A-Za-z][A-Za-z0-9_]{0,59}$/, NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}(\/[A-Za-z][A-Za-z0-9_]{0,79})?$/;
+
+const int = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+// A line: [x, y, dx, dy, dx, dy, ...], the first point and then each step from the one before (shorter than whole points).
+// Every point it reaches must be inside the range, not only every step.
+const line = (v: unknown, lo: number, hi: number): v is number[] => {
+  if (!Array.isArray(v) || v.length % 2 || v.length < lo * 2 || v.length > hi * 2) return false;
+  let x = 0, y = 0;
+  for (let i = 0; i < v.length; i += 2) {
+    if (!Number.isInteger(v[i]) || !Number.isInteger(v[i + 1])) return false;
+    x += v[i]; y += v[i + 1];
+    if (!int(x, -SPAN, SPAN) || !int(y, -SPAN, SPAN)) return false;
+  }
+  return true;
+};
+
+export interface Tile { ref: string, name: string, scale: number, outline: number[], walls: number[][], doors: number[][], q: number, full: number, looks: number, missions: number }
+// A tile made again from its checked fields alone, or null: a field the relay does not know is never kept.
+export function cleanTile(v: unknown): Tile | null {
+  const t = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const walls = t.walls === undefined ? [] : t.walls, doors = t.doors === undefined ? [] : t.doors;
+  if (!isB64u(t.ref, 9) || !(t.name === '' || (typeof t.name === 'string' && NAME.test(t.name))) || !line(t.outline, 3, OUTLINE_MAX)) return null;
+  // Hundredths of a pixel (at 1080 rows) for each metre of the game; 0 when the PC doesn't know.
+  if (!int(t.scale, 0, 100000)) return null;
+  if (!Array.isArray(walls) || walls.length > WALL_POINTS / 2 || !walls.every(w => line(w, 2, WALL_POINTS)) || walls.reduce((n, w) => n + w.length / 2, 0) > WALL_POINTS) return null;
+  // A door: where it is, the way it faces (whole degrees), how wide it is, and how many missions showed it.
+  if (!Array.isArray(doors) || doors.length > DOORS_MAX || !doors.every(d => Array.isArray(d) && d.length === 5
+    && int(d[0], -SPAN, SPAN) && int(d[1], -SPAN, SPAN) && int(d[2], 0, 359) && int(d[3], 1, SPAN) && int(d[4], 1, 1e5))) return null;
+  // full: 1 when the PC has the whole room (its outline closed); doors may still be added to it later.
+  if (!int(t.full, 0, 1)) return null;
+  if (!int(t.q, 0, 100) || !int(t.looks, 1, 1e6) || !int(t.missions, 1, 1e5)) return null;
+  return { ref: t.ref, name: t.name as string, scale: t.scale, outline: t.outline, walls: walls as number[][], doors: doors as number[][], q: t.q, full: t.full, looks: t.looks, missions: t.missions };
+}
+
+const whoOf = (set: string, tag: string) => sha256Hex(concat(utf8('PNTILE1'), lp(utf8(set)), lp(fromB64u(tag)!)));
+const keyOf = (set: string, who: string) => 'tiles/' + set + '/' + who;
+
+// Whether tiles are taken at all now: the privacy page is out, and the admin has not set the day's number to 0.
+export async function tilesOpen(env: Env, now: number): Promise<boolean> {
+  return pagesPublished(env) && (await getLimits(env, now)).tiles_day > 0;
+}
+
+// POST /v1/tiles { tag, set, tiles }: this PC's best version of each tile of one tileset; it replaces the one before.
+export async function postTiles(c: Ctx) {
+  const limits = await getLimits(c.env, c.now);
+  if (!(await tilesOpen(c.env, c.now))) fail(403, 'tiles_closed', 'This relay does not take map tiles now.');
+  // Tiles give way to players' mail: past half the day's requests they wait for another day.
+  if (await load(c.env, c.now) >= 0.5) fail(503, 'busy', 'The relay is busy. Send the tiles another day.');
+  const o = c.json(), set = o.set;
+  if (o.v !== 1 || !isB64u(o.tag, 32) || typeof set !== 'string' || !SET.test(set) || !Array.isArray(o.tiles) || !o.tiles.length || o.tiles.length > TILES_MAX) {
+    fail(400, 'bad_request', 'Send v 1, a 32-byte "tag", a "set" and 1 to ' + TILES_MAX + ' "tiles".');
+  }
+  const tiles = (o.tiles as unknown[]).map(cleanTile);
+  if (tiles.includes(null) || new Set(tiles.map(t => t!.ref)).size !== tiles.length) fail(400, 'bad_tile', 'A tile is not in the right shape.');
+  const db = c.env.DB, name = set as string;
+  if (!(await db.prepare('SELECT 1 FROM tile_sets WHERE name = ? AND open = 1').bind(name).first())) fail(404, 'unknown_set', 'This relay does not take that tileset.');
+  await take(c.env, c.now, await ipHash(c.env, c.req, c.now), 'tiles_net', limits.tiles_net);
+  await take(c.env, c.now, '*', 'tiles_day', limits.tiles_day);
+  const who = await whoOf(name, o.tag as string), text = JSON.stringify(tiles);
+  // The first part of the address only (/24, or /48 for IPv6): two PCs of one home or one provider block count as one.
+  const net = (await hmacHex(ipSalt(c.env), 'tiles|' + name + '|' + ipNet(c.req.headers.get('cf-connecting-ip') || 'local', 24, 48))).slice(0, 32);
+  // One statement decides whether there is room, so uploads sent together cannot pass the cap.
+  const done = await db.prepare('INSERT INTO tile_samples (name, who, net, day, n, size) SELECT ?1, ?2, ?3, ?4, ?5, ?6 '
+    + 'WHERE EXISTS (SELECT 1 FROM tile_samples WHERE name = ?1 AND who = ?2) OR (SELECT COUNT(*) FROM tile_samples WHERE name = ?1) < ?7 '
+    + 'ON CONFLICT (name, who) DO UPDATE SET net = excluded.net, day = excluded.day, n = excluded.n, size = excluded.size')
+    .bind(name, who, net, dayKey(c.now), tiles.length, text.length, limits.tiles_set).run();
+  if (!done.meta.changes) return json({ ok: true, kept: 0, full: true });
+  await c.env.BLOBS.put(keyOf(name, who), text);
+  return json({ ok: true, kept: tiles.length });
+}
+
+// POST /v1/tiles/forget { list: [{ set, tag }] }: this PC's samples go. The same answer whether or not they were here.
+export async function postTilesForget(c: Ctx) {
+  const list = c.json().list;
+  if (!Array.isArray(list) || !list.length || list.length > 90 || !list.every(x => x && typeof x.set === 'string' && SET.test(x.set) && isB64u(x.tag, 32))) {
+    fail(400, 'bad_request', 'Send 1 to 90 { set, tag } in "list".');
+  }
+  await take(c.env, c.now, await ipHash(c.env, c.req, c.now), 'tiles_forget', 20);
+  const keys: [string, string][] = [];
+  for (const x of list as { set: string, tag: string }[]) keys.push([x.set, await whoOf(x.set, x.tag)]);
+  await c.env.BLOBS.delete(keys.map(([s, w]) => keyOf(s, w)));
+  await c.env.DB.batch(keys.map(([s, w]) => c.env.DB.prepare('DELETE FROM tile_samples WHERE name = ? AND who = ?').bind(s, w)));
+  return json({ ok: true });
+}
+
+// POST /v1/admin/tilesets { open?: [names], close?: [names] }: which tilesets are taken; answers with all of them.
+// POST /v1/admin/tiles { set, after? }: the samples kept for a tileset, a page at a time, for building the library.
+export async function postAdminTilesets(c: Ctx) {
+  const caller = await adminAuth(c.env, c.req, c.url, c.body, c.now);
+  if (caller.role !== 'admin') fail(403, 'not_admin', 'Only an admin can do that.');
+  const o = c.json(), names = (v: unknown) => {
+    if (v === undefined) return [];
+    if (!Array.isArray(v) || v.length > 100 || !v.every(x => typeof x === 'string' && SET.test(x))) fail(400, 'bad_request', 'Send up to 100 tileset names.');
+    return v as string[];
+  };
+  const open = names(o.open), close = names(o.close), db = c.env.DB;
+  const put = (n: string, on: number) => db.prepare('INSERT INTO tile_sets (name, open, added) VALUES (?1, ?2, ?3) ON CONFLICT (name) DO UPDATE SET open = ?2').bind(n, on, c.now);
+  const stmts = [...open.map(n => put(n, 1)), ...close.map(n => put(n, 0))];
+  if (stmts.length) await db.batch(stmts);
+  const rows = (await db.prepare('SELECT s.name, s.open, COUNT(t.who) AS pcs, COALESCE(SUM(t.size), 0) AS bytes FROM tile_sets s LEFT JOIN tile_samples t ON t.name = s.name GROUP BY s.name').all()).results;
+  return json({ sets: rows });
+}
+export async function postAdminTiles(c: Ctx) {
+  const caller = await adminAuth(c.env, c.req, c.url, c.body, c.now);
+  if (caller.role !== 'admin') fail(403, 'not_admin', 'Only an admin can do that.');
+  const o = c.json(), set = o.set, after = o.after === undefined ? '' : o.after;
+  if (typeof set !== 'string' || !SET.test(set) || typeof after !== 'string' || !/^([0-9a-f]{64})?$/.test(after)) fail(400, 'bad_request', 'Send a "set", and "after" from the page before.');
+  const rows = (await c.env.DB.prepare('SELECT who, net, day FROM tile_samples WHERE name = ? AND who > ? ORDER BY who LIMIT ?').bind(set, after, PAGE + 1)
+    .all<{ who: string, net: string, day: string }>()).results;
+  const page = rows.slice(0, PAGE), bodies = await Promise.all(page.map(r => c.env.BLOBS.get(keyOf(set as string, r.who)).then(b => b?.json())));
+  return json({ samples: page.map((r, i) => ({ pc: r.who.slice(0, 16), net: r.net.slice(0, 16), day: r.day, tiles: bodies[i] || [] })), next: rows.length > PAGE ? page[page.length - 1].who : null });
+}
+
+// Once a day: samples no newer one replaced for 180 days.
+export async function expireTiles(env: Env, now: number): Promise<number> {
+  const before = dayKey(now - TILES_KEEP_MS);
+  let gone = 0;
+  for (let round = 0; round < 10; round++) {
+    const rows = (await env.DB.prepare('SELECT name, who FROM tile_samples WHERE day < ? LIMIT 500').bind(before).all<{ name: string, who: string }>()).results;
+    if (!rows.length) break;
+    await env.BLOBS.delete(rows.map(r => keyOf(r.name, r.who)));
+    // The day again: one replaced in the meantime stays a row (its Pantheon sends the tiles again when they improve).
+    await env.DB.batch(rows.map(r => env.DB.prepare('DELETE FROM tile_samples WHERE name = ? AND who = ? AND day < ?').bind(r.name, r.who, before)));
+    gone += rows.length;
+  }
+  return gone;
+}

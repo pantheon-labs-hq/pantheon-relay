@@ -19,7 +19,8 @@ export default defineConfig(async () => ({
         TEST_ADMIN_PKCS8: der(seeds.admin).toString('base64url'),
         ADMIN_KEYS: pubOf(seeds.admin),
         IP_SALT: 'test-salt',
-        RELAY_HOST: 'relay.test'
+        RELAY_HOST: 'relay.test',
+        TERMS_DATE: ''   // the tests that need the pages published set their own date
       }
     }
   })],
