@@ -84,6 +84,10 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `GET /v1/export` | session | everything the relay holds for my key (once a day) |
 | `POST /v1/forget` | device | delete everything for my key (refused during cooling-off) |
 | `GET /v1/log/head`, `GET /v1/log?after=` | none | the transparency log |
+| `POST /v1/tiles` | a tag | `{ v: 1, tag, set, tiles }`: a PC's best version of each map tile of one tileset, in place of its last one; no identity. Refused (403) while the privacy page is not published or `tiles_day` is 0; `{ kept: 0, full: true }` when the tileset has enough |
+| `POST /v1/tiles/forget` | a tag | `{ list: [{ set, tag }] }`: the PC's own tiles go |
+| `POST /v1/admin/tilesets` | admin key | `{ open?, close? }`: the tilesets taken, with how many PCs sent each |
+| `POST /v1/admin/tiles` | admin key | `{ set, after? }`: the tiles kept for a tileset, 20 PCs at a time, for building a release's library |
 | `POST /v1/admin/{reports,actions,warn,limit,ban,unban,resolve,limits,erase}` | admin or moderator key | moderation; only an admin changes the limits or erases an identity. `reports` gives 100 at a time with the `total`; `{ skip }` gives the next ones |
 
 Errors look like `{ "error": "<code>", "message": "<plain words>" }`.
