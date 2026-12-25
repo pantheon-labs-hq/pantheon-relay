@@ -6,7 +6,7 @@ import { sha256Hex } from '../crypto';
 import { checkEnvelope } from '../format';
 import { fail, json } from '../http';
 import { getLimits, take } from '../limits';
-import { FEED_MS, getKey, isNewKey, PAGE, putBody, readCursor, standingOf } from '../store';
+import { FEED_MS, getKey, INLINE_MAX, isNewKey, PAGE, putBody, readCursor, standingOf } from '../store';
 import { sessionAuth } from '../auth';
 import { hubFor, notifyAll, versionsOf } from '../hub';
 import type { Ctx } from '../router';
@@ -47,16 +47,33 @@ export async function postPublish(c: Ctx) {
   const bytes = envs.reduce((n, r) => n + r.text.length, 0);
   await take(c.env, c.now, caller.fp, 'publish', Math.floor(limits.publish * share), envs.length, bytes, Math.floor(limits.publish_bytes * share));
   const db = c.env.DB, stmts: D1PreparedStatement[] = [], results = [], scopes = new Set<string>();
-  const oldR2: string[] = [];
+  // (Security review, 2026-12-25) Large bodies stay in storage up to 180 days: a key's feed holds at most
+  // feed_store_bytes of them in all, not 50 MB more each day. A slot's older envelope is replaced, so it does not count.
+  const large = envs.filter(r => r.text.length > INLINE_MAX);
+  if (large.length) {
+    const slots = [...new Set(large.map(r => r.env.slot).filter(Boolean))];
+    const held = (await db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM feed WHERE owner = ? AND r2 IS NOT NULL' + (slots.length ? ' AND (slot IS NULL OR slot NOT IN (' + slots.map(() => '?').join(',') + '))' : ''))
+      .bind(caller.fp, ...slots).first<{ n: number }>())!.n;
+    if (held + large.reduce((n, r) => n + r.text.length, 0) > limits.feed_store_bytes)
+      fail(400, 'limit', 'This identity\'s shared parts take up all the room the relay gives one player. Delete some first.', { what: 'feed_store', max: limits.feed_store_bytes });
+  }
+  // Two envelopes for one slot in one call: the later one is the slot's. (Before, both were written as if the other were
+  // not there: with no row yet the older one stayed, else the older one's large body was left in storage for good.)
+  const lastOf = new Map<string, unknown>();
+  for (const r of envs) if (r.env.slot) lastOf.set(r.env.slot, r);
+  const written: { at: number, r2: string | null, old: string | null }[] = [];
   for (const r of envs) {
     const e = r.env, hash = await sha256Hex(r.text);
+    if (e.slot && lastOf.get(e.slot) !== r) { results.push({ id: e.id, ok: true, rt: c.now, hash }); continue; }
     const { body, r2 } = await putBody(c.env, r.text, hash);
     const exp = Math.min(e.exp > 0 ? e.exp : Infinity, c.now + FEED_MS);
     let replaced = false;
+    const row = { at: stmts.length, r2, old: null as string | null };
+    written.push(row);
     if (e.slot) {
       const old = await db.prepare('SELECT id, r2 FROM feed WHERE owner = ? AND slot = ?').bind(caller.fp, e.slot).first<{ id: string, r2: string | null }>();
       if (old && old.id !== e.id) {
-        if (old.r2 && old.r2 !== r2) oldR2.push(old.r2);
+        row.old = old.r2;
         // (Cost pass, 2026-12-20) The slot's row is rewritten in place: presence replaces its slot every few minutes,
         // and a delete and an insert wrote 6 rows (the row and its 4 indexes) where an update writes fewer.
         stmts.push(db.prepare('UPDATE OR IGNORE feed SET id = ?3, scope = ?4, epoch = ?5, rt = ?6, exp = ?7, size = ?8, body = ?9, r2 = ?10, hash = ?11, deleted = 0 WHERE owner = ?1 AND slot = ?2')
@@ -73,7 +90,14 @@ export async function postPublish(c: Ctx) {
     scopes.add(e.to);
     results.push({ id: e.id, ok: true, rt: c.now, hash });
   }
-  await db.batch(stmts);
+  const done = await db.batch(stmts);
+  // What no row holds any more goes from storage: the body a slot held before, or (an id used before: no row written) the
+  // body just stored, which nothing would ever expire.
+  const oldR2: string[] = [];
+  for (const w of written) {
+    const spare = done[w.at].meta.changes ? w.old : w.r2;
+    if (spare && !(await db.prepare('SELECT 1 FROM feed WHERE owner = ? AND r2 = ?').bind(caller.fp, spare).first())) oldR2.push(spare);
+  }
   if (oldR2.length) await c.env.BLOBS.delete(oldR2);
   await tellReaders(c, caller.fp, [...scopes]);
   return json({ results });
@@ -88,7 +112,7 @@ export async function postAcl(c: Ctx) {
   const o = c.json();
   const list = Array.isArray(o.scopes) ? o.scopes as { scope: unknown, readers: unknown }[] : [];
   if (!list.length || list.length > 32) fail(400, 'bad_request', 'Send 1 to 32 scopes in "scopes".');
-  const max = (await getLimits(c.env, c.now)).max_friends;
+  const limits = await getLimits(c.env, c.now), max = limits.max_friends;
   const db = c.env.DB, stmts: D1PreparedStatement[] = [], changed: string[] = [], wanted = new Map<string, string[]>();
   for (const s of list) {
     if (!isB64u(s.scope, 16) || !Array.isArray(s.readers)) fail(400, 'bad_request', 'Each scope needs a 16-byte "scope" id and a "readers" list.');
@@ -96,6 +120,8 @@ export async function postAcl(c: Ctx) {
     if (readers.length > max) fail(400, 'limit', 'A scope has at most ' + max + ' readers.', { max });
     wanted.set(s.scope as string, readers);   // a scope named twice: the last list counts, as before
   }
+  await take(c.env, c.now, caller.fp, 'acl', limits.acl);
+  let rows = 0;
   for (const [scope, readers] of wanted) {
     const had = new Set((await db.prepare('SELECT reader FROM acl WHERE owner = ? AND scope = ?').bind(caller.fp, scope).all<{ reader: string }>()).results.map(r => r.reader));
     const want = new Set(readers), gone = [...had].filter(r => !want.has(r)), added = readers.filter(r => !had.has(r));
@@ -104,8 +130,9 @@ export async function postAcl(c: Ctx) {
       stmts.push(db.prepare('DELETE FROM acl WHERE owner = ? AND scope = ? AND reader IN (' + chunk.map(() => '?').join(',') + ')').bind(caller.fp, scope, ...chunk));
     }
     for (const r of added) stmts.push(db.prepare('INSERT OR IGNORE INTO acl (owner, scope, reader) VALUES (?, ?, ?)').bind(caller.fp, scope, r));
-    if (gone.length || added.length) changed.push(scope);
+    if (gone.length || added.length) { changed.push(scope); rows += gone.length + added.length; }
   }
+  if (rows) await take(c.env, c.now, caller.fp, 'acl_rows', limits.acl_rows, rows);
   if (stmts.length) await db.batch(stmts);
   if (changed.length) await tellReaders(c, caller.fp, changed);
   return json({ ok: true });
@@ -115,10 +142,29 @@ export async function postAcl(c: Ctx) {
 export async function getFeed(c: Ctx, owner: string) {
   const caller = await sessionAuth(c.env, c.req, c.now);
   const ver = await hubFor(c.env, owner).version('f:' + owner);
-  const etag = '"f' + ver + '"';
-  const after = c.url.searchParams.get('after');
-  if (!after && c.req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } });
-  return json({ owner, ...(await readFeed(c, caller.fp, owner, readCursor(after))) }, 200, { etag });
+  let etag = '"f' + ver + '"';
+  const after = c.url.searchParams.get('after'), held = after ? null : c.req.headers.get('if-none-match');
+  if (held === etag && ver) return new Response(null, { status: 304, headers: { etag } });
+  const scopes = caller.fp === owner ? null : (await scopesFor(c, caller.fp, [owner])).get(owner) || [];
+  if (scopes && !scopes.length) etag = NOTHING;
+  if (held === etag) return new Response(null, { status: 304, headers: { etag } });
+  return json({ owner, ...(await readFeed(c, owner, scopes, readCursor(after))) }, 200, { etag });
+}
+
+// (Security review, 2026-12-25) A reader whom no scope of a feed names gets this fixed tag, whatever the feed does. Before,
+// anyone signed in (someone blocked, too) could ask for a player's feed, get no items, and still see its tag change each
+// time that player published, which is to say when they were playing.
+const NOTHING = '"f0"';
+// Which scopes of each owner name this reader: { owner: [scope] }, owners who share nothing with them left out.
+async function scopesFor(c: Ctx, reader: string, owners: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (let i = 0; i < owners.length; i += 90) {
+    const chunk = owners.slice(i, i + 90);
+    const rows = (await c.env.DB.prepare('SELECT owner, scope FROM acl WHERE reader = ? AND owner IN (' + chunk.map(() => '?').join(',') + ')')
+      .bind(reader, ...chunk).all<{ owner: string, scope: string }>()).results;
+    for (const r of rows) { const had = out.get(r.owner); if (had) had.push(r.scope); else out.set(r.owner, [r.scope]); }
+  }
+  return out;
 }
 
 // POST /v1/feeds { have: { <owner fp>: <etag or ""> }, inbox?: <etag or ""> }: which of these feeds changed, in one
@@ -141,25 +187,30 @@ export async function postFeeds(c: Ctx) {
   const vers = await versionsOf(c.env, keys);
   const feeds: Record<string, unknown> = {};
   let filled = 0;
+  const tagOf = (owner: string) => '"f' + (vers.get('f:' + owner) || 0) + '"';
+  // Who shares what with this reader, asked once for the feeds whose held tag is not the newest (none: nothing is read).
+  const scopes = await scopesFor(c, caller.fp, owners.filter(o => o !== caller.fp && (have[o] !== tagOf(o) || have[o] === NOTHING)));
   for (const owner of owners) {
-    const etag = '"f' + (vers.get('f:' + owner) || 0) + '"';
+    let etag = tagOf(owner);
+    if (have[owner] === etag && etag !== NOTHING) { feeds[owner] = { etag, unchanged: true }; continue; }
+    const mine = owner === caller.fp ? null : scopes.get(owner) || [];
+    if (mine && !mine.length) etag = NOTHING;
     if (have[owner] === etag) { feeds[owner] = { etag, unchanged: true }; continue; }
+    if (mine && !mine.length) { feeds[owner] = { etag, items: [], next: null }; continue; }
     if (filled >= MAX_FEEDS_FILLED) { feeds[owner] = { more: true }; continue; }
     filled++;
-    feeds[owner] = { etag, ...(await readFeed(c, caller.fp, owner, readCursor(null))) };
+    feeds[owner] = { etag, ...(await readFeed(c, owner, mine, readCursor(null))) };
   }
   const out: Record<string, unknown> = { feeds };
   if (inbox) { const etag = '"m' + (vers.get('m:' + caller.fp) || 0) + '"'; out.inbox = { etag, unchanged: o.inbox === etag }; }
   return json(out);
 }
 
-// One page of a feed for a reader: only the scopes whose ACL names the reader (all of them for the owner).
-async function readFeed(c: Ctx, reader: string, owner: string, cur: { rt: number, id: string }) {
-  const mine = reader === owner;
+// One page of a feed: only the scopes given (those whose ACL names the reader, scopesFor); null for the owner, all of them.
+async function readFeed(c: Ctx, owner: string, scopes: string[] | null, cur: { rt: number, id: string }) {
   // (Cost pass, 2026-12-20) The scopes this reader may see are read once (acl_reader), and the cursor is one range on
   // feed_owner ((rt, id) after the cursor): a whole feed of 12 parts read 75 rows, now about 16, and "after" reads
   // only what is new.
-  const scopes = mine ? null : (await c.env.DB.prepare('SELECT scope FROM acl WHERE reader = ? AND owner = ?').bind(reader, owner).all<{ scope: string }>()).results.map(r => r.scope);
   if (scopes && !scopes.length) return { items: [], next: null };
   const marks = scopes ? scopes.map((_, i) => '?' + (i + 6)).join(',') : '';
   const rows = (await c.env.DB.prepare(

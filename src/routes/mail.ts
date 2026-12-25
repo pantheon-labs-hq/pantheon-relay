@@ -62,6 +62,7 @@ export async function postSend(c: Ctx) {
 
   const results: Record<string, unknown>[] = [];
   const stmts: D1PreparedStatement[] = [];
+  const made: { at: number, to: string, r2: string }[] = [];
   const notes = new Set<string>();
   for (const it of items) {
     const e = it.env.env, to = found.get(e.to);
@@ -71,6 +72,7 @@ export async function postSend(c: Ctx) {
     const hash = await sha256Hex(it.env.text);
     const { body, r2 } = await putBody(c.env, it.env.text, hash);
     const exp = Math.min(e.exp > 0 ? e.exp : Infinity, c.now + MAIL_MS);
+    if (r2) made.push({ at: stmts.length, to: to.fp, r2 });
     stmts.push(c.env.DB.prepare(
       'INSERT OR IGNORE INTO mail (to_fp, id, from_fp, rt, exp, size, body, r2, hash, is_req, filtered, sys) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)'
     ).bind(to.fp, e.id, caller.fp, c.now, exp, it.env.text.length, body, r2, hash, it.req ? 1 : 0, it.req && standing === 'limited' ? 1 : 0));
@@ -79,7 +81,12 @@ export async function postSend(c: Ctx) {
     notes.add(to.fp);
     results.push({ id: e.id, ok: true, rt: c.now, hash });
   }
-  if (stmts.length) await c.env.DB.batch(stmts);
+  const done = stmts.length ? await c.env.DB.batch(stmts) : [];
+  // (Security review, 2026-12-25) A body whose row was not written (an id sent before) would stay in storage for good.
+  for (const m of made) {
+    if (done[m.at].meta.changes) continue;
+    if (!(await c.env.DB.prepare('SELECT 1 FROM mail WHERE to_fp = ? AND r2 = ?').bind(m.to, m.r2).first())) await c.env.BLOBS.delete(m.r2);
+  }
   if (notes.size) await notifyAll(c.env, [...notes].map(fp => ({ fp, note: { t: 'mail' as const } })));
   return json({ results });
 }
@@ -136,7 +143,8 @@ export async function postAck(c: Ctx) {
     if (r2.length) await c.env.BLOBS.delete(r2);
     return json({ acked: ids.length, deleted: gone.length });
   }
-  await db.batch(ids.map(id => db.prepare('INSERT OR IGNORE INTO mail_ack (to_fp, id, dev) VALUES (?, ?, ?)').bind(caller.fp, id, caller.dev)));
+  // Only for mail that is there: an ack of an id the mailbox does not hold writes nothing.
+  await db.batch(ids.map(id => db.prepare('INSERT OR IGNORE INTO mail_ack (to_fp, id, dev) SELECT to_fp, id, ?3 FROM mail WHERE to_fp = ?1 AND id = ?2').bind(caller.fp, id, caller.dev)));
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50), marks = chunk.map((_, j) => '?' + (j + 2)).join(',');
     const rows = (await db.prepare(
@@ -158,11 +166,12 @@ export async function postRefuse(c: Ctx) {
   const fps = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter(x => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)) as string[] : []);
   const add = fps(o.add), remove = fps(o.remove);
   if (add.length + remove.length > 1000) fail(400, 'bad_request', 'At most 1,000 keys in one call.');
-  const db = c.env.DB, stmts: D1PreparedStatement[] = [];
+  const db = c.env.DB, stmts: D1PreparedStatement[] = [], limits = await getLimits(c.env, c.now);
+  await take(c.env, c.now, caller.fp, 'refuse', limits.refuse, Math.max(1, add.length + remove.length));
   for (const fp of remove) stmts.push(db.prepare('DELETE FROM refuse WHERE owner = ? AND fp = ?').bind(caller.fp, fp));
   if (add.length) {
     const have = (await db.prepare('SELECT COUNT(*) AS n FROM refuse WHERE owner = ?').bind(caller.fp).first<{ n: number }>())!.n;
-    const max = (await getLimits(c.env, c.now)).refuse_max;
+    const max = limits.refuse_max;
     if (have + add.length - remove.length > max) fail(400, 'limit', 'A mailbox refuses at most ' + max + ' keys.', { max });
     for (const fp of add) stmts.push(db.prepare('INSERT OR IGNORE INTO refuse (owner, fp) VALUES (?, ?)').bind(caller.fp, fp));
   }

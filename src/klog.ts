@@ -20,7 +20,8 @@ export function headBytes(n: number, hash: string, rt: number): Uint8Array {
 // fp: the identity (hex); item: the hash (hex) of what changed (card, list or normalised name).
 export async function appendLog(env: Env, kind: LogKind, fp: string, item: string, rt: number): Promise<number> {
   const entry = JSON.stringify({ f: await sha256Hex(fromHex(fp)!), h: item });
-  for (let tries = 0; tries < 5; tries++) {
+  // Another change logged between the read and the write takes the number: read again, up to 20 times.
+  for (let tries = 0; tries < 20; tries++) {
     const last = await env.DB.prepare('SELECT n, hash FROM klog ORDER BY n DESC LIMIT 1').first<{ n: number, hash: string }>();
     const n = (last?.n || 0) + 1, prev = last?.hash || ZERO;
     const hash = await entryHash(n, prev, kind, entry, rt);

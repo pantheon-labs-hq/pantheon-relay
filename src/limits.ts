@@ -3,12 +3,15 @@
 import type { Env } from './env';
 import { DAY } from './env';
 import { fail } from './http';
-import { hmacHex } from './iphash';
+import { hmacHex, ipNet, ipSalt } from './iphash';
 
 export const DEFAULT_LIMITS = {
   session: 20, devices: 5, link: 5, card: 10, name_week: 2, card_get: 300, name_get: 60,
   send: 300, send_bytes: 20 * 1024 * 1024, req: 20, req_new: 3, publish: 500, publish_bytes: 50 * 1024 * 1024,
   report: 20, export: 1, refuse_max: 1000, new_identities_per_ip: 5, link_get_per_ip: 60,
+  // (Security review, 2026-12-25) The calls that write many rows, so one key cannot use up the day's D1 writes for
+  // everyone. Pantheon sends its reader lists every 6 hours and when a list changes.
+  acl: 200, acl_rows: 6000, refuse: 3000, feed_store_bytes: 200 * 1024 * 1024,
   new_key_days: 7, new_key_share: 0.1, max_friends: 200
 };
 export type Limits = typeof DEFAULT_LIMITS;
@@ -60,8 +63,8 @@ export async function refund(env: Env, now: number, who: string, what: string, n
 
 // The hash of the caller's IP with a daily salt (the address itself is never stored).
 export async function ipHash(env: Env, req: Request, now: number): Promise<string> {
-  const ip = req.headers.get('cf-connecting-ip') || 'local';
-  return (await hmacHex(env.IP_SALT || 'pantheon-relay-dev-salt', dayKey(now) + '|' + ip)).slice(0, 32);
+  // An IPv6 home gets a whole /64 (18 quintillion addresses): the limits count the /64, not the address.
+  return (await hmacHex(ipSalt(env), dayKey(now) + '|' + ipNet(req.headers.get('cf-connecting-ip') || 'local', 32, 64))).slice(0, 32);
 }
 
 // ---- the relay's own requests and the load figure ----

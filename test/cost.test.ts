@@ -145,6 +145,8 @@ describe('POST /v1/feeds: which feeds changed, in one request', () => {
     const b = await ready('Bo');
     const have: Record<string, string> = {};
     for (let i = 0; i < 21; i++) have[(i + 1).toString(16).padStart(64, '0')] = '';
+    // Each shares a scope with Bo (a feed that shares nothing with the reader is answered at once, and does not count).
+    await E.DB.batch(Object.keys(have).map(fp => E.DB.prepare('INSERT INTO acl (owner, scope, reader) VALUES (?, ?, ?)').bind(fp, newId(), b.fp)));
     const r = await j<Feeds>(await call('POST', '/v1/feeds', { as: b, body: { have } }));
     expect(Object.values(r.feeds).filter(f => f.more)).toHaveLength(1);
     expect(Object.values(r.feeds).filter(f => f.items)).toHaveLength(20);
