@@ -7,7 +7,7 @@ import { forgetLimitsCache, DEFAULT_LIMITS, getLimits, take } from '../limits';
 import { eraseKey } from './identity';
 import { getKey, isNewKey, standingOf, sysMail } from '../store';
 import { adminAuth, sessionAuth } from '../auth';
-import { hmacHex } from '../iphash';
+import { hmacHex, ipNet, ipSalt } from '../iphash';
 import { dayKey } from '../limits';
 import type { Ctx } from '../router';
 
@@ -18,9 +18,8 @@ const FP = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$
 
 // The reporter's network, roughly (/24 for IPv4, /48 for IPv6), hashed with the day: same-network reports count once.
 async function netHash(c: Ctx) {
-  const ip = c.req.headers.get('cf-connecting-ip') || 'local';
-  const net = ip.includes(':') ? ip.split(':').slice(0, 3).join(':') : ip.split('.').slice(0, 3).join('.');
-  return (await hmacHex(c.env.IP_SALT || 'pantheon-relay-dev-salt', 'net|' + dayKey(c.now) + '|' + net)).slice(0, 32);
+  const net = ipNet(c.req.headers.get('cf-connecting-ip') || 'local', 24, 48);
+  return (await hmacHex(ipSalt(c.env), 'net|' + dayKey(c.now) + '|' + net)).slice(0, 32);
 }
 
 // POST /v1/report { target, reason, note?, hash?, evidence? }
@@ -39,7 +38,10 @@ export async function postReport(c: Ctx) {
   const net = await netHash(c);
   const blocked = await c.env.DB.prepare('SELECT 1 FROM refuse WHERE owner = ? AND fp = ?').bind(o.target, caller.fp).first();
   const sameNet = await c.env.DB.prepare("SELECT 1 FROM reports WHERE target = ? AND ip_day = ? AND state = 'open'").bind(o.target, net).first();
-  const weight = blocked || sameNet ? 0 : me && isNewKey(me, c.now, limits.new_key_days) ? 0.25 : 1;
+  // (Moderation, 2026-12-25) Reports a moderator closed as abuse of reports, in the last year, lower this reporter's next
+  // ones, as the Moderation tab says: half after one, a quarter after two, nothing after three. They are still kept.
+  const abuse = (await c.env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE by_fp = ? AND state = 'abuse'").bind(caller.fp).first<{ n: number }>())!.n;
+  const weight = blocked || sameNet || abuse >= 3 ? 0 : (me && isNewKey(me, c.now, limits.new_key_days) ? 0.25 : 1) / 2 ** abuse;
   // The relay's own record: that the target sent the reported envelope (and from which device, when), from the send
   // log; kept a year while the report is open. (Cost pass, 2026-12-20) The log is kept by sender, so only the target's
   // own entries are looked at: an envelope the target did not send is "not recorded".
@@ -75,10 +77,12 @@ export async function postAdmin(c: Ctx, action: string) {
   if (!ACTIONS.includes(action)) fail(404, 'not_found', 'No such admin action.');
   const o = c.json(), db = c.env.DB;
   if (action === 'reports') {
-    const state = typeof o.state === 'string' ? o.state : 'open';
+    // 100 at a time; skip: how many to pass over (the next page), total: how many there are.
+    const state = typeof o.state === 'string' ? o.state : 'open', skip = Number.isSafeInteger(o.skip) && (o.skip as number) > 0 ? o.skip as number : 0;
     const rows = (await db.prepare('SELECT r.*, (SELECT made FROM keys WHERE fp = r.target) AS target_made, (SELECT made FROM keys WHERE fp = r.by_fp) AS by_made, ' +
-      '(SELECT COUNT(*) FROM actions a WHERE a.fp = r.target) AS target_actions FROM reports r WHERE state = ? ORDER BY ' + LANE_ORDER + ', t LIMIT 100').bind(state).all()).results;
-    return json({ reports: rows });
+      '(SELECT COUNT(*) FROM actions a WHERE a.fp = r.target) AS target_actions FROM reports r WHERE state = ? ORDER BY ' + LANE_ORDER + ', t, id LIMIT 100 OFFSET ?').bind(state, skip).all()).results;
+    const total = (await db.prepare('SELECT COUNT(*) AS n FROM reports WHERE state = ?').bind(state).first<{ n: number }>())!.n;
+    return json({ reports: rows, total });
   }
   if (action === 'actions') {
     if (!FP(o.fp)) fail(400, 'bad_request', 'Name the key in "fp".');
@@ -139,8 +143,12 @@ export async function postAdmin(c: Ctx, action: string) {
   // the press whose row was not written sends no notice.
   const stmts = [db.prepare('INSERT OR IGNORE INTO actions (fp, what, reason, since, until, by, notice, report, req) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(o.fp, action, reason, c.now, until, who.pub.slice(0, 12), notice, Number.isSafeInteger(o.report) ? o.report : null, req)];
-  if (action === 'warn') stmts.push(db.prepare("UPDATE keys SET standing = 'warned', standing_until = ? WHERE fp = ? AND state != 'banned'").bind(until, o.fp));
-  if (action === 'limit') stmts.push(db.prepare("UPDATE keys SET standing = 'limited', standing_until = ? WHERE fp = ? AND state != 'banned'").bind(until, o.fp));
+  // (Review, 2026-12-25) A ban or limit that still runs is not ended by a lighter step; one that has lapsed is. Before, a
+  // key once banned for a time kept state 'banned' after it, so later warnings and limits did nothing, and a warning
+  // ended a running limit.
+  const lapsed = '(standing_until IS NOT NULL AND standing_until <= ?3)';
+  if (action === 'warn') stmts.push(db.prepare("UPDATE keys SET state = 'ok', standing = 'warned', standing_until = ?1 WHERE fp = ?2 AND ((state != 'banned' AND standing != 'limited') OR " + lapsed + ')').bind(until, o.fp, c.now));
+  if (action === 'limit') stmts.push(db.prepare("UPDATE keys SET state = 'ok', standing = 'limited', standing_until = ?1 WHERE fp = ?2 AND (state != 'banned' OR " + lapsed + ')').bind(until, o.fp, c.now));
   if (action === 'ban') stmts.push(db.prepare("UPDATE keys SET state = 'banned', standing = 'banned', standing_until = ? WHERE fp = ?").bind(until, o.fp),
     db.prepare('DELETE FROM names WHERE fp = ?').bind(o.fp));
   if (action === 'unban') stmts.push(db.prepare("UPDATE keys SET state = 'ok', standing = 'good', standing_until = NULL WHERE fp = ?").bind(o.fp));

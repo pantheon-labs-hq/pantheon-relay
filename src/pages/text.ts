@@ -136,13 +136,15 @@ with** list; your PC's folders, screen size and Windows user name.
 | **Your name in the name directory** (on unless you turn on "Don't list my name"; exact name only, no browsing) | any Pantheon player who types your exact name | until you take it out |
 | **When each of your PCs was added or removed** | the relay | until you delete your identity |
 | **Mail**: requests and sealed messages waiting for you | only you can open them; the relay sees sender, recipient, time and size | 30 days, or until every PC of yours has taken it |
+| **Who you block**, and whether you take friend requests | the relay (the people you block are not told) | until you unblock them or delete your identity |
+| **Linking a second PC**: a few sealed messages between your own PCs | only your PCs can open them | 10 minutes, deleted within a day after |
 | **What you share** (arsenal, mastery, presence, help lines, squad posts...), each part only if you turned it on | only the friends you gave it to; the relay sees whose it is, when, its size and which friends may read it | until a newer one replaces it; at most 180 days |
 | **Sessions**: that your PC is signed in | the relay | 24 hours each, deleted within a day after |
 | **The send log**: for each message sent, a fingerprint of it (a hash, not the content), the sender, the PC and the time | the relay; the moderator, for a reported message | 30 days; a year when a report names it |
 | **The key log**: a public record of card, PC-list and name changes, as hashes, so nobody can swap your keys unseen | anyone | kept for good (hashes only) |
-| **Reports** you make or that name you: the reason, the note, the words of a reported request or squad post, the time, and a daily-scrambled form of the reporter's network address (used only to count several reports from one network once) | the moderator | until the report is closed, then 1 year |
+| **Reports** you make or that name you: the reason, the note, the words of a reported request or squad post, the time, and a daily-scrambled form of the first part of the reporter's network address (used only to count several reports from one network once) | the moderator | until the report is closed, then 1 year |
 | **Moderation actions** on your identity and the statements of reasons | you (in Pantheon and in your download) and the moderator | kept, so that deleting your data does not lift a ban |
-| **Daily counts** for the limits, with a daily-scrambled form of the IP address for new identities (changed every day, never the address itself) | the relay | 14 days |
+| **Daily counts** for the limits, with a daily-scrambled form of the IP address (or, for IPv6, of its first half) when an identity is made or a PC is linked (changed every day, never the address itself) | the relay | 14 days |
 
 **Presence** ("online now") is off unless you turn it on, for friends only, and each one lasts 15 minutes. While it
 is on, it shows your friends (and lets the relay infer) when you play.

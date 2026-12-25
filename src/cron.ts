@@ -20,7 +20,12 @@ export async function expire(env: Env, now: number, daily = true): Promise<Recor
       const rows = (await db.prepare('SELECT r2 FROM ' + table + ' WHERE exp <= ? AND r2 IS NOT NULL LIMIT 1000').bind(now).all<{ r2: string }>()).results;
       if (!rows.length) break;
       await env.BLOBS.delete(rows.map(r => r.r2));
-      await db.prepare('UPDATE ' + table + ' SET r2 = NULL WHERE exp <= ? AND r2 IN (' + rows.map(() => '?').join(',') + ')').bind(now, ...rows.map(r => r.r2)).run();
+      // (Review, 2026-12-25) D1 takes at most 100 values in one statement: more than about 100 large bodies expiring in one
+      // hour made this fail, and nothing after it was ever tidied again.
+      for (let i = 0; i < rows.length; i += 90) {
+        const part = rows.slice(i, i + 90);
+        await db.prepare('UPDATE ' + table + ' SET r2 = NULL WHERE exp <= ? AND r2 IN (' + part.map(() => '?').join(',') + ')').bind(now, ...part.map(r => r.r2)).run();
+      }
     }
     out[table] = (await db.prepare('DELETE FROM ' + table + ' WHERE exp <= ?').bind(now).run()).meta.changes;
   }

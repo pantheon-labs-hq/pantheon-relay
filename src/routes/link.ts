@@ -24,13 +24,16 @@ function message(o: Record<string, unknown>): string {
   return m as string;
 }
 async function append(c: Ctx, id: string, from: 'old' | 'new', m: string) {
-  const row = await c.env.DB.prepare('SELECT msgs FROM link WHERE id = ? AND exp > ?').bind(id, c.now).first<{ msgs: string }>();
-  if (!row) fail(404, 'not_found', 'No such pairing box, or it has expired (10 minutes).');
-  const msgs = JSON.parse(row!.msgs) as Msg[];
-  if (msgs.length >= MAX_MSGS) fail(409, 'full', 'The pairing box is full.');
-  msgs.push({ from, t: c.now, m });
-  await c.env.DB.prepare('UPDATE link SET msgs = ? WHERE id = ?').bind(JSON.stringify(msgs), id).run();
-  return msgs.length;
+  // Written only if the box still holds what was read: both PCs writing at once lose neither message.
+  for (let tries = 0; tries < 5; tries++) {
+    const row = await c.env.DB.prepare('SELECT msgs FROM link WHERE id = ? AND exp > ?').bind(id, c.now).first<{ msgs: string }>();
+    if (!row) fail(404, 'not_found', 'No such pairing box, or it has expired (10 minutes).');
+    const msgs = JSON.parse(row!.msgs) as Msg[];
+    if (msgs.length >= MAX_MSGS) fail(409, 'full', 'The pairing box is full.');
+    msgs.push({ from, t: c.now, m });
+    if ((await c.env.DB.prepare('UPDATE link SET msgs = ? WHERE id = ? AND msgs = ?').bind(JSON.stringify(msgs), id, row!.msgs).run()).meta.changes) return msgs.length;
+  }
+  return fail(503, 'busy', 'The pairing box is busy. Try again.');
 }
 
 // POST /v1/link { id, msg? } (old PC, session): opens the box (and puts a first message in it).
