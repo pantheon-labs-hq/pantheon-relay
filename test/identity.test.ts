@@ -1,7 +1,10 @@
 // Cards, device-key auth, sessions, the name directory.
 import { describe, expect, it } from 'vitest';
 import { b64u, randomBytes } from '../src/bytes';
-import { authHeader, call, DAYMS, H, j, player, ready, register, signCard, signIn, T0 } from './helpers';
+import { authHeader, call, DAYMS, E, H, j, player, ready, register, signCard, signIn, T0 } from './helpers';
+import { deviceAuth, SKEW_MS } from '../src/auth';
+import { expire } from '../src/cron';
+import { HttpError } from '../src/http';
 
 describe('cards', () => {
   it('a first card makes the identity; found by fingerprint and by friend code', async () => {
@@ -119,5 +122,57 @@ describe('the name directory', () => {
     expect((await j<{ keys: unknown[] }>(await call('GET', '/v1/name?q=KAI', { as: c }))).keys.length).toBe(2);
     for (let i = 1; i < 60; i++) await call('GET', '/v1/name?q=x', { as: c });
     expect((await call('GET', '/v1/name?q=kai', { as: c })).status).toBe(429);
+  });
+});
+
+describe('device nonces (2026-12-23)', () => {
+  const open = (p: Awaited<ReturnType<typeof player>>, header: string, now = T0, body = '{}') =>
+    call('POST', '/v1/session', { as: p, dev: 'none', token: null, body, now, headers: { 'x-pnth-auth': header } });
+  const hexOf = (h: string) => Array.from(Uint8Array.from(atob(h.split('.')[4].replace(/-/g, '+').replace(/_/g, '/') + '=='), ch => ch.charCodeAt(0)), x => x.toString(16).padStart(2, '0')).join('');
+  it('a captured session open sent again is refused as a replay, so it hands out no second session', async () => {
+    const p = await player('Nell'); await register(p);
+    const h = await authHeader(p.fp, p.devs[0], 'POST', '/v1/session', '{}', T0 + 1000);
+    const first = await open(p, h, T0 + 1000);
+    expect(first.status).toBe(200);
+    const again = await open(p, h, T0 + 2000);
+    expect(again.status).toBe(401);
+    expect((await j<{ error: string, token?: string }>(again))).toMatchObject({ error: 'auth_replay' });
+  });
+  it('a new try signed afresh (a new nonce) opens a session after a lost reply', async () => {
+    const p = await player('Odo'); await register(p);
+    const a = await authHeader(p.fp, p.devs[0], 'POST', '/v1/session', '{}', T0 + 3000);
+    const b = await authHeader(p.fp, p.devs[0], 'POST', '/v1/session', '{}', T0 + 3000);
+    expect(a).not.toBe(b);
+    expect((await open(p, a, T0 + 3000)).status).toBe(200);   // the reply that was lost
+    expect((await open(p, b, T0 + 3000)).status).toBe(200);   // the app's next try
+  });
+  it('a request whose signature fails uses up no nonce', async () => {
+    const p = await player('Pim'); await register(p);
+    const h = await authHeader(p.fp, p.devs[0], 'POST', '/v1/session', '{}', T0 + 4000);
+    const bad = await open(p, h, T0 + 4000, '{"x":1}');
+    expect(bad.status).toBe(401);
+    expect((await j<{ error: string }>(bad)).error).toBe('auth_sig');
+    expect((await E.DB.prepare('SELECT COUNT(*) AS n FROM device_nonce WHERE nonce = ?').bind(hexOf(h)).first<{ n: number }>())!.n).toBe(0);
+    expect((await open(p, h, T0 + 4000)).status).toBe(200);
+  });
+  it('refuses the request when the nonce cannot be written (the database is down)', async () => {
+    const p = await player('Quin'); await register(p);
+    const h = await authHeader(p.fp, p.devs[0], 'POST', '/v1/session', '{}', T0 + 5000);
+    // The key and device reads answer; the nonce write fails.
+    const db = { prepare: (sql: string) => { if (/device_nonce/.test(sql)) throw new Error('D1 is down'); return E.DB.prepare(sql); } };
+    const down = { ...E, DB: db } as unknown as typeof E;
+    const req = new Request('https://relay.test/v1/session', { method: 'POST', headers: { 'x-pnth-auth': h }, body: '{}' });
+    let err: unknown = null;
+    try { await deviceAuth(down, req, new URL(req.url), new TextEncoder().encode('{}'), T0 + 5000); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(HttpError);
+    expect((err as HttpError).status).toBe(503);
+  });
+  it('the hourly clean-up forgets device nonces older than twice the time window', async () => {
+    const at = T0 + 40 * DAYMS;
+    await E.DB.prepare('INSERT INTO device_nonce (nonce, t) VALUES (?, ?), (?, ?)').bind('c3'.repeat(16), at - 2 * SKEW_MS - 1, 'd4'.repeat(16), at - SKEW_MS).run();
+    const out = await expire(E, at, false);
+    expect(out.device_nonce).toBeGreaterThanOrEqual(1);
+    const left = (await E.DB.prepare('SELECT nonce FROM device_nonce WHERE nonce IN (?, ?)').bind('c3'.repeat(16), 'd4'.repeat(16)).all<{ nonce: string }>()).results.map(r => r.nonce);
+    expect(left).toEqual(['d4'.repeat(16)]);
   });
 });

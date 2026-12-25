@@ -7,6 +7,7 @@ export interface Env {
   RELAY_NAME: string;
   RELAY_HOST: string;
   TERMS_URL: string;
+  TERMS_DATE: string;
   CONTACT: string;
   ADMIN_KEYS: string;
   MOD_KEYS: string;

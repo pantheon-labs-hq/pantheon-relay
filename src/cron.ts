@@ -5,6 +5,7 @@
 // key's day range (week rows, "w...", sort after every date), and the rest runs daily.
 import type { Env } from './env';
 import { DAY } from './env';
+import { SKEW_MS } from './auth';
 import { signHead } from './klog';
 import { dayKey, weekKey } from './limits';
 
@@ -25,6 +26,9 @@ export async function expire(env: Env, now: number, daily = true): Promise<Recor
   }
   const run = async (name: string, sql: string, ...args: unknown[]) => { out[name] = (await db.prepare(sql).bind(...args).run()).meta.changes; };
   await run('sendlog', 'DELETE FROM sendlog WHERE keep_until <= ?', now);
+  // (Admin nonce, 2026-12-23) A nonce needs keeping only while its request could still pass the time check.
+  await run('admin_nonce', 'DELETE FROM admin_nonce WHERE t < ?', now - 2 * SKEW_MS);
+  await run('device_nonce', 'DELETE FROM device_nonce WHERE t < ?', now - 2 * SKEW_MS);
   if (!daily) return out;
   // Once a day. Ended sessions are already refused by their exp; these only free space.
   await run('acks_left', 'DELETE FROM mail_ack WHERE NOT EXISTS (SELECT 1 FROM mail m WHERE m.to_fp = mail_ack.to_fp AND m.id = mail_ack.id)');
@@ -34,6 +38,8 @@ export async function expire(env: Env, now: number, daily = true): Promise<Recor
   out.counts = (await db.prepare('DELETE FROM counts WHERE day < ?').bind(dayKey(now - 14 * DAY)).run()).meta.changes
     + (await db.prepare("DELETE FROM counts WHERE day >= 'w' AND day < ?").bind(weekKey(now - 14 * DAY)).run()).meta.changes;
   await run('usage', 'DELETE FROM usage WHERE day < ?', dayKey(now - 90 * DAY));
+  // (Moderation, 2026-12-22) A report goes a year after it was closed (the privacy notice); open ones stay.
+  await run('reports', 'DELETE FROM reports WHERE closed IS NOT NULL AND closed <= ?', now - 365 * DAY);
   return out;
 }
 

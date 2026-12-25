@@ -1,4 +1,5 @@
-// The routes, and what every answer carries (the load header). Friends only: no public routes (step 5, on hold).
+// The routes, and what every answer carries (the load header). Friends only: no public routes (step 5, on hold), apart
+// from the terms and privacy pages.
 import type { Env } from './env';
 import { errorResponse, json, parseJson, readBody } from './http';
 import { countRequest, load, pollMinutes } from './limits';
@@ -7,7 +8,7 @@ import { getInbox, MAX_SEND_BODY, postAck, postRefuse, postSend } from './routes
 import { getBlob, getFeed, postAcl, postDelete, postFeeds, postPublish } from './routes/feed';
 import { getLink, postLink, postLinkMsg } from './routes/link';
 import { postAdmin, postReport } from './routes/reports';
-import { getInfo, getLog, getLogHead, getLive } from './routes/info';
+import { getInfo, getLog, getLogHead, getLive, getPrivacy, getTerms } from './routes/info';
 
 export interface Ctx {
   env: Env, req: Request, url: URL, now: number, body: Uint8Array, ctx: ExecutionContext,
@@ -20,6 +21,8 @@ const SMALL = 64 * 1024;
 // [method, pattern, handler, body cap]
 const ROUTES: [string, RegExp, Handler, number][] = [
   ['GET', /^\/v1\/info$/, getInfo, 0],
+  ['GET', /^\/terms$/, getTerms, 0],
+  ['GET', /^\/privacy$/, getPrivacy, 0],
   ['POST', /^\/v1\/session$/, postSession, SMALL],
   ['POST', /^\/v1\/devices$/, postDevices, SMALL],
   ['POST', /^\/v1\/link$/, postLink, SMALL],

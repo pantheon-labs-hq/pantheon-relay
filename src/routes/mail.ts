@@ -106,6 +106,9 @@ export async function getInbox(c: Ctx) {
     if (r.sys) it.notice = JSON.parse(r.body!);
     else if (r.body) it.env = JSON.parse(r.body);
     else it.blob = r.hash;
+    // (Moderation, 2026-12-22) The hash the send log keeps it by, so a report can name the envelope (and the relay keep
+    // its record of the sender).
+    if (!r.sys && r.hash) it.hash = r.hash;
     return it;
   });
   const last = page[page.length - 1];
