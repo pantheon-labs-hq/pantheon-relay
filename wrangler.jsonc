@@ -38,7 +38,7 @@
     "TERMS_URL": "",
     // The day the terms and privacy pages (/terms, /privacy; src/pages/text.ts) are published, YYYY-MM-DD. Empty: both
     // answer 404 and /v1/info says terms null. Setting it and deploying is publishing them: on the owner's word only.
-    "TERMS_DATE": "",
+    "TERMS_DATE": "2026-12-25",
     "CONTACT": "contact@pantheon-labs-hq.com",
     // Admin and moderator public keys (Ed25519, base64url, comma-separated). Public keys only, never private ones.
     // The owner's key on his PC, then the offline spare (kept away from the PC).

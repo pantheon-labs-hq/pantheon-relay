@@ -1,6 +1,6 @@
-// The terms of use and the privacy notice (/terms, /privacy), version 1. The text is the owner's (answers of 2026-12-21,
-// checked against what the relay and Pantheon 0.1.91 do). Both answer 404 until TERMS_DATE is set in wrangler.jsonc: a
-// deploy of this code publishes nothing by itself. {version} {date} {host} {contact} {privacy} are filled in when served.
+// The terms of use and the privacy notice (/terms, /privacy), version 1: the owner's text, approved on 2026-12-25.
+// They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles.
+// {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
 export const TERMS_VERSION = 1;
@@ -29,7 +29,8 @@ identity from it and delete everything else the relay holds for it.
 ## The rules
 
 Before your first friend request, Pantheon shows these rules and asks you to agree. They apply to everything you send
-through the relay: requests and their notes, names, help lines, squad posts and anything you share.
+through the relay: requests and their notes, names, help lines, squad posts and searches, posts (also those Pantheon
+makes for you, once you turn automatic posts on), trade lists, comments and anything else you share.
 
 > **Pantheon friends: the rules**
 > 1. Be decent. No harassment, hate, threats or slurs.
@@ -47,15 +48,26 @@ browse the list; only the exact name finds you. Turn on **"Don't list my name"**
 Anyone can claim any name. A card is only shown as belonging to the player of that name in the game once that player
 has proved it with a whisper code in the game's own chat.
 
+## Trading with friends
+
+Pantheon can show a friend what you have spare to trade or give away, and what each of you still needs. It only shows
+lists. **Every trade happens in Warframe itself, between the two of you, under Digital Extremes' rules.** The relay and
+Pantheon take no part in it: they hold no items or platinum, don't check that a list is true or still up to date, and can't
+undo a trade or get anything back. Being on a list is no promise to trade.
+
+Selling items, platinum or accounts for real money is against rule 3, on trade posts as anywhere else.
+
 ## Reporting
 
-**Report** is on every friend, every friend request and every friend's squad post. You can report: harassment or hate,
+**Report** is on every friend, every friend request, every friend's squad post and post, and every
+comment on a friend's post (its writer may not be your friend). You can report: harassment or hate,
 sexual content, threats, spam or a scam, pretending to be someone else, real-money trading or account selling, cheats
 or exploits offered, personal information about someone, **child safety**, or something else.
 
 - A report sends the moderator the reason, your note and who you are reporting. For a friend request or a squad post it
-  also sends its words, and for a friend request a fingerprint of the message (a hash, not the content), so the
-  moderator can see that the relay carried it from that identity. Nothing else of what friends share with you is sent:
+  also sends its words, for a post (with what its card says) or a comment its first 200 characters, and for a friend request a fingerprint of the message (a hash, not the content), so the
+  moderator can see that the relay carried it from that identity. A comment reaches you through the post's writer, so
+  the relay has no record of who wrote it, and the moderator is told so. Nothing else of what friends share with you is sent:
   it is sealed, and the moderator cannot read it.
 - Child-safety reports are handled first. Apparent child sexual abuse material is reported to NCMEC's CyberTipline, as
   US law requires, and leads to a ban.
@@ -113,9 +125,10 @@ export const PRIVACY = `# Pantheon relay: privacy notice
 
 ## In short
 
-- **Nothing leaves your PC for the relay unless you make an identity and press Connect, and then only what you choose.**
+- **Nothing about you or your friends goes to the relay unless you make an identity and press Connect, and then only what
+  you choose.** The one other thing is **map tiles**, below: shapes of rooms, sent unless you turn it off.
 - What you share with friends is **sealed**: only the friends you picked can open it. The relay passes it along and
-  cannot read it.
+  cannot read it. What you put in a squad search or a comment can also reach friends of that friend (see below).
 - The relay does see **who sends to whom, and when**, and when you are online. It cannot hide that from itself, and
   we would rather say so.
 - The relay's database **never stores your IP address**.
@@ -123,10 +136,13 @@ export const PRIVACY = `# Pantheon relay: privacy notice
 
 ## What never leaves your PC
 
-Your Digital Extremes account id and anything that points at your account, clan or trades; your inventory as a
-whole; your keys and your recovery kit (except inside the encrypted kit you save yourself); your "13 or older" tick;
-your friend list as a whole; the game's log (EE.log) and everything read from it, including the **People you played
+Your Digital Extremes account id and anything that points at your account or clan; the trades you made; your inventory as
+a whole; your keys and your recovery kit (except inside the encrypted kit you save yourself); your "13 or older" tick;
+your friend list as a whole; the game's log (EE.log) itself and the **People you played
 with** list; your PC's folders, screen size and Windows user name.
+
+A few things Pantheon learns from the game's log can go out, each described below: where you are playing (presence), a rare
+drop (automatic posts) and a room's name (map tiles).
 
 ## What the relay holds, and who can see it
 
@@ -135,27 +151,79 @@ with** list; your PC's folders, screen size and Windows user name.
 | **Your card**: your identity's public keys, the public keys of your PCs, the in-game name you give it | any Pantheon player on the relay who looks you up | until you delete your identity |
 | **Your name in the name directory** (on unless you turn on "Don't list my name"; exact name only, no browsing) | any Pantheon player who types your exact name | until you take it out |
 | **When each of your PCs was added or removed** | the relay | until you delete your identity |
-| **Mail**: requests and sealed messages waiting for you | only you can open them; the relay sees sender, recipient, time and size | 30 days, or until every PC of yours has taken it |
+| **Mail**: requests and sealed messages waiting for you (also friends' profile pictures, comments and reactions, and linked friends' trade lists) | only you can open them; the relay sees sender, recipient, time and size | 30 days (a trade list 14), or until every PC of yours has taken it |
 | **Who you block**, and whether you take friend requests | the relay (the people you block are not told) | until you unblock them or delete your identity |
 | **Linking a second PC**: a few sealed messages between your own PCs | only your PCs can open them | 10 minutes, deleted within a day after |
-| **What you share** (arsenal, mastery, presence, help lines, squad posts...), each part only if you turned it on | only the friends you gave it to; the relay sees whose it is, when, its size and which friends may read it | until a newer one replaces it; at most 180 days |
+| **What you share** (arsenal, mastery, presence, help lines, squad posts and searches, posts with their cards, comments and reactions...), each part with the friends the Sharing tab names for it (some parts start as "all my friends"; you can change each) | only the friends you gave it to; the relay sees whose it is, when, its size and which friends may read it | until a newer one replaces it; at most 180 days |
 | **Sessions**: that your PC is signed in | the relay | 24 hours each, deleted within a day after |
 | **The send log**: for each message sent, a fingerprint of it (a hash, not the content), the sender, the PC and the time | the relay; the moderator, for a reported message | 30 days; a year when a report names it |
 | **The key log**: a public record of card, PC-list and name changes, as hashes, so nobody can swap your keys unseen | anyone | kept for good (hashes only) |
-| **Reports** you make or that name you: the reason, the note, the words of a reported request or squad post, the time, and a daily-scrambled form of the first part of the reporter's network address (used only to count several reports from one network once) | the moderator | until the report is closed, then 1 year |
+| **Reports** you make or that name you: the reason, the note, the words of a reported request or squad post, the first 200 characters of a reported post (with what its card says) or comment, the time, and a daily-scrambled form of the first part of the reporter's network address (used only to count several reports from one network once) | the moderator | until the report is closed, then 1 year |
 | **Moderation actions** on your identity and the statements of reasons | you (in Pantheon and in your download) and the moderator | kept, so that deleting your data does not lift a ban |
 | **Daily counts** for the limits, with a daily-scrambled form of the IP address (or, for IPv6, of its first half) when an identity is made or a PC is linked (changed every day, never the address itself) | the relay | 14 days |
 
 **Presence** ("online now") is off unless you turn it on, for friends only, and each one lasts 15 minutes. While it
-is on, it shows your friends (and lets the relay infer) when you play.
+is on, it shows your friends whether you are in a mission or a hub, and which. The relay can infer from it when you play, but
+not where.
+
+**Posts and comments.** Your posts go to the friends you chose. A comment you write on a friend's post goes to that
+friend, whose Pantheon passes it on, with your name and your identity's public key, to everyone who gets the post. They
+may not be your friends. Reactions are passed on as numbers, without names, but the post's writer sees who reacted.
+
+A post can carry a card: a build, a loadout (its items, mods and Arcanes, without Rivens), a Riven with its stats, an item, an
+alert, or what you want and have to trade.
+
+**Automatic posts.** Off until you turn them on. Then Pantheon posts by itself when you finish a Prime set, reach a new
+Mastery Rank or get a rare drop, each with its own switch, to the friends who get your posts. Such a post says what you
+reached, not where or with whom you played. You can take it back; friends' Pantheons remove it at their next check.
+
+**Squad posts and searches.** Friends who get your squad posts see what you want to play, when, what you bring, your note and
+who has joined, by name. A search for a **relic squad** also shows them the names of the relics you hold of the era you
+picked, not how many. If you ask to join a friend's relic squad, that friend gets the names of yours. Their search then shows
+your name and the relics that everybody in the squad holds to the friends who get their squad posts. They may not be your
+friends.
+
+**Trade list and links.** Pantheon suggests what you have spare; nobody sees anything of it until you have saved the list and
+linked with a friend, and both of you have said yes. The linked friend then sees:
+
+- the items you marked to trade or to give away, with counts and ranks, of the kinds you chose to show them;
+- the tradeable parts your goals and wishlist still need, and which goal each is for;
+- which things on their list you own none of;
+- when your inventory was last read.
+
+You see the same of theirs. Never the rest of your inventory. Either of you can end the link at any time, and both Pantheons
+delete the other's list, the other one at its next check. Removing or
+blocking the friend, or "Forget me", does the same. In any case a list is no longer shown 14 days after the last one came. Nobody can take back what someone has already seen or copied.
+
+**Trade posts.** What you want and what you have to trade, as a post: it goes to every friend who gets your posts, linked or
+not, with counts and mod ranks but without prices.
+
+**Profile picture.** Your friends get the id of the glyph you chose in Warframe, and so does a player you send a friend
+request to, unless you change that on the Sharing tab. It travels sealed.
 
 **What the relay learns anyway.** Even with everything sealed, the relay learns who exchanges messages with whom and
 when, when you are online, and how many PCs you use. It never learns what is inside sealed messages or shares.
 
+## Map tiles
+
+Pantheon learns the rooms of Warframe's levels from your maps, and shares them so that everyone's maps get better. This is
+**on unless you turn it off**, in Settings > Data and sites. Pantheon tells you before it sends the first one.
+
+- **What is sent**: a room's outline, inner walls and doors, the tileset and the room's name, and how good the reading is.
+  Not your name, account or identity, your squad, your mission, when you played, where you went, or any picture.
+- **What the relay keeps with it**: a random tag, different for each tileset, so your PC can replace or delete what it sent;
+  the day it came; and a scrambled form of the first part of your network address, also different for each tileset, used
+  only to see that tiles come from different networks. The address itself is not stored.
+- **How long**: until your PC sends a better one, at most 180 days. You can delete it from Pantheon at any time. Rooms that
+  several players agree on are merged into the maps that come with Pantheon. Those hold nothing about who sent them, so
+  they can't be taken out again.
+- **Who can see it**: Pantheon's maintainer. The merged rooms are in every copy of Pantheon.
+
 ## Reports and moderation
 
 If you report something, the moderator sees the report: who made it, who it names, the reason, your note and, for a
-friend request or squad post, its words; for a friend request, also the relay's record that it came from that identity. Nothing else friends share with you is sent. Moderation is done by Pantheon's
+friend request or squad post, its words; for a post or a comment, its first 200 characters; for a friend request, also
+the relay's record that it came from that identity. Nothing else friends share with you is sent. Moderation is done by Pantheon's
 maintainer.
 
 Child-safety reports that show apparent child sexual abuse material are passed to NCMEC's CyberTipline, as US law
@@ -163,7 +231,8 @@ requires.
 
 ## Your choices and rights
 
-- **Turn things off**: every shared part, presence and the name directory listing can be turned off in Pantheon.
+- **Turn things off**: every shared part, presence, automatic posts, a link with a friend and the name directory listing can
+  be turned off in Pantheon.
   Turning one off stops it at once, and the old copies expire.
 - **Block** anyone: the relay then refuses everything they send to you.
 - **Download** everything the relay holds for your identity, from Pantheon, once a day.
