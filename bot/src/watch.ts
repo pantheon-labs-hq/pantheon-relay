@@ -1,11 +1,13 @@
 // What the bot does by itself, every 10 minutes: tells Discord its commands and picture when they changed, posts a new public
-// release and whether the relay is up, lifts timed bans, and deletes what is a year old.
+// release and whether the relay is up, lifts timed bans, puts up the art a boost level unlocks (src/boost.ts), and deletes
+// what is a year old.
 import { DAY, YEAR, type Env } from './env';
 import { call, DiscordError, post } from './discord';
 import { COMMANDS } from './commands';
 import { card, FIGURE, linkButtons, releasePost, GOLD } from './look';
 import { getState, setState } from './state';
 import { endBans } from './moderation';
+import { boostArt } from './boost';
 
 export async function registerCommands(env: Env): Promise<void> {
   const body = JSON.stringify(COMMANDS);
@@ -100,7 +102,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 export async function everyTenMinutes(env: Env, now: number): Promise<void> {
   if (!env.APP_ID || !env.GUILD_ID || !env.DISCORD_TOKEN) return;   // not set up yet
   // One that fails must not stop the others.
-  for (const job of [registerCommands, setPicture, endBans, newRelease, relayUp, cleanUp]) {
+  for (const job of [registerCommands, setPicture, endBans, newRelease, relayUp, boostArt, cleanUp]) {
     try { await job(env, now); } catch (e) { console.error(`${job.name}:`, String(e)); }
   }
 }
