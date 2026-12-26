@@ -409,7 +409,7 @@ async function tickets() {
     h('section', { class: 'tiles' },
       tile('Open now', num(t.open.length), `${num(all)} opened in 30 days`),
       tile('Nobody has taken', num(nobody.length), longest ? `The longest wait: ${longest}` : 'Nobody is waiting'),
-      tile('Usual time until taken', t.month.claimed === null ? '–' : lasting(t.month.claimed), 'Half were faster. In 30 days'),
+      tile('Usual time until taken', t.month.claimed === null ? '–' : lasting(t.month.claimed), 'Half were faster. In 30 days, up to the last one who took it'),
       tile('Usual time until closed', t.month.closed === null ? '–' : lasting(t.month.closed), 'Half were faster. In 30 days')),
     h('section', { class: 'card', id: 'open' }, h('h3', {}, 'Open tickets'), h('small', {}, 'The longest open first, complaints about staff included.'),
       t.open.length ? table(['No.', 'About', 'Open for', 'Taken by', 'Who', ''], t.open.map((x) => [String(x.id), t.kinds[x.kind], lasting(t.now - x.at), x.staff_id ? who(x.staff_id) : h('span', { class: 'wait' }, 'nobody yet'), who(x.user_id),
