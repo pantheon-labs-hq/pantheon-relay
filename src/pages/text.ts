@@ -1,10 +1,10 @@
-// The terms of use and the privacy notice (/terms, /privacy), version 2. Version 1 was approved on 2026-12-25;
-// version 2 says that a map tile's tileset is named with its planet. The owner approves each one before it is deployed.
-// They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles.
+// The terms of use and the privacy notice (/terms, /privacy), version 3. Version 1 was approved on 2026-12-25;
+// version 2 says that a map tile's tileset is named with its planet, version 3 adds error reports. The owner approves each one before it is deployed.
+// They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 2;
+export const TERMS_VERSION = 3;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -127,7 +127,8 @@ export const PRIVACY = `# Pantheon relay: privacy notice
 ## In short
 
 - **Nothing about you or your friends goes to the relay unless you make an identity and press Connect, and then only what
-  you choose.** The one other thing is **map tiles**, below: shapes of rooms, sent unless you turn it off.
+  you choose.** Two other things are sent unless you turn them off, both described below: **map tiles** (shapes of
+  rooms) and **error reports** (what went wrong inside Pantheon).
 - What you share with friends is **sealed**: only the friends you picked can open it. The relay passes it along and
   cannot read it. What you put in a squad search or a comment can also reach friends of that friend (see below).
 - The relay does see **who sends to whom, and when**, and when you are online. It cannot hide that from itself, and
@@ -145,6 +146,9 @@ with** list; your PC's folders, screen size and Windows user name.
 A few things Pantheon learns from the game's log can go out, each described below: where you are playing (presence), a rare
 drop (automatic posts), and a room's name and planet (map tiles).
 
+An error report can hold a few words of what Pantheon was working on when it failed. Pantheon takes out your Windows user
+name, folders and account id before it sends one (see Error reports).
+
 ## What the relay holds, and who can see it
 
 | What | Who can see it | How long |
@@ -161,7 +165,7 @@ drop (automatic posts), and a room's name and planet (map tiles).
 | **The key log**: a public record of card, PC-list and name changes, as hashes, so nobody can swap your keys unseen | anyone | kept for good (hashes only) |
 | **Reports** you make or that name you: the reason, the note, the words of a reported request or squad post, the first 200 characters of a reported post (with what its card says) or comment, the time, and a daily-scrambled form of the first part of the reporter's network address (used only to count several reports from one network once) | the moderator | until the report is closed, then 1 year |
 | **Moderation actions** on your identity and the statements of reasons | you (in Pantheon and in your download) and the moderator | kept, so that deleting your data does not lift a ban |
-| **Daily counts** for the limits, with a daily-scrambled form of the IP address (or, for IPv6, of its first half) when an identity is made or a PC is linked (changed every day, never the address itself) | the relay | 14 days |
+| **Daily counts** for the limits, with a daily-scrambled form of the IP address (or, for IPv6, of its first half) when an identity is made, a PC is linked, or map tiles or an error report are sent (changed every day, never the address itself) | the relay | 14 days |
 
 **Presence** ("online now") is off unless you turn it on, for friends only, and each one lasts 15 minutes. While it
 is on, it shows your friends whether you are in a mission or a hub, and which. The relay can infer from it when you play, but
@@ -221,6 +225,24 @@ Pantheon learns the rooms of Warframe's levels from your maps, and shares them s
   they can't be taken out again.
 - **Who can see it**: Pantheon's maintainer. The merged rooms are in every copy of Pantheon.
 
+## Error reports
+
+When something goes wrong inside Pantheon, or it crashes, it reports that so the fault can be repaired. This is **on unless
+you turn it off**, in Settings > Data and sites. Pantheon tells you before it sends the first one, and shows you there what
+it would send.
+
+- **What is sent**: which part of Pantheon failed, the kind of error and its text, the places in Pantheon's own code that
+  led to it, how often it happened, whether this is the first time your PC reports it, and the versions of Pantheon and
+  Windows. Not your name, account or identity, your inventory, the game's log, a picture, or the time it happened.
+- **What is taken out first**, on your PC and again by the relay: folders and file names, your Windows user name and your PC's
+  name, web and network addresses, e-mail addresses, long ids and keys, and words in quotation marks that are not names from
+  Pantheon's code. This is done by rules. A rule can miss something, such as a player's name in the middle of an error's text.
+- **What the relay keeps with it**: the day it came. Nothing says which player or PC sent it, or that two reports came
+  from the same one. That is also why a report cannot be found again to delete it for you.
+- **How long**: until nobody has reported that error for 180 days. Then it is deleted within a day.
+- **Who can see it**: Pantheon's maintainer, and the tools the maintainer uses to repair Pantheon, which include an AI
+  assistant (Claude, by Anthropic).
+
 ## Reports and moderation
 
 If you report something, the moderator sees the report: who made it, who it names, the reason, your note and, for a
@@ -233,7 +255,7 @@ requires.
 
 ## Your choices and rights
 
-- **Turn things off**: every shared part, presence, automatic posts, a link with a friend and the name directory listing can
+- **Turn things off**: map tiles, error reports, every shared part, presence, automatic posts, a link with a friend and the name directory listing can
   be turned off in Pantheon.
   Turning one off stops it at once, and the old copies expire.
 - **Block** anyone: the relay then refuses everything they send to you.
