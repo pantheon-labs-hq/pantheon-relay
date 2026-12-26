@@ -18,6 +18,14 @@
   ["Update-PantheonTileShareWatch at 12:30:05 took 1200 ms", "Update-PantheonTileShareWatch at 12:30:05 took 1200 ms"],
   ["line one\r\nline\ttwo", "line one line two"],
   ["Cannot convert value \"Ana Li", "Cannot convert value <value>"],
+  ["Der Wert \u201eAna Lind\u201c kann nicht konvertiert werden.", "Der Wert <value> kann nicht konvertiert werden."],
+  ["Impossible de convertir la valeur \u00ab Ana Lind \u00bb en type.", "Impossible de convertir la valeur <value> en type."],
+  ["Cannot find \u2018Ana\u2019s list\u2019 here", "Cannot find <value> here"],
+  ["Der Wert \u201eAna Li", "Der Wert <value>"],
+  ["Invalid object passed in, ':' or '}' expected. (12): {\"name\":\"Ana \\\"Lind\\\" x\",\"rank\":7}", "Invalid object passed in, <value> or <value> expected. (12): <value>"],
+  ["Invalid JSON primitive: Ana.", "Invalid JSON primitive: <value>"],
+  ["The answer was {\"name\":\"Ana\",\"rank\":7} and no more", "The answer was <value>"],
+  ["The type [System.Int32] at place [3] is wrong (12)", "The type [System.Int32] at place [3] is wrong (12)"],
   ["the players' list is empty", "the players' list is empty"],
   ["Index was outside the bounds of the array.", "Index was outside the bounds of the array."]
 ]
