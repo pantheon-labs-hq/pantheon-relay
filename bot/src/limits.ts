@@ -1,14 +1,9 @@
 // Keeps one person, or many at once, from flooding the bot. Bursts are counted by Cloudflare's rate limiter, which
 // stores nothing here. Totals for a day are counted in the "uses" table, without a name except for reports and /ask.
+// The limits themselves, their defaults and how far the owner can move them are in src/settings.ts.
 import { DAY, type Env, type Interaction } from './env';
 import { HELPER, rank } from './roles';
-
-/** Everything players do in a day, all together, and everything the staff does. A flood of players never stops the staff. */
-export const PLAYERS_A_DAY = 3000, STAFF_A_DAY = 1000;
-/** Reports in a day: from one person, and from everyone. */
-export const REPORTS_EACH = 10, REPORTS_ALL = 100;
-/** Kicks and bans by one staff member in 24 hours. An Admin can still act in Discord itself. */
-export const REMOVALS_A_DAY = 25;
+import { limit } from './settings';
 
 /** Counts one use for today and gives back how many there were. The rows go after two days (src/watch.ts). */
 export async function count(env: Env, k: string, now: number): Promise<number> {
@@ -16,11 +11,12 @@ export async function count(env: Env, k: string, now: number): Promise<number> {
     .bind(k, Math.floor(now / DAY)).first<{ n: number }>())!.n;
 }
 // Totals that are used up, by day: once full, no more is written to the database for them.
-const full = new Map<string, number>();
+const full = new Map<string, string>();
 export const reopen = (): void => full.clear();   // for the tests
 /** Counts one use against a total for the day. "last" is true for the one that goes over it first. */
 export async function within(env: Env, k: string, most: number, now: number): Promise<{ ok: boolean, last?: boolean }> {
-  const day = Math.floor(now / DAY);
+  // The limit is part of it: when the owner raises it, the bot goes on at once.
+  const day = `${Math.floor(now / DAY)}/${most}`;
   if (full.get(k) === day) return { ok: false };
   const n = await count(env, k, now);
   if (n > most) full.set(k, day);
@@ -33,6 +29,6 @@ export async function tooMany(env: Env, i: Interaction, now: number): Promise<st
   const burst = async (limiter: RateLimit | undefined, key: string) => limiter ? !(await limiter.limit({ key }).catch(() => ({ success: true }))).success : false;
   if (await burst(staff ? env.STAFF_BURST : env.PERSON_BURST, i.member!.user.id)) return 'That was a lot at once. Try again in a minute.';
   if (!staff && await burst(env.SERVER_BURST, 'players')) return 'Many people are asking right now. Try again in a minute.';
-  if (!(await within(env, staff ? 'staff' : 'players', staff ? STAFF_A_DAY : PLAYERS_A_DAY, now)).ok) return `I have reached my limit for today. For anything urgent, write to ${env.CONTACT}.`;
+  if (!(await within(env, staff ? 'staff' : 'players', limit(env, staff ? 'STAFF_A_DAY' : 'PLAYERS_A_DAY'), now)).ok) return `I have reached my limit for today. For anything urgent, write to ${env.CONTACT}.`;
   return null;
 }

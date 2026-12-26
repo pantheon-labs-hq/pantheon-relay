@@ -5,7 +5,8 @@ import { call, dm, DiscordError, staffPost } from './discord';
 import { HELPER, refusal } from './roles';
 import { MARKS } from './commands';
 import { FIGURE, GOLD, RED } from './look';
-import { REMOVALS_A_DAY } from './limits';
+import { limit } from './settings';
+import { failed } from './metrics';
 import { getState } from './state';
 
 export interface Ask {
@@ -17,7 +18,7 @@ export interface Ask {
 }
 
 const when = (ms: number, style = 'f') => `<t:${Math.floor(ms / 1000)}:${style}>`;
-const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
+export const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /** Plain words for what Discord refused. */
 export function why(e: unknown): string {
@@ -88,7 +89,8 @@ async function warn(env: Env, a: Ask): Promise<string> {
 
 async function timeout(env: Env, a: Ask): Promise<string> {
   const minutes = a.get<number>('length')!;
-  if (a.rank === HELPER && minutes > 60) return 'A Helper can time someone out for up to 1 hour. Ask a Moderator for longer.';
+  const most = limit(env, 'HELPER_TIMEOUT');
+  if (a.rank === HELPER && minutes > most) return `A Helper can time someone out for up to ${most % 60 ? `${most} minutes` : most === 60 ? '1 hour' : `${most / 60} hours`}. Ask a Moderator for longer.`;
   const until = a.now + minutes * MINUTE;
   // Discord keeps one timeout for each person: a shorter one would cut a longer one short.
   const running = Date.parse(a.target!.member!.communication_disabled_until ?? '') || 0;
@@ -145,7 +147,7 @@ export async function endBans(env: Env, now: number): Promise<void> {
       if (mine) await call(env, 'DELETE', banPath(env, b.user_id), undefined, `case ${b.case_id} has ended`);
       await env.DB.prepare('DELETE FROM bans WHERE user_id = ?').bind(b.user_id).run();
       if (mine) await log(env, now, `Case ${b.case_id}: ban ended`, [`**Who:** <@${b.user_id}> (${b.user_id})`]);
-    } catch (e) { console.error('ending a ban:', String(e)); }   // tried again in ten minutes
+    } catch (e) { await failed(env, 'ending a ban', e); }   // tried again in ten minutes
   }
 }
 
@@ -193,15 +195,17 @@ async function role(env: Env, a: Ask): Promise<string> {
   return `<@${a.target!.id}> is ${give ? `now a ${name}` : `no longer a ${name}`}.${logged ? '' : noLog}`;
 }
 
+export const KNOWN_MOST = 8;
 async function known(env: Env, a: Ask): Promise<string> {
   if (a.sub === 'remove') {
     const r = await env.DB.prepare('DELETE FROM known WHERE id = ?').bind(a.get<number>('number')!).run();
     return r.meta.changes ? 'Removed. /status no longer shows it.' : 'There is no known problem with that number.';
   }
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM known').first<{ n: number }>();
-  if (n!.n >= 8) return '/status shows at most 8. Remove one first.';
-  await env.DB.prepare('INSERT INTO known (text, at) VALUES (?, ?)').bind(oneLine(a.get<string>('text')!), a.now).run();
-  return 'Added. /status shows it now.';
+  return await addKnown(env, a.get<string>('text')!, a.now) ? 'Added. /status shows it now.' : `/status shows at most ${KNOWN_MOST}. Remove one first.`;
+}
+/** Adds a known problem, unless the list is full. The dashboard uses this too. */
+export async function addKnown(env: Env, text: string, now: number): Promise<boolean> {
+  return !!(await env.DB.prepare('INSERT INTO known (text, at) SELECT ?, ? WHERE (SELECT COUNT(*) FROM known) < ?').bind(oneLine(text), now, KNOWN_MOST).run()).meta.changes;
 }
 
 interface Channel { id: string; type: number; parent_id?: string; owner_id?: string; applied_tags?: string[]; available_tags?: { id: string, name: string }[] }
@@ -241,10 +245,11 @@ export async function moderate(env: Env, name: string, a: Ask): Promise<string> 
   if (name === 'kick' || name === 'ban') {
     // One staff account in the wrong hands must not empty the server.
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM cases WHERE staff_id = ? AND kind IN ('kick', 'ban') AND at > ?").bind(a.me.id, a.now - DAY).first<{ n: number }>();
-    if (n!.n >= REMOVALS_A_DAY) return `You have removed ${REMOVALS_A_DAY} people in the last 24 hours, which is my limit. An Admin can go on in Discord itself.`;
+    const most = limit(env, 'REMOVALS_A_DAY');
+    if (n!.n >= most) return `You have removed ${most} people in the last 24 hours, which is my limit. An Admin can go on in Discord itself.`;
   }
   try { return await RUN[name](env, a); } catch (e) {
-    console.error(`/${name}:`, String(e));
+    await failed(env, `/${name}`, e);
     return why(e);
   }
 }
