@@ -84,6 +84,8 @@ h3{margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid #c9a24a66;color:#e0
 main .note h2{margin:0}
 .note p{margin:.4rem 0 0}
 /* Discord. */
+.square{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:0 36px}
+.online{height:470px;border:2px solid var(--gold);border-radius:10px;background:var(--night)}
 input:focus-visible,summary:focus-visible{outline:3px solid #e8c775;outline-offset:3px}
 .rooms b{font:600 1.05rem/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
 /* Help. */
@@ -101,5 +103,6 @@ summary:hover{color:#e8c775}
 .answer p,.answer ul,.answer ol{margin:0 0 .6rem}
 .answer ul,.answer ol{padding-left:1.4rem}
 .answer .from{color:var(--dim);font-size:.9rem}
+@media(max-width:760px){.square{grid-template-columns:1fr}}
 @media(max-width:860px){.scene{grid-template-columns:1fr;min-height:0;gap:30px}.say{grid-template-columns:1fr}.houses{columns:1}.wide section{margin-bottom:60px}main.wide{padding-top:40px}}
 @media(max-width:520px){.bar{gap:0 16px;padding:6px 16px;font-size:.93rem}.scene{padding:28px 16px 18px}.lead{font-size:1.08rem}.oath{align-items:flex-start;gap:18px}.oath img{width:58px}}
