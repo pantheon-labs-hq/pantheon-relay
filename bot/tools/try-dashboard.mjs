@@ -32,6 +32,7 @@ function discord(method, path) {
   if (path === `${g}/roles`) return roles;
   if (path === `${g}/roles/member-counts`) return { [bindings.ROLE_ADMIN]: 1, [bindings.ROLE_MODERATOR]: 2, [bindings.ROLE_HELPER]: 4, [bindings.ROLE_NEWS]: 131, 901: 1 };
   if (path === `${g}/threads/active`) return { threads };
+  if (path.startsWith('/users/')) return { username: ['example-one', 'example-two', 'example-three', 'example-four', 'example-five'][Number(path.at(-1)) % 5] };
   if (path.startsWith(g)) return { name: 'Pantheon', owner_id: OWNER, premium_tier: 1, premium_subscription_count: 3, features: [], roles: [], approximate_member_count: 412, approximate_presence_count: 87 };
   return { id: idAt(Date.now()) };
 }
@@ -66,7 +67,7 @@ for (let d = 89; d >= 0; d--) {
   for (let h = 0; h < 24; h++) { const hour = day * 24 + h; if (hour * HOUR <= now) put('INSERT INTO sizes VALUES (?, ?, ?, ?)', hour, Math.round(40 + 372 * grow ** 1.4 / (1 ** 1.4) + 2 * rnd()), Math.round((20 + 80 * grow) * (0.7 + 0.35 * Math.sin((h - 9) / 24 * 6.283)) + 4 * rnd()), d < 40 ? 3 : 1); }
 }
 for (const [k, n] of [['players', 131], ['staff', 8], ['reports', 2], ['ask', 69]]) put('INSERT INTO uses VALUES (?, ?, ?)', k, today, n);
-for (const [k, x] of [['release', 'Pantheon 0.1.94'], ['relay', '0'], ['notice', '7'], ['ran', String(now - 3 * 6e4)]]) put('INSERT INTO state VALUES (?, ?)', k, x);
+for (const [k, x] of [['release', 'Pantheon 0.1.94'], ['relay', '0'], ['notice', '11'], ['ran', String(now - 3 * 6e4)]]) put('INSERT INTO state VALUES (?, ?)', k, x);
 put('INSERT INTO known (text, at) VALUES (?, ?)', 'Example: a page stays empty after an update. Restarting Pantheon helps.', now - 3 * DAY);
 put('INSERT INTO known (text, at) VALUES (?, ?)', 'Example: a second problem, in one line.', now - DAY);
 put('INSERT INTO settings VALUES (?, ?)', 'REPORTS_EACH', '5');
@@ -74,6 +75,10 @@ for (const [h, what, old, next] of [[70, 'Signed in to the dashboard'], [70, 'Re
 put('INSERT INTO news (once, message_id, channel_id, title, text, at) VALUES (?, ?, ?, ?, ?, ?)', crypto.randomUUID(), idAt(now - 26 * HOUR), bindings.CH_NEWS, 'Example post: the ideas forum is open', '## Tell us what you miss\n- **One idea a post** keeps it easy to answer\n- We mark each one: planned, released or closed', now - 26 * HOUR);
 for (const [n, title, covers] of [[0, 'Example: first steps', 'What to do on your first day'], [1, 'Example: when to warn', 'Warnings and their reasons'], [2, 'Example: reports', 'How a report is handled']]) put('INSERT INTO staff_docs (id, kind, title, covers, text, position, level) VALUES (?, ?, ?, ?, ?, ?, ?)', `s${n}`, 'sop', title, covers, '### Example words\n- **First:** look at what was reported\n- **Then:** decide, and write down why', n, n + 1);
 put('INSERT INTO staff_docs (id, kind, title, text, choices) VALUES (?, ?, ?, ?, ?)', 't0', 'training', 'Example: spam in general', 'Someone new posts the same link five times.', JSON.stringify([{ label: 'Warn them', right: true, why: 'A first time, and nobody was hurt.' }, { label: 'Ban for good', right: false, why: 'Too hard for a first time.' }]));
+for (const [user, kind, ago, claimed, closed] of [[600, 'staff', 95], [601, 'report', 12], [602, 'appeal', 1700, 25], [603, 'report', 3000, 8, 60], [604, 'report', 9000, 14, 240], [600, 'private', 15000, 40, 1500], [601, 'report', 20000, 6, 45], [602, 'appeal', 30000, 70, 2900]])
+  put('INSERT INTO tickets (user_id, kind, room, staff_id, at, claimed, closed, closed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', String(user), kind, '900', claimed ? '503' : null, now - ago * 6e4, claimed ? now - (ago - claimed) * 6e4 : null, closed ? now - (ago - closed) * 6e4 : null, closed ? '503' : null);
+put('INSERT INTO ticket_blocks VALUES (?, ?, ?)', '604', '503', now + 5 * DAY);
+put('INSERT INTO state VALUES (?, ?)', 'tickets_desk', '1');
 for (let i = 0; i < todo.length; i += 80) await db.batch(todo.slice(i, i + 80));
 
 /** A fresh link, as /dashboard gives it to the owner. */

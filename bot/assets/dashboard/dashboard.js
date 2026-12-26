@@ -393,6 +393,34 @@ async function news() {
 }
 const resetTemplate = (id, done) => change('template', { id, do: 'reset' }, done);
 
+// ---- Tickets ----
+/** A length of time in one unit, or two below a day: 45 minutes, 2 h 10 min, 3 days. */
+function lasting(ms) {
+  const m = Math.max(0, Math.round(ms / 6e4));
+  if (m < 60) return `${m} minute${m === 1 ? '' : 's'}`;
+  return m < 1440 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : m < 2880 ? '1 day' : `${Math.floor(m / 1440)} days`;
+}
+async function tickets() {
+  const t = await api('tickets'), who = (id) => t.names[id] ?? `Id ${id}`, nobody = t.open.filter((x) => !x.staff_id), all = sum(t.month.kinds.map(([, n]) => n));
+  const longest = nobody.length ? lasting(t.now - nobody[0].at) : null;
+  return [
+    heading('Tickets', h('button', { class: 'plain', onclick: press(draw) }, 'Load again')),
+    !t.ready && h('p', { class: 'wait' }, N.switches.find((s) => s.k === 'TICKETS')?.v ? 'Tickets have not started yet: nobody can open one.' : 'Tickets are switched off under Settings: nobody can open a new one.'),
+    h('section', { class: 'tiles' },
+      tile('Open now', num(t.open.length), `${num(all)} opened in 30 days`),
+      tile('Nobody has taken', num(nobody.length), longest ? `The longest wait: ${longest}` : 'Nobody is waiting'),
+      tile('Usual time until taken', t.month.claimed === null ? '–' : lasting(t.month.claimed), 'Half were faster. In 30 days, up to the last one who took it'),
+      tile('Usual time until closed', t.month.closed === null ? '–' : lasting(t.month.closed), 'Half were faster. In 30 days')),
+    h('section', { class: 'card', id: 'open' }, h('h3', {}, 'Open tickets'), h('small', {}, 'The longest open first, complaints about staff included.'),
+      t.open.length ? table(['No.', 'About', 'Open for', 'Taken by', 'Who', ''], t.open.map((x) => [String(x.id), t.kinds[x.kind], lasting(t.now - x.at), x.staff_id ? who(x.staff_id) : h('span', { class: 'wait' }, 'nobody yet'), who(x.user_id),
+        x.room ? outside(`https://discord.com/channels/${t.guild}/${x.room}`, 'Open in Discord') : 'room is being made'])) : empty('No open tickets.')),
+    h('section', { class: 'grid' },
+      cardOf('What they were about', 'Opened in the last 30 days', bars(t.month.kinds.filter(([, n]) => n).map(([k, n]) => [t.kinds[k], n]).sort((a, b) => b[1] - a[1]), 'No tickets in this time.')),
+      cardOf('Who can\'t open tickets', 'A staff member stopped them when closing one. It ends by itself.', t.blocks.length ? table(['Who', 'Stopped by', 'Until', ''], t.blocks.map((b) => [who(b.user_id), who(b.staff_id), time(b.until),
+        h('button', { class: 'plain', onclick: press(async () => { if (await confirmBox('Allow tickets again?', `${who(b.user_id)} can open tickets again at once.`, 'Allow')) await change('tickets', { do: 'allow', id: b.user_id }, 'They can open tickets again'); }) }, 'Allow again')])) : empty('Nobody is stopped.')))
+  ].filter(Boolean);
+}
+
 function log() {
   return [heading('Change log', h('button', { class: 'plain', onclick: press(() => signOut(true)) }, `Sign out everywhere (${N.signins})`)),
     h('p', { class: 'dim' }, 'Everything done here in the last year, newest first. Each line also stands in mod-log. If you see a sign-in that was not you, sign out everywhere.'),
@@ -402,7 +430,7 @@ function log() {
 const readable = (s) => s.replace(/<(#|@&)(\d+)>/g, (_, kind, id) => (kind === '#' ? S?.channels.find((c) => c.id === id) && `#${S.channels.find((c) => c.id === id).name}` : S?.roles.find((r) => r.id === id)?.name) || 'one that is gone');
 
 // ---- Pages ----
-const PAGES = { overview: ['Overview', overview], server: ['Server', server], bot: ['Bot', bot], settings: ['Settings', settings], answers: ['Answers', answers], news: ['News', news], handbook: ['Handbook', handbook], log: ['Change log', log] };
+const PAGES = { overview: ['Overview', overview], server: ['Server', server], bot: ['Bot', bot], settings: ['Settings', settings], answers: ['Answers', answers], news: ['News', news], tickets: ['Tickets', tickets], handbook: ['Handbook', handbook], log: ['Change log', log] };
 const here = () => (Object.hasOwn(PAGES, location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
 async function draw() {
   const k = here();
