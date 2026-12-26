@@ -18,7 +18,8 @@ export function rank(env: Env, m: Member | undefined): number {
 export const NEEDS: Record<string, number> = {
   warn: HELPER, timeout: HELPER, history: HELPER, mark: HELPER,
   untimeout: MODERATOR, kick: MODERATOR, ban: MODERATOR, unban: MODERATOR, clear: MODERATOR, pardon: MODERATOR, known: MODERATOR,
-  role: ADMIN
+  role: ADMIN,
+  dashboard: OWNER   // and there Discord itself is asked who the owner is (src/signin.ts)
 };
 
 /** Why this staff member can't act on that person, or null when they can. Nobody acts on their own rung or above. */

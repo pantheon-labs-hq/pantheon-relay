@@ -5,7 +5,9 @@ import { card, FIGURE, GOLD, linkButtons } from './look';
 import { FORMS, HELP } from './text';
 import { getState } from './state';
 import { HELPER, rank } from './roles';
-import { count, REPORTS_ALL, REPORTS_EACH, within } from './limits';
+import { count, within } from './limits';
+import { limit } from './settings';
+import { tally } from './metrics';
 import { why } from './moderation';
 
 export const help = (about: string): object => HELP[about] ? show(card(`${FIGURE.torch} ${HELP[about].name}`, HELP[about].text)) : say('I have no answer for that yet.');
@@ -39,13 +41,15 @@ export async function notify(env: Env, i: Interaction): Promise<string> {
 
 const HANDLED = [{ type: 1, components: [{ type: 2, style: 3, label: 'Mark as handled', custom_id: 'handled' }] }];
 async function toStaff(env: Env, now: number, me: User, title: string, lines: string[], words: string): Promise<string> {
-  if (await count(env, `report:${me.id}`, now) > REPORTS_EACH) return `You have sent ${REPORTS_EACH} reports today. For anything urgent, write to ${env.CONTACT}.`;
-  const all = await within(env, 'reports', REPORTS_ALL, now);
-  if (all.last) await staffPost(env, env.CH_MODERATORS, { embeds: [{ title: 'Too many reports today', color: GOLD, description: `${REPORTS_ALL} reports came in. New ones are turned away until midnight UTC, and people are told to write to ${env.CONTACT}.` }] }, now);
+  const each = limit(env, 'REPORTS_EACH'), most = limit(env, 'REPORTS_ALL');
+  if (await count(env, `report:${me.id}`, now) > each) return `You have sent ${each} reports today. For anything urgent, write to ${env.CONTACT}.`;
+  const all = await within(env, 'reports', most, now);
+  if (all.last) await staffPost(env, env.CH_MODERATORS, { embeds: [{ title: 'Too many reports today', color: GOLD, description: `${most} reports came in. New ones are turned away until midnight UTC, and people are told to write to ${env.CONTACT}.` }] }, now);
   if (!all.ok) return `Too many reports came in today. Please write to ${env.CONTACT}, or tell a moderator who is online.`;
   const sent = await staffPost(env, env.CH_MODERATORS, {
     embeds: [{ title, color: GOLD, description: [...lines, `**Reported by:** <@${me.id}> (${me.username})`, `>>> ${[...words].slice(0, 1500).join('')}`].join('\n'), timestamp: new Date(now).toISOString() }], components: HANDLED
   }, now);
+  if (sent) await tally(env, 'reported', now);
   return sent ? 'Thank you. The moderators have it. The person is not told.' : `That didn't work. Please write to ${env.CONTACT}.`;
 }
 

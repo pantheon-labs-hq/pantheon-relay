@@ -1,4 +1,6 @@
 // The bot's settings (bot/wrangler.jsonc) and the parts of Discord's interaction object the bot reads.
+import type { Settings } from './settings';
+
 /** The part of Cloudflare's AI binding that /ask uses. */
 export interface Model { run(model: string, input: object, options?: object): Promise<{ choices?: { message?: { content?: string | null } }[] }> }
 export interface Env {
@@ -9,6 +11,8 @@ export interface Env {
   CH_NEWS: string; CH_HELP: string; CH_MODERATORS: string; CH_LOG: string;
   RELEASES_REPO: string; RELAY_INFO: string; CONTACT: string;
   DISCORD_TOKEN?: string;
+  /** What the owner changed in the dashboard (src/settings.ts). Without it everything has its default. */
+  set?: Settings;
 }
 export const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR, YEAR = 365 * DAY;
 
