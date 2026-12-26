@@ -194,7 +194,9 @@ test('a timed ban that Discord refuses to lift is tried again', async () => {
 });
 
 test('someone who left can be banned by id, without a message; unban lifts it', async () => {
-  expect(await run('mod', 'ban', { user: 'gone', length: 0, reason: why })).toContain('for good');
+  // By name: Discord shows a mention of someone outside the server as a bare number.
+  expect(await run('mod', 'ban', { user: 'gone', length: 0, reason: why })).toContain('Banned gone (');
+  expect(await run('mod', 'history', { user: 'gone' })).toContain('about gone (');
   expect(did('POST', '/users/@me/channels')).toEqual([]);
   expect(await run('mod', 'kick', { user: 'gone', reason: why })).toContain('not in the server');
   expect(await run('mod', 'unban', { user: 'gone', reason: 'Appeal heard' })).toContain('can join again');
