@@ -30,11 +30,12 @@ From top to bottom, as they must stand in Server Settings > Roles:
 
 | Command | Does |
 |---|---|
+| `/ask` | answers a question in plain words with one of the written answers, or says it doesn't know |
 | `/help` | common questions: installing, updating, what is stored, what to do when something doesn't work |
 | `/report`, `/idea` | the two private forms |
 | `/status` | the newest version, whether the relay is up, known problems (staff keep that list with `/known`) |
 | `/notify` | be mentioned for new versions, or stop |
-| right-click a message or a person > Apps > **Report to moderators** | sends it to the moderators' channel, at most 10 a day |
+| right-click a message or a person > Apps > **Report to moderators** | sends it to the moderators' channel |
 
 By itself, the bot posts each new public release in the news channel, says there when the relay has been down for
 about 30 minutes and when it is back, and lifts timed bans.
@@ -49,10 +50,40 @@ notes, where GitHub does not show them:
 -->
 ```
 
+## Answers
+
+`/ask` never makes up words. `src/answers.ts` holds about 80 answers, written by hand from Pantheon's public guide, each with
+its source. A small AI model at Cloudflare picks the one that fits; it can only name an answer, so a question can't make
+the bot say anything else. When the model is off, over its limit or in trouble, the bot's own word search picks
+(`src/search.ts`), and offers up to three answers when it isn't sure.
+
+- **Cost: none.** Cloudflare's free plan stops at its daily allowance and never bills. The bot also stops asking the model
+  at 500 questions a day (30 a person), about half that allowance.
+- **Privacy:** the model gets the question, without a name or id. It is used only while the live privacy notice is
+  version 7 or newer. The bot stores no question.
+- **After a Pantheon release,** check that the answers still match the guide, and change them here.
+
+## Limits
+
+`src/limits.ts` holds them all. Over a limit, the bot says so to that person alone and does nothing else.
+
+| What | Limit |
+|---|---|
+| any command or button, one player | 12 a minute |
+| the same, all players together | 150 a minute, 3,000 a day |
+| the same, one of the staff | 40 a minute; all staff 1,000 a day |
+| reports | 10 a day each, 100 a day in all; the moderators are told once when that is reached |
+| `/kick` and `/ban` | 25 in 24 hours for each staff member |
+| questions to the AI model | 30 a day each, 500 a day in all; after that the word search answers |
+
+The limits by the minute are approximate. A flood of players does not use up the staff's share. A request without
+Discord's signature is turned away before its body is read. Everything runs on Cloudflare's free plan, which stops at its
+limits and does not bill.
+
 ## What it keeps
 
 The database holds what the staff did (who, about whom, why, when), the timed bans, the known problems and how many reports
-someone sent today. It holds no messages. Reports and mod-log lines are messages in the two staff channels. Cases, reports
+and questions someone sent today. It holds no messages. Reports and mod-log lines are messages in the two staff channels. Cases, reports
 and mod-log lines are deleted after a year.
 
 ## Setting it up (the owner)

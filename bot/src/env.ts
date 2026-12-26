@@ -1,9 +1,12 @@
 // The bot's settings (bot/wrangler.jsonc) and the parts of Discord's interaction object the bot reads.
+/** The part of Cloudflare's AI binding that /ask uses. */
+export interface Model { run(model: string, input: object, options?: object): Promise<{ choices?: { message?: { content?: string | null } }[] }> }
 export interface Env {
-  DB: D1Database; ASSETS: Fetcher;
+  DB: D1Database; ASSETS: Fetcher; AI?: Model;
+  PERSON_BURST?: RateLimit; STAFF_BURST?: RateLimit; SERVER_BURST?: RateLimit;
   APP_ID: string; PUBLIC_KEY: string; GUILD_ID: string;
   ROLE_ADMIN: string; ROLE_MODERATOR: string; ROLE_HELPER: string; ROLE_NEWS: string;
-  CH_NEWS: string; CH_MODERATORS: string; CH_LOG: string;
+  CH_NEWS: string; CH_HELP: string; CH_MODERATORS: string; CH_LOG: string;
   RELEASES_REPO: string; RELAY_INFO: string; CONTACT: string;
   DISCORD_TOKEN?: string;
 }
