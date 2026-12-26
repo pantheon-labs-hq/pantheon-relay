@@ -733,3 +733,15 @@ test('the Admin room gets the open cases on Mondays and the staff check on the 1
   await tick(monday.getTime()); await tick(monday.getTime() + 6e5); expect(said('Cases still open')).toHaveLength(1);
   await tick(monday.getTime() + 864e5); expect(said('Cases still open')).toHaveLength(1);
 });
+
+test('staff news holds the handbook: posted once, changed in place, taken away with its section', async () => {
+  await doc('ban', 'sop', 'Bans', '', 'First words'); await doc('role', 'sop', 'Roles', '', 'Who does what'); await doc('t', 'training', 'Made up', '', 'Not for the news');
+  const all = () => calls.filter((c) => c.path.startsWith('/channels/45/')).map((c) => c.method);
+  await tick(); await tick(); expect(all()).toEqual(['POST', 'POST']);
+  calls = []; await env.DB.exec("UPDATE staff_docs SET text = 'New words' WHERE id = 'ban'"); await tick();
+  expect(all()).toEqual(['PATCH']); expect(did('PATCH', '/channels/45/')[0].body.embeds[0].description).toBe('New words');
+  calls = []; await env.DB.exec("DELETE FROM staff_docs WHERE id = 'role'"); await tick(); await tick(); expect(all()).toEqual(['DELETE']);
+  // Deleted by hand: posted again once its words change.
+  calls = []; refuse = (c) => c.method === 'PATCH' && c.path.startsWith('/channels/45/') ? 404 : undefined;
+  await env.DB.exec("UPDATE staff_docs SET text = 'Newer words' WHERE id = 'ban'"); await tick(); await tick(); expect(all()).toEqual(['PATCH', 'POST']);
+});

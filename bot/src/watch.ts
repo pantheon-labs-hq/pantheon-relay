@@ -10,6 +10,7 @@ import { endBans } from './moderation';
 import { boostArt } from './boost';
 import { forget, reminders } from './staff/reminders';
 import { waiting } from './staff/second';
+import { staffNews } from './staff/news';
 
 export async function registerCommands(env: Env): Promise<void> {
   const body = JSON.stringify(COMMANDS);
@@ -104,7 +105,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 export async function everyTenMinutes(env: Env, now: number): Promise<void> {
   if (!env.APP_ID || !env.GUILD_ID || !env.DISCORD_TOKEN) return;   // not set up yet
   // One that fails must not stop the others.
-  for (const job of [registerCommands, setPicture, endBans, newRelease, relayUp, boostArt, waiting, reminders, forget, cleanUp]) {
+  for (const job of [registerCommands, setPicture, endBans, newRelease, relayUp, boostArt, waiting, reminders, staffNews, forget, cleanUp]) {
     try { await job(env, now); } catch (e) { console.error(`${job.name}:`, String(e)); }
   }
 }
