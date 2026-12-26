@@ -1,19 +1,28 @@
 # Pantheon's website
 
-Four small pages on `pantheon-labs-hq.com`:
+The pages on `pantheon-labs-hq.com`:
 
 | Address | What it is |
 | --- | --- |
-| `/` | A start page with links to both forms |
+| `/` | What Pantheon is |
+| `/download` | The newest release, how to set it up, and how to check the file |
+| `/help` | About 80 answers with a search box |
+| `/discord` | The Discord server: its rooms, and the way in |
 | `/report` | The form "Report a problem in Pantheon" |
 | `/idea` | The form "Share an idea for Pantheon" |
 | anything else | "Not found", with a way back |
+
+- **The download** always follows the newest public release. The button asks GitHub for the newest file when it is pressed (`public/download.js`); without JavaScript, or when GitHub does not answer, it leads to the release's page. The page names the zip's rough size: change it when that is far off.
+- **The help page is written by a script.** `tools/make-help.mjs` makes `public/help.html` from the Discord bot's answers (`bot/src/answers.ts`), so both say the same. It is not committed: the tests and the deploy make it. Where an answer names a bot command, the script holds the website's words for it, and stops when they no longer fit.
+- **What the pages say must be true of the public version**, not of one still being worked on.
+- **The pictures of the app** (`public/art/build.webp`, `damage.webp`, and a crop of each for phones) come from the public version with no account loaded.
+- **Nothing about a visitor is kept,** and there are no cookies or counters. Adding one means changing the privacy notice first.
 
 The forms themselves run at Tally, in a frame. Answers go to Tally and never pass through this site. `?version=0.1.94` at the end of an address is handed to the form, so an answer says which Pantheon it is about.
 
 - **Files only.** No code runs at Cloudflare for a visit, so visits don't use up the free daily requests that the relay and the bot share.
 - **The look.** `public/site.css` holds the page's colours. The colours inside the form are set at Tally (Customize, theme "Custom"): background `#16132a`, text `#f3ead2`, button and accent `#c9a24a`, button text `#16132a`. Change both together.
-- **What a page may load** is in `public/_headers`: only this site and Tally.
+- **What a page may load** is in `public/_headers`: only this site, Tally, and GitHub's list of releases.
 - **When Tally's script can't load,** `public/form.js` shows the form in a tall plain frame, and the link under it opens the form at Tally.
 
 Try it: `npx wrangler dev --config site/wrangler.jsonc`. Check it: `npm run test:site`.
