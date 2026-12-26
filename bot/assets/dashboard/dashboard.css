@@ -48,6 +48,7 @@ textarea{resize:vertical;min-height:9rem}
 input[type=number]{width:7.5rem}
 div>.card+.card{margin-top:14px}.grid>.card{margin-top:0!important}.tiles>.card{margin-top:0}
 .pair{display:grid;gap:0 12px;grid-template-columns:1fr 1fr}
+.choice{display:grid;gap:8px;margin:8px 0;padding:11px;border:1px solid var(--line);border-radius:8px}
 label.field{display:block;margin:0 0 13px}label.field>span{display:block;margin-bottom:3px;font-weight:600}
 /* One setting a row. */
 .set{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:13px 0;border-top:1px solid var(--line)}
