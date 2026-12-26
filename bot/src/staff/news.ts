@@ -5,6 +5,7 @@ import { call, DiscordError, post } from '../discord';
 import { card, FIGURE } from '../look';
 import { ADMIN, HELPER, MODERATOR } from '../roles';
 import { getState, setState } from '../state';
+import { GUIDE } from './docs';
 
 /** Where each level reads its part. Each channel must be hidden from the levels below; an empty one leaves its part to /sop. */
 const channelFor = (env: Env, level: number): string => ({ [HELPER]: env.CH_GUIDE_HELPER, [MODERATOR]: env.CH_GUIDE_MODERATOR, [ADMIN]: env.CH_GUIDE_ADMIN })[level] ?? '';
@@ -28,6 +29,12 @@ export async function guides(env: Env): Promise<void> {
     await there(call(env, 'DELETE', path(channel, message)));
     await env.DB.prepare('DELETE FROM state WHERE k = ?').bind(k).run();
   }
+  // Below them all stands the way to the parts for one's own role: taken away before a new section, and put back after the last.
+  const BUTTON = 'handbook_button';
+  const takeButton = async () => {
+    const [at, id] = (await getState(env, BUTTON))?.split(' ') ?? [];
+    if (id) { await there(call(env, 'DELETE', path(at, id))); await env.DB.prepare('DELETE FROM state WHERE k = ?').bind(BUTTON).run(); }
+  };
   for (const d of results) {
     const channel = channelFor(env, d.level);
     if (!channel) continue;
@@ -37,6 +44,16 @@ export async function guides(env: Env): Promise<void> {
     const embeds = [card(`${FIGURE.scales} ${d.title}`, d.text)];
     // A card somebody deleted by hand comes back when its words change.
     const kept = message && await there(call(env, 'PATCH', path(channel, message), { embeds }));
+    if (!kept && channel === env.CH_GUIDE_HELPER) await takeButton();
     await setState(env, key, `${now} ${channel} ${kept ? message : (await post(env, channel, { embeds })).id}`);
   }
+  const at = (await getState(env, BUTTON))?.split(' ')[0];
+  if (results.length && at === env.CH_GUIDE_HELPER) return;
+  await takeButton();
+  if (!results.length || !env.CH_GUIDE_HELPER) return;
+  const { id } = await post(env, env.CH_GUIDE_HELPER, {
+    embeds: [card(`${FIGURE.scales} The rest of the handbook`, 'Moderators and Admins have sections of their own. The button opens everything your role may read, and only you see it.\n-# Or use **/sop** with a question.')],
+    components: [{ type: 1, components: [{ type: 2, style: 1, label: 'Open my part of the handbook', custom_id: GUIDE }] }]
+  });
+  await setState(env, BUTTON, `${env.CH_GUIDE_HELPER} ${id}`);
 }
