@@ -1,6 +1,6 @@
 // What the bot does by itself, every 10 minutes: tells Discord its commands and picture when they changed, posts a new public
 // release and whether the relay is up, lifts timed bans, puts up the art a boost level unlocks (src/boost.ts), writes down
-// how big the server is, and deletes what is old.
+// how big the server is, deletes what is old, and copies the database once a week (src/backup.ts).
 import { DAY, HOUR, YEAR, type Env } from './env';
 import { call, DiscordError, post } from './discord';
 import { COMMANDS } from './commands';
@@ -16,6 +16,7 @@ import { waiting } from './staff/second';
 import { guides } from './staff/news';
 import { openDoors } from './doors';
 import { writeEverywhere } from './rights';
+import { weeklyCopy } from './backup';
 import { serverPosts } from './posts';
 
 export async function registerCommands(env: Env): Promise<void> {
@@ -120,7 +121,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 // Their names as the dashboard shows them: a function's own name does not survive the build.
 const JOBS = new Map<(env: Env, now: number) => Promise<void>, string>([
   [registerCommands, 'commands list'], [setPicture, 'own picture'], [writeEverywhere, 'rights in channels'], [serverPosts, "server's posts"], [endBans, 'timed bans'], [newRelease, 'new release'],
-  [relayUp, 'relay check'], [boostArt, 'boost art'], [waiting, 'ban requests'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [measure, 'server size'], [cleanUp, 'clean-up']
+  [relayUp, 'relay check'], [boostArt, 'boost art'], [waiting, 'ban requests'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [measure, 'server size'], [cleanUp, 'clean-up'], [weeklyCopy, 'weekly copy']
 ]);
 export async function everyTenMinutes(plain: Env, now: number): Promise<void> {
   if (!plain.APP_ID || !plain.GUILD_ID || !plain.DISCORD_TOKEN) return;   // not set up yet

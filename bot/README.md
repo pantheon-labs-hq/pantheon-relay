@@ -166,7 +166,8 @@ and the owner's news templates (until deleted).
    the Public Key: both are public, and go into `wrangler.jsonc` with the ids of the roles and channels.
    On **Installation**, set the install link to None; on **Bot**, turn off **Public Bot** and leave all three
    "Privileged Gateway Intents" off.
-2. Cloudflare: make the D1 database `pantheon-bot` (done 2026-12-26). The deploy finds it by its name.
+2. Cloudflare: make the D1 database `pantheon-bot` and the R2 bucket `pantheon-bot-backups` (both done 2026-12-26). The
+   deploy finds them by their names. Give the bucket no public address, and a lifecycle rule that deletes after 56 days.
 3. Actions > **deploy-bot** > Run workflow, and approve it.
 4. The token: on the portal's **Bot** page press **Reset Token**, and paste it straight into Cloudflare: Workers >
    pantheon-bot > Settings > Variables and Secrets > add the secret `DISCORD_TOKEN`. Keep no other copy. If it is ever
@@ -198,9 +199,25 @@ when it is back.
 
 The handbook, the training cases, the owner's settings and the moderation record exist only in the D1 database
 `pantheon-bot`, not in this repository. A deploy doesn't touch them. Cloudflare can return the database to any minute of the
-last 7 days on the free plan. For a copy that lasts longer, the owner can run
-`npx wrangler d1 export pantheon-bot --remote --cwd .. --output <full path of a private folder>/pantheon-bot.sql`. The file holds the moderation
-record: keep it private, never in a repository, and delete it within the time the privacy notice gives for that record.
+last 7 days on the free plan. For anything older there is the weekly copy.
+
+### The weekly copy
+
+Once a week the bot writes its database as a file of SQL into the private R2 bucket `pantheon-bot-backups`, named by its day
+(`src/backup.ts`). A copy is deleted after 8 weeks, by the bot and by a rule on the bucket. If a copy is two days late, the
+bot says so in the Admin room.
+
+- **Left out:** sign-ins, the counters of the day and the dashboard's numbers. Also anything that would turn a year old while
+  the copy lies there, because the privacy notice promises that those are gone after a year.
+- **It doesn't help when the Cloudflare account itself is lost:** the copies are in the same account. The owner can download
+  one from the dashboard (R2 > pantheon-bot-backups). It holds the moderation record: keep it private, never in a repository,
+  and delete it within 8 weeks.
+- **When a person's data is deleted on request,** delete the copies too, then the row `backup` in the table `state`: the bot makes
+  a fresh copy on its next run.
+- **To put something back,** download the copy and pick its lines. Each line is one row, and replaces the row with the same key.
+  All of it: make an empty database, apply `migrations`, then
+  `npx wrangler d1 execute <database> --remote --cwd .. --file <full path of the copy>`. Into the live database it brings back
+  what was deleted since and overwrites what was changed since, but removes nothing.
 
 ## Changing it
 
