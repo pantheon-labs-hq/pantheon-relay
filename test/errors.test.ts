@@ -63,6 +63,14 @@ describe('error reports', () => {
     const l = await list();
     expect([l.total, l.errors[0].counts[0].n]).toEqual([1, 9]);
   });
+  it('counts known kinds only once a network has sent its new ones for the day', async () => {
+    await admin('limits', { limits: { errors_new: 2 } }); forgetLimitsCache();
+    expect((await j<{ kept: number }>(await send([err(), err({ step: 'Trail' })]))).kept).toBe(2);
+    expect(await j(await send([err({ step: 'New' }), err()]))).toEqual({ ok: true, kept: 1 });
+    expect(await j(await send([err({ step: 'New' })]))).toEqual({ ok: true, kept: 0 });
+    expect((await j<{ kept: number }>(await send([err({ step: 'New' })], { ip: '192.0.2.1' }))).kept).toBe(1);
+    expect((await list()).total).toBe(3);
+  });
   it('one setting turns reports off, and a busy relay sends them away', async () => {
     await E.DB.prepare('INSERT INTO usage (day, requests) VALUES (?, 60000)').bind(dayKey(T0)).run(); resetLoadCache();
     expect((await send()).status).toBe(503);
