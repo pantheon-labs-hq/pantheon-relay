@@ -3,6 +3,7 @@
 //   use:<command>   a command or button used          ask:answered, ask:choices, ask:nothing   how /ask ended
 //   answer:<id>     which written answer was given  
 //   reported        reports that reached the staff     relay:up, relay:down   checks of the relay
+//   voice:alert:<kind>, voice:dismissed:<kind>   alerts of the voice bot, and those that were nothing
 //   error:<where>:<what>   something failed
 import { DAY, HOUR, type Env } from './env';
 import { call, DiscordError } from './discord';

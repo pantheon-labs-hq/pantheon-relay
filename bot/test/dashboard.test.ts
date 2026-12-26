@@ -26,7 +26,7 @@ const roles = [{ id: '1', name: '@everyone', position: 0, permissions: '1024' },
 
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'settings', 'answers', 'counts', 'sizes', 'signins', 'changes', 'news', 'news_kept', 'staff_docs', 'tickets', 'ticket_blocks']) await env.DB.exec(`DELETE FROM ${t}`);
+  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'settings', 'answers', 'counts', 'sizes', 'signins', 'changes', 'news', 'news_kept', 'staff_docs', 'tickets', 'ticket_blocks', 'voice_alerts', 'voice_settings']) await env.DB.exec(`DELETE FROM ${t}`);
   calls = []; owner = OWNER; status = () => 200; env.AI = undefined; env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();
   let next = 5000;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -63,8 +63,8 @@ const settings = async () => withSettings(env);
 
 test('nothing is given or changed without a sign-in', async () => {
   for (const c of ['', '__Host-dashboard=', `__Host-dashboard=${'A'.repeat(43)}`, "__Host-dashboard=' OR 1=1 --"]) {
-    for (const p of ['numbers', 'server', 'answers', 'handbook', 'templates', 'tickets', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
-    for (const p of ['setting', 'known', 'answer', 'news', 'template', 'draft', 'handbook', 'tickets', 'signout']) expect((await post(p, {}, { Cookie: c })).status, p).toBe(401);
+    for (const p of ['numbers', 'server', 'answers', 'handbook', 'templates', 'tickets', 'voice', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
+    for (const p of ['setting', 'known', 'answer', 'news', 'template', 'draft', 'handbook', 'tickets', 'voice', 'signout']) expect((await post(p, {}, { Cookie: c })).status, p).toBe(401);
   }
   expect(calls).toEqual([]);
 });
@@ -384,4 +384,21 @@ test('the handbook and training cases can be written, ordered and deleted, and t
   expect(JSON.stringify(calls)).not.toContain('For admins');
   // Its words stay between the handbook and the owner's change log.
   expect(JSON.stringify(calls.filter((x) => x.path === '/channels/22/messages'))).not.toContain('Some words');
+});
+
+test('the voice bot\'s settings: own words and the key stay out of every log', async () => {
+  const c = { Cookie: await enter() };
+  expect((await post('voice', { k: 'strictness', v: 'strict' }, c)).status).toBe(200);
+  expect((await post('voice', { k: 'own_words', v: ['SECRETWORD'] }, c)).status).toBe(200);
+  for (const [k, v] of [['strictness', 'wild'], ['own_words', ['x']], ['key', 'mine'], ['toString', 1]]) expect((await post('voice', { k, v }, c)).status).toBe(400);
+  const { key } = await (await post('voice', { do: 'key' }, c)).json<{ key: string }>();
+  expect(key).toMatch(/^[\w-]{43}$/);
+  const seen = JSON.stringify([await rows('SELECT * FROM changes'), calls]);
+  expect(seen).toContain('Voice, strictness: normal to strict'); expect(seen).toContain('own words changed');
+  expect(seen).not.toContain('SECRETWORD'); expect(seen).not.toContain(key);
+  const page = await (await get('voice', c.Cookie)).text();
+  expect(JSON.parse(page)).toMatchObject({ key: true, covered: false, status: null, controls: { strictness: 'strict', own_words: ['SECRETWORD'] } });
+  expect(page).not.toContain(key);
+  await post('voice', { do: 'nokey' }, c);
+  expect(await (await get('voice', c.Cookie)).json()).toMatchObject({ key: false });
 });

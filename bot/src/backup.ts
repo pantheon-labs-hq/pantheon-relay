@@ -16,10 +16,12 @@ const A_YEAR = 'at > ?';
 export const COPIED: Record<string, string> = {
   cases: A_YEAR, open_cases: A_YEAR, ban_asks: A_YEAR, tickets: A_YEAR, ticket_calls: A_YEAR, posts: A_YEAR, changes: A_YEAR, news: A_YEAR,
   news_kept: `kind <> 'draft' OR ${A_YEAR}`,
-  bans: '', known: '', state: '', settings: '', answers: '', staff_docs: '', server_posts: '', ticket_blocks: ''
+  bans: '', known: '', state: '', settings: '', answers: '', staff_docs: '', server_posts: '', ticket_blocks: '',
+  // The key of the owner's PC is not copied, not even as its hash: after a loss a new one is made.
+  voice_settings: "k <> 'key'"
 };
-/** Sign-ins must not outlive their hours, the daily counters start again by themselves, and the numbers are only statistics. */
-export const LEFT_OUT = ['signins', 'uses', 'counts', 'sizes'];
+/** Sign-ins must not outlive their hours, the daily counters start again by themselves, the numbers are only statistics, and voice alerts are gone after two weeks. */
+export const LEFT_OUT = ['signins', 'uses', 'counts', 'sizes', 'voice_alerts'];
 
 /** One INSERT for each row. SQLite writes them itself: the free plan gives the bot little time of its own to work with text. */
 export async function copyOf(env: Env, now: number): Promise<string[]> {
@@ -29,7 +31,7 @@ export async function copyOf(env: Env, now: number): Promise<string[]> {
   const rows = await env.DB.batch<{ line: string }>(names.map((t, n) => {
     const list = columns[n].results.map((c) => `"${c.name}"`);
     const q = env.DB.prepare(`SELECT 'INSERT OR REPLACE INTO ${t} (${list.join(', ')}) VALUES (' || ${list.map((c) => `quote(${c})`).join(" || ', ' || ")} || ');' AS line FROM ${t}${COPIED[t] && ` WHERE ${COPIED[t]}`}`);
-    return COPIED[t] ? q.bind(now - YEAR + COPY_KEPT) : q;
+    return COPIED[t].includes('?') ? q.bind(now - YEAR + COPY_KEPT) : q;
   }));
   return rows.flatMap((r) => r.results.map((x) => x.line));
 }

@@ -11,6 +11,7 @@ import { edits, isLink, isOriginal, LONGEST, merge, MOST, print, readAnswer, sav
 import * as handbook from './handbook';
 import * as templates from './templates';
 import { overview } from './tickets/overview';
+import * as voice from './voice';
 import { NO_COOKIE, open, signedIn, signOut } from './signin';
 import { getState } from './state';
 import { failed } from './metrics';
@@ -20,7 +21,7 @@ const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosnif
 const reply = (body: object, status = 200, more: Record<string, string> = {}) => Response.json(body, { status, headers: { ...HEADERS, ...more } });
 const no = (problem: string, status = 400) => reply({ problem }, status);
 type Body = Record<string, unknown>;
-interface Ask { env: Env; plain: Env; now: number; body: Body; url: URL }
+interface Ask { env: Env; plain: Env; now: number; body: Body; url: URL; me: string }
 
 /** Writes down what was changed, here and in mod-log. "told" is the line for mod-log, when it may say less. */
 async function changed({ env, now }: Ask, what: string, old: string | null = null, next: string | null = null, told = what): Promise<void> {
@@ -272,8 +273,25 @@ async function setTickets(a: Ask): Promise<Response> {
   return reply({ ok: true });
 }
 
-const READ: Record<string, (a: Ask) => Promise<Response>> = { numbers, server, answers: replies, handbook: showHandbook, templates: showTemplates, tickets: showTickets };
-const CHANGE: Record<string, (a: Ask) => Promise<Response>> = { setting: setSetting, known: setKnown, answer: setAnswer, news: setNews, handbook: setHandbook, template: setTemplate, draft: setDraft, tickets: setTickets };
+const showVoice = async ({ env, now }: Ask): Promise<Response> => reply(await voice.overview(env, now));
+const VOICE: Record<string, string> = { strictness: 'strictness', speak: 'speaks aloud', reminders: 'reminders', quiet_hours: 'quiet hours', own_words: 'own words' };
+async function setVoice(a: Ask): Promise<Response> {
+  const { env, body: b } = a, todo = String(b.do ?? '');
+  if (todo === 'key') { const key = await voice.newKey(env); await changed(a, 'Voice: a new key for the PC'); return reply({ ok: true, key }); }
+  if (todo === 'nokey') { await voice.dropKey(env); await changed(a, 'Voice: the PC was signed out'); return reply({ ok: true }); }
+  if (todo === 'practice') return voice.practiceAlert(env, a.me, a.now);
+  const k = String(b.k), c = voice.checked(k, b.v);
+  if ('problem' in c) return no(c.problem);
+  const before = (await voice.controls(env))[k as keyof voice.Controls], say = (v: unknown) => (v === null ? 'off' : typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v));
+  await voice.save(env, k, JSON.stringify(c.v));
+  // The words themselves are nobody's business but the owner's: not even the change log has them.
+  if (k === 'own_words') await changed(a, 'Voice: own words changed');
+  else await changed(a, `Voice, ${VOICE[k]}: ${say(before)} to ${say(c.v)}`, say(before), say(c.v));
+  return reply({ ok: true });
+}
+
+const READ: Record<string, (a: Ask) => Promise<Response>> = { numbers, server, answers: replies, handbook: showHandbook, templates: showTemplates, tickets: showTickets, voice: showVoice };
+const CHANGE: Record<string, (a: Ask) => Promise<Response>> = { setting: setSetting, known: setKnown, answer: setAnswer, news: setNews, handbook: setHandbook, template: setTemplate, draft: setDraft, tickets: setTickets, voice: setVoice };
 const LARGEST = 20_000;
 
 function parse(text: string): Body | undefined {
@@ -309,13 +327,13 @@ export async function dashboard(req: Request, plain: Env, path: string, origin: 
       const cookie = await open(plain, body.code, now);
       if (!cookie) return no('This link has been used or is too old. Use /dashboard in Discord for a new one.', 401);
       const env = await withSettings(plain);
-      await changed({ env, plain, now, body, url: new URL(req.url) }, 'Signed in to the dashboard');
+      await changed({ env, plain, now, body, url: new URL(req.url), me: '' }, 'Signed in to the dashboard');
       return reply({ ok: true }, 200, { 'Set-Cookie': cookie });
     }
     if (path === 'signout' && !get) { await signOut(plain, me.hash, body.all === true); return reply({ ok: true }, 200, { 'Set-Cookie': NO_COOKIE }); }
     const run = Object.hasOwn(get ? READ : CHANGE, path) ? (get ? READ : CHANGE)[path] : undefined;
     if (!run) return no('Not found', 404);
-    return await run({ env: await withSettings(plain), plain, now, body, url: new URL(req.url) });
+    return await run({ env: await withSettings(plain), plain, now, body, url: new URL(req.url), me: me.user });
   } catch (e) {
     await failed(plain, 'dashboard', e);
     return no(e instanceof DiscordError ? why(e) : 'Something went wrong. Reload the page and check before trying again.', 502);

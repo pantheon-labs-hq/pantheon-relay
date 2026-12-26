@@ -79,6 +79,9 @@ for (const [user, kind, ago, claimed, closed] of [[600, 'staff', 95], [601, 'rep
   put('INSERT INTO tickets (user_id, kind, room, staff_id, at, claimed, closed, closed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', String(user), kind, '900', claimed ? '503' : null, now - ago * 6e4, claimed ? now - (ago - claimed) * 6e4 : null, closed ? now - (ago - closed) * 6e4 : null, closed ? '503' : null);
 put('INSERT INTO ticket_blocks VALUES (?, ?, ?)', '604', '503', now + 5 * DAY);
 put('INSERT INTO state VALUES (?, ?)', 'tickets_desk', '1');
+put('INSERT INTO state VALUES (?, ?)', 'voice', JSON.stringify({ at: now, here: true, ready: true, rooms: [{ channel: channels[5].id, call: false, people: 4 }] }));
+for (const [k, x] of [['key', 'made-up'], ['strictness', '"normal"'], ['own_words', '["example word","another example"]']]) put('INSERT INTO voice_settings VALUES (?, ?)', k, x);
+for (const [k, a, d] of [['insult', 6, 2], ['noise', 3, 0], ['repeat', 2, 0], ['threat', 1, 1]]) { count(today - 2, `voice:alert:${k}`, a); count(today - 2, `voice:dismissed:${k}`, d); }
 for (let i = 0; i < todo.length; i += 80) await db.batch(todo.slice(i, i + 80));
 
 /** A fresh link, as /dashboard gives it to the owner. */

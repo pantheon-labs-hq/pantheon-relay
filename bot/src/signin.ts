@@ -6,8 +6,8 @@ import { call } from './discord';
 import { LINK_LASTS, SIGNIN_LASTS } from './settings';
 
 const COOKIE = '__Host-dashboard', CODE = /^[A-Za-z0-9_-]{43}$/;
-const newCode = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-async function sha(s: string): Promise<string> {
+export const newCode = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+export async function sha(s: string): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 const keep = (env: Env, hash: string, kind: string, user: string, until: number) =>
