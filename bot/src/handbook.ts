@@ -1,16 +1,17 @@
 // The staff's handbook and training cases, as the owner edits them in the dashboard. src/staff shows them in Discord.
 // Their words are internal: they are only in the database (table staff_docs), never in this public repository.
 import type { Env } from './env';
+import { ADMIN, HELPER, MODERATOR } from './roles';
 
 export const KINDS = { sop: 'Handbook section', training: 'Training case' };
 type Kind = keyof typeof KINDS;
 /** As much of each kind as Discord's menu holds, and as src/staff/docs.ts reads. */
 export const MOST = 25, LONGEST = { title: 100, covers: 160, text: 3500, label: 80, why: 500 };
 export interface Choice { label: string; right: boolean; why: string }
-interface Row { id: string; kind: Kind; title: string; covers: string; text: string; choices: string; position: number }
+interface Row { id: string; kind: Kind; title: string; covers: string; text: string; choices: string; position: number; level: number }
 
 export async function pages(env: Env): Promise<(Omit<Row, 'choices' | 'position'> & { choices: Choice[] })[]> {
-  const { results } = await env.DB.prepare('SELECT id, kind, title, covers, text, choices FROM staff_docs ORDER BY kind, position, id').all<Row>();
+  const { results } = await env.DB.prepare('SELECT id, kind, title, covers, text, choices, level FROM staff_docs ORDER BY kind, position, id').all<Row>();
   return results.map((r) => ({ ...r, choices: JSON.parse(r.choices) as Choice[] }));
 }
 
@@ -54,15 +55,18 @@ export async function change(env: Env, b: Record<string, unknown>): Promise<Done
   if (!title) return { problem: `The title needs 3 to ${LONGEST.title} characters.` };
   if (covers === undefined) return { problem: `"What it covers" can have ${LONGEST.covers} characters.` };
   if (!words) return { problem: `The text needs 3 to ${LONGEST.text.toLocaleString('en-US')} characters.` };
+  // Asked for each time: a page must not fall to a lower level by a default nobody saw.
+  const level = b.level;
+  if (level !== HELPER && level !== MODERATOR && level !== ADMIN) return { problem: 'Pick who may read it.' };
   const choices = kind === 'training' ? readChoices(b.choices) : [];
   if (typeof choices === 'string') return { problem: choices };
   if (row) {
-    await env.DB.prepare('UPDATE staff_docs SET title = ?, covers = ?, text = ?, choices = ? WHERE id = ?').bind(title, covers, words, JSON.stringify(choices), row.id).run();
+    await env.DB.prepare('UPDATE staff_docs SET title = ?, covers = ?, text = ?, choices = ?, level = ? WHERE id = ?').bind(title, covers, words, JSON.stringify(choices), level, row.id).run();
     return { what: `${KINDS[kind]} changed: ${title}`, old: row.text, next: words, id: row.id };
   }
   const id = `d-${crypto.randomUUID().slice(0, 8)}`;   // no colon: button ids are split at them (src/staff/docs.ts)
-  const added = await env.DB.prepare(`INSERT INTO staff_docs (id, kind, title, covers, text, choices, position)
-    SELECT ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM staff_docs WHERE kind = ?) WHERE (SELECT COUNT(*) FROM staff_docs WHERE kind = ?) < ?`)
-    .bind(id, kind, title, covers, words, JSON.stringify(choices), kind, kind, MOST).run();
+  const added = await env.DB.prepare(`INSERT INTO staff_docs (id, kind, title, covers, text, choices, level, position)
+    SELECT ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM staff_docs WHERE kind = ?) WHERE (SELECT COUNT(*) FROM staff_docs WHERE kind = ?) < ?`)
+    .bind(id, kind, title, covers, words, JSON.stringify(choices), level, kind, kind, MOST).run();
   return added.meta.changes ? { what: `${KINDS[kind]} added: ${title}`, next: words, id } : { problem: `There is room for ${MOST} of these. Delete one first.` };
 }

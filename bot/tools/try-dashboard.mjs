@@ -7,7 +7,7 @@ import { convertV4MiniflareOptions, Miniflare, Response } from 'miniflare';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), PORT = Number(process.env.PORT ?? 8790);
 const config = readFileSync(here('../wrangler.jsonc'), 'utf8'), v = (k) => new RegExp(`"${k}": "([^"]*)"`).exec(config)[1];
-const names = ['APP_ID', 'PUBLIC_KEY', 'GUILD_ID', 'ROLE_ADMIN', 'ROLE_MODERATOR', 'ROLE_HELPER', 'ROLE_NEWS', 'CH_NEWS', 'CH_HELP', 'CH_MODERATORS', 'CH_LOG', 'CAT_STAFF', 'CH_CASES', 'CH_TRAINING', 'CH_ADMIN', 'RELEASES_REPO', 'RELAY_INFO', 'CONTACT'];
+const names = ['APP_ID', 'PUBLIC_KEY', 'GUILD_ID', 'ROLE_ADMIN', 'ROLE_MODERATOR', 'ROLE_HELPER', 'ROLE_NEWS', 'CH_NEWS', 'CH_HELP', 'CH_MODERATORS', 'CH_LOG', 'CAT_STAFF', 'CH_CASES', 'CH_TRAINING', 'CH_ADMIN', 'CH_GUIDE_HELPER', 'CH_GUIDE_MODERATOR', 'CH_GUIDE_ADMIN', 'RELEASES_REPO', 'RELAY_INFO', 'CONTACT'];
 const bindings = { ...Object.fromEntries(names.map((k) => [k, v(k)])), DISCORD_TOKEN: 'made-up' };
 const now = Date.now(), DAY = 864e5, HOUR = 36e5, today = Math.floor(now / DAY), OWNER = '42';
 const idAt = (ms, n = 0) => String((BigInt(Math.round(ms) - 1420070400000) << 22n) + BigInt(n));
@@ -72,7 +72,7 @@ put('INSERT INTO known (text, at) VALUES (?, ?)', 'Example: a second problem, in
 put('INSERT INTO settings VALUES (?, ?)', 'REPORTS_EACH', '5');
 for (const [h, what, old, next] of [[70, 'Signed in to the dashboard'], [70, 'Reports a day, one person: 10 to 5', '10', '5'], [69, 'Known problem added', null, 'Example: a page stays empty after an update. Restarting Pantheon helps.'], [26, 'News post sent: Example post: the ideas forum is open', null, 'Tell us what you miss in Pantheon.']]) put('INSERT INTO changes (at, what, old, new) VALUES (?, ?, ?, ?)', now - h * HOUR, what, old ?? null, next ?? null);
 put('INSERT INTO news VALUES (?, ?, ?, ?, ?, ?)', crypto.randomUUID(), idAt(now - 26 * HOUR), bindings.CH_NEWS, 'Example post: the ideas forum is open', '## Tell us what you miss\n- **One idea a post** keeps it easy to answer\n- We mark each one: planned, released or closed', now - 26 * HOUR);
-for (const [n, title, covers] of [[0, 'Example: first steps', 'What to do on your first day'], [1, 'Example: when to warn', 'Warnings and their reasons'], [2, 'Example: reports', 'How a report is handled']]) put('INSERT INTO staff_docs (id, kind, title, covers, text, position) VALUES (?, ?, ?, ?, ?, ?)', `s${n}`, 'sop', title, covers, '### Example words\n- **First:** look at what was reported\n- **Then:** decide, and write down why', n);
+for (const [n, title, covers] of [[0, 'Example: first steps', 'What to do on your first day'], [1, 'Example: when to warn', 'Warnings and their reasons'], [2, 'Example: reports', 'How a report is handled']]) put('INSERT INTO staff_docs (id, kind, title, covers, text, position, level) VALUES (?, ?, ?, ?, ?, ?, ?)', `s${n}`, 'sop', title, covers, '### Example words\n- **First:** look at what was reported\n- **Then:** decide, and write down why', n, n + 1);
 put('INSERT INTO staff_docs (id, kind, title, text, choices) VALUES (?, ?, ?, ?, ?)', 't0', 'training', 'Example: spam in general', 'Someone new posts the same link five times.', JSON.stringify([{ label: 'Warn them', right: true, why: 'A first time, and nobody was hurt.' }, { label: 'Ban for good', right: false, why: 'Too hard for a first time.' }]));
 for (let i = 0; i < todo.length; i += 80) await db.batch(todo.slice(i, i + 80));
 

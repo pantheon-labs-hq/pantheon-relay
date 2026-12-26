@@ -20,11 +20,11 @@ const no = (problem: string, status = 400) => reply({ problem }, status);
 type Body = Record<string, unknown>;
 interface Ask { env: Env; plain: Env; now: number; body: Body; url: URL }
 
-/** Writes down what was changed, here and in mod-log. */
-async function changed({ env, now }: Ask, what: string, old: string | null = null, next: string | null = null): Promise<void> {
+/** Writes down what was changed, here and in mod-log. "told" is the line for mod-log, when it may say less. */
+async function changed({ env, now }: Ask, what: string, old: string | null = null, next: string | null = null, told = what): Promise<void> {
   const short = (s: string | null) => s && (s.length > 300 ? `${s.slice(0, 300)}...` : s);
   await env.DB.prepare('INSERT INTO changes (at, what, old, new) VALUES (?, ?, ?, ?)').bind(now, what, short(old), short(next)).run();
-  await log(env, now, 'Changed in the dashboard', [what]);
+  await log(env, now, 'Changed in the dashboard', [told]);
 }
 
 // ---- Reading ----
@@ -224,7 +224,7 @@ const showHandbook = async ({ env }: Ask): Promise<Response> => reply({ most: ha
 async function setHandbook(a: Ask): Promise<Response> {
   const r = await handbook.change(a.env, a.body);
   if (r.problem) return no(r.problem);
-  if (r.what) await changed(a, r.what, r.old, r.next);
+  if (r.what) await changed(a, r.what, r.old, r.next, r.what.split(':')[0]);   // a title may be for a higher level than mod-log's readers
   return reply({ ok: true, id: r.id });
 }
 
