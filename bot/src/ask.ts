@@ -48,7 +48,8 @@ export async function ask(env: Env, i: Interaction, now: number): Promise<Out> {
   const picked = await pick(env, i.member!.user.id, question, now), found = find(question);
   const answer = picked ?? (picked === undefined ? found.answer : undefined);
   if (answer) return { embeds: [shown(env, answer)] };
-  const near = picked === null && found.answer ? [found.answer] : found.maybe;
+  // When the model found nothing, a weak guess of the word search helps nobody.
+  const near = picked === null ? (found.answer ? [found.answer] : []) : found.maybe;
   return {
     embeds: [near.length
       ? card(`${FIGURE.well} Did you mean one of these?`, `If none fits, ask in <#${env.CH_HELP}>, or use **/report** for something private.`)

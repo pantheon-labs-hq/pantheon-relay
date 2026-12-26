@@ -11,11 +11,12 @@ export async function call<T = unknown>(env: Env, method: string, path: string, 
     'User-Agent': 'DiscordBot (https://github.com/pantheon-labs-hq/pantheon-relay, 1)',
     Authorization: `Bot ${env.DISCORD_TOKEN ?? ''}`
   };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const form = body instanceof FormData;   // a file; its Content-Type is set by fetch
+  if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
   // Shown in the server's own audit log, which takes 512 characters.
   if (reason) headers['X-Audit-Log-Reason'] = encodeURIComponent([...reason].slice(0, 480).join(''));
   for (let again = false; ; again = true) {
-    const r = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+    const r = await fetch(API + path, { method, headers, body: form ? body : body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(8000) });
     if (r.ok) return (r.status === 204 ? undefined : await r.json()) as T;
     const e = await r.json<{ code?: number, retry_after?: number }>().catch(() => ({} as { code?: number, retry_after?: number }));
     if (r.status === 429 && !again && (e.retry_after ?? 99) <= 5) {
