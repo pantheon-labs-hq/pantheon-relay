@@ -1,0 +1,20 @@
+// Checks that a request really comes from Discord: an Ed25519 signature over the timestamp and the raw body.
+// Discord itself tests this with false signatures and removes the address when one is let through.
+import { MINUTE } from './env';
+
+function fromHex(s: string, bytes: number): Uint8Array | null {
+  if (s.length !== bytes * 2 || !/^[0-9a-f]+$/i.test(s)) return null;
+  return Uint8Array.from(s.match(/../g)!, (b) => parseInt(b, 16));
+}
+export async function fromDiscord(publicKey: string, req: Request, body: string, now: number): Promise<boolean> {
+  const key = fromHex(publicKey, 32);
+  const sig = fromHex(req.headers.get('X-Signature-Ed25519') ?? '', 64);
+  const time = req.headers.get('X-Signature-Timestamp') ?? '';
+  if (!key || !sig || !/^\d{1,12}$/.test(time)) return false;
+  // An old request with a good signature is a repeat: a command must not run twice.
+  if (Math.abs(now - Number(time) * 1000) > 5 * MINUTE) return false;
+  try {
+    const k = await crypto.subtle.importKey('raw', key, { name: 'Ed25519' }, false, ['verify']);
+    return await crypto.subtle.verify({ name: 'Ed25519' }, k, sig, new TextEncoder().encode(time + body));
+  } catch { return false; }
+}
