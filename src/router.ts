@@ -9,6 +9,7 @@ import { getBlob, getFeed, postAcl, postDelete, postFeeds, postPublish } from '.
 import { getLink, postLink, postLinkMsg } from './routes/link';
 import { postAdmin, postReport } from './routes/reports';
 import { MAX_TILES_BODY, postAdminTiles, postAdminTilesets, postTiles, postTilesForget } from './routes/tiles';
+import { MAX_ERRORS_BODY, postAdminErrors, postErrors } from './routes/errors';
 import { getInfo, getLog, getLogHead, getLive, getPrivacy, getTerms } from './routes/info';
 
 export interface Ctx {
@@ -49,6 +50,8 @@ const ROUTES: [string, RegExp, Handler, number][] = [
   ['GET', /^\/v1\/log$/, getLog, 0],
   ['POST', /^\/v1\/tiles$/, postTiles, MAX_TILES_BODY],
   ['POST', /^\/v1\/tiles\/forget$/, postTilesForget, SMALL],
+  ['POST', /^\/v1\/errors$/, postErrors, MAX_ERRORS_BODY],
+  ['POST', /^\/v1\/admin\/errors$/, postAdminErrors, SMALL],
   ['POST', /^\/v1\/admin\/tilesets$/, postAdminTilesets, SMALL],
   ['POST', /^\/v1\/admin\/tiles$/, postAdminTiles, SMALL],
   ['POST', /^\/v1\/admin\/([a-z]{3,12})$/, postAdmin, SMALL],
