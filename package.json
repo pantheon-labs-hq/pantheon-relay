@@ -11,6 +11,7 @@
     "test:bot": "vitest run --config bot/vitest.config.ts",
     "build:site": "node site/tools/make-help.mjs",
     "test:site": "npm run build:site && node --test site/test/site.test.mjs",
+    "moderation": "node tools/try-mod.mjs",
     "dashboard": "node bot/tools/try-dashboard.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p bot",
     "check": "npm run typecheck && npm test && npm run test:bot && npm run test:site"

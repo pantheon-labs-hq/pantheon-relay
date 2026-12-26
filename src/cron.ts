@@ -8,6 +8,7 @@ import { DAY } from './env';
 import { SKEW_MS } from './auth';
 import { expireTiles } from './routes/tiles';
 import { expireErrors } from './routes/errors';
+import { expireMod } from './mod/signin';
 import { signHead } from './klog';
 import { dayKey, weekKey } from './limits';
 
@@ -36,6 +37,7 @@ export async function expire(env: Env, now: number, daily = true): Promise<Recor
   // (Admin nonce, 2026-12-23) A nonce needs keeping only while its request could still pass the time check.
   await run('admin_nonce', 'DELETE FROM admin_nonce WHERE t < ?', now - 2 * SKEW_MS);
   await run('device_nonce', 'DELETE FROM device_nonce WHERE t < ?', now - 2 * SKEW_MS);
+  out.mod = await expireMod(env, now, daily);
   if (!daily) return out;
   // Once a day. Ended sessions are already refused by their exp; these only free space.
   await run('acks_left', 'DELETE FROM mail_ack WHERE NOT EXISTS (SELECT 1 FROM mail m WHERE m.to_fp = mail_ack.to_fp AND m.id = mail_ack.id)');

@@ -51,6 +51,7 @@ The tests use made-up players and the published RFC 8032 test keys. No real play
 | `src/routes/reports.ts` | reports with the send log's record, and moderators' actions (warn, limit, ban) |
 | `src/routes/errors.ts` | error reports: cleaning, counting by kind, and the admin's list |
 | `src/hub.ts` | the push mailbox: a Durable Object with hibernating WebSockets and the version tags behind cheap 304s |
+| `src/mod/`, `mod/` | the moderation page: its server side and its files (below) |
 | `src/klog.ts` | the transparency log: a hash chain, heads signed every 10 minutes |
 | `src/cron.ts` | every 10 minutes: sign the log head; on the hour: delete what has expired |
 | `migrations/` | the D1 schema |
@@ -91,6 +92,7 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `POST /v1/admin/errors` | admin key | `{ state?, skip? }`: the kinds of error with their counts by version, 50 at a time; `{ set, to, version? }` marks some fixed, ignored or open. A fixed one reported by that version or a later one opens again |
 | `POST /v1/admin/tilesets` | admin key | `{ open?, close? }`: the tilesets taken, with how many PCs sent each |
 | `POST /v1/admin/tiles` | admin key | `{ set, after? }`: the tiles kept for a tileset, 20 PCs at a time, for building a release's library |
+| `POST /v1/admin/door` | admin key | a link that works once, for 10 minutes, and adds a device to the moderation page: `{ url, exp }` |
 | `POST /v1/admin/{reports,actions,warn,limit,ban,unban,resolve,limits,erase}` | admin or moderator key | moderation; only an admin changes the limits or erases an identity. `reports` gives 100 at a time with the `total`; `{ skip }` gives the next ones |
 
 Errors look like `{ "error": "<code>", "message": "<plain words>" }`.
@@ -143,6 +145,9 @@ node tools/make-key.mjs admin <the USB stick>/pantheon-admin-spare.key        # 
 
 Both public keys go into `ADMIN_KEYS`, comma-separated. If the PC is lost or stolen, the spare signs the change that removes the lost key (a pull request to `ADMIN_KEYS`). Moderators' keys go into `MOD_KEYS` in the same way.
 
+Once the moderation page is set up, the admin key is only needed to get back into it, to build the tile library, and to open new tilesets.
+It can then live on the USB stick alone.
+
 ### A mailbox key named by two cards
 
 A mailbox key belongs to the identity that published it first. Migration `0009` gives back any mailbox another identity had taken before that rule. If two cards still name one mailbox key, a person has to decide. This lists them (it only reads, and answers with nothing when all is well):
@@ -151,11 +156,42 @@ A mailbox key belongs to the identity that published it first. Migration `0009` 
 npx wrangler d1 execute pantheon-relay --remote --command "SELECT k.box_pub, k.fp, k.made, b.fp AS mail_goes_to FROM keys k LEFT JOIN boxes b ON b.box_pub = k.box_pub WHERE b.fp IS NOT k.fp OR k.box_pub IN (SELECT box_pub FROM keys GROUP BY box_pub HAVING COUNT(*) > 1)"
 ```
 
-Erase the identity that took it (the Moderation tab, or `POST /v1/admin/erase`). The owner gets the mailbox back the next time they press Connect.
+Erase the identity that took it (on the moderation page, or `POST /v1/admin/erase`). The owner gets the mailbox back the next time they press Connect.
 
 ### Moving the relay
 
 Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, and every other route answers `308` for 90 days. `wrangler d1 export` and an R2 copy move the data.
+
+## The moderation page
+
+`mod.pantheon-labs-hq.com` is where players' reports are handled: read them, warn, limit, ban, lift, close, look up a player,
+see error reports and tilesets, decide who else may moderate, and read the log. It is the same Worker on an address of its
+own (`MOD_ORIGIN`): the page's files are in `mod/`, its routes (`POST /v1/mod/<step>`) in `src/mod/`. The players' address
+serves none of it, and it serves none of theirs. `npm run moderation` runs it on your PC with made-up players and reports.
+
+**Signing in.** With a passkey (Windows Hello, a phone, a security key). There is no password and no secret in the page.
+A person's device is added through a link that works once: the first one is made with the admin key (`POST /v1/admin/door`:
+Pantheon does it, or `node tools/mod-link.mjs <key file>`), later ones on the page.
+
+**What each role may do.**
+
+| | Admin | Moderator |
+|---|---|---|
+| Read reports | all, with who made them | not child safety, not who made them |
+| Warn, limit, ban | yes | up to 30 days |
+| Lift | yes | not a ban for good |
+| Erase (under 13), error reports, tilesets, people, log | yes | no |
+
+**If something is stolen.**
+
+| What | What it gives | What to do |
+|---|---|---|
+| A sign-in (the cookie) | reading and, within 10 minutes of the passkey's last use, closing reports and marking errors and tilesets, until it ends: 12 hours, or 1 hour without use. No step on a player and no change to who has access: each needs the passkey for exactly that step | Moderators > Sign out everywhere |
+| A link | a way in, if it is opened before the right person does | make a new one (it ends the old); remove a device you don't know |
+| A device | nothing without its PIN, face or finger | Moderators > remove the device, from another one |
+| The admin key file | everything | take its public key out of `ADMIN_KEYS` and deploy; then remove devices you don't know |
+
+**The log** has every sign-in, search and step, for a year. Its line is written before the step is taken.
 
 ## The Discord bot
 
