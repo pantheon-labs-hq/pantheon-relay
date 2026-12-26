@@ -2,20 +2,22 @@
 // calls when someone uses a command or a button. It has no connection of its own to the server, so it sees no
 // messages, except one that somebody reports. It never links a Discord account to a Pantheon identity.
 import type { Env, Interaction, Option } from './env';
-import { fromDiscord } from './verify';
-import { finish, say } from './discord';
+import { fromDiscord, looksSigned } from './verify';
+import { tooMany } from './limits';
+import { finish, say, type Out } from './discord';
 import { NEEDS, RANK_NAMES, rank } from './roles';
 import { REPORT } from './commands';
 import { moderate, type Ask } from './moderation';
 import * as players from './players';
+import * as answers from './ask';
 import { everyTenMinutes } from './watch';
 
 const THINKING = { type: 5, data: { flags: 64 } };
 
 /** Answers at once that the bot is working, then fills in the text: Discord waits only 3 seconds. */
-function later(env: Env, ctx: ExecutionContext, i: Interaction, work: Promise<string> | string): object {
+function later(env: Env, ctx: ExecutionContext, i: Interaction, work: Promise<string | Out> | string): object {
   ctx.waitUntil((async () => {
-    const text = await Promise.resolve(work).catch((e) => { console.error('command:', String(e)); return 'Something went wrong. Check mod-log before trying again.'; });
+    const text = await Promise.resolve<string | Out>(work).catch((e) => { console.error('command:', String(e)); return 'Something went wrong. Check mod-log before trying again.'; });
     await finish(env, i.token, text).catch((e) => console.error('answer:', String(e)));
   })());
   return THINKING;
@@ -44,6 +46,7 @@ function command(env: Env, ctx: ExecutionContext, i: Interaction, now: number): 
     return later(env, ctx, i, moderate(env, name, a));
   }
   switch (name) {
+    case 'ask': return later(env, ctx, i, answers.ask(env, i, now));
     case 'help': return players.help(String(i.data!.options?.[0]?.value ?? ''));
     case 'report': return players.report();
     case 'idea': return players.idea();
@@ -57,8 +60,11 @@ async function answer(env: Env, ctx: ExecutionContext, i: Interaction, now: numb
   if (i.type === 1) return { type: 1 };   // Discord's ping
   // Only the Pantheon server: added anywhere else, the bot does nothing.
   if (i.guild_id !== env.GUILD_ID || i.application_id !== env.APP_ID || !i.member || !i.data) return say('I only work on the Pantheon server.');
+  const no = await tooMany(env, i, now);
+  if (no) return say(no);
   if (i.type === 2) return command(env, ctx, i, now);
   if (i.type === 3 && i.data.custom_id === 'handled') return players.handled(env, i);
+  if (i.type === 3 && i.data.custom_id?.startsWith('answer:')) return answers.chosen(env, i);
   if (i.type === 5) return later(env, ctx, i, players.personReported(env, i, now));
   return say("I don't know that button.");
 }
@@ -66,7 +72,10 @@ async function answer(env: Env, ctx: ExecutionContext, i: Interaction, now: numb
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (req.method !== 'POST' || new URL(req.url).pathname !== '/discord') return new Response('Not found', { status: 404 });
-    const body = await req.text(), now = Date.now();
+    // Anything Discord didn't send is turned away before its body is read.
+    const now = Date.now();
+    if (!looksSigned(req, now)) return new Response('Bad signature', { status: 401 });
+    const body = await req.text();
     if (!(await fromDiscord(env.PUBLIC_KEY, req, body, now))) return new Response('Bad signature', { status: 401 });
     return Response.json(await answer(env, ctx, JSON.parse(body) as Interaction, now));
   },

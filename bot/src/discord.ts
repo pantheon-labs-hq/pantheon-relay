@@ -55,5 +55,5 @@ export const say = (content: string): object => ({ type: 4, data: { ...shape({ c
 export const show = (embed: object, components?: object[]): object => ({ type: 4, data: { ...shape({ embeds: [embed], components }), flags: 64 } });
 
 /** Fills in the "thinking" answer. The interaction's own token is the permission here, not the bot's. */
-export const finish = (env: Env, token: string, content: string): Promise<unknown> =>
-  call(env, 'PATCH', `/webhooks/${env.APP_ID}/${token}/messages/@original`, shape({ content }));
+export const finish = (env: Env, token: string, m: string | Out): Promise<unknown> =>
+  call(env, 'PATCH', `/webhooks/${env.APP_ID}/${token}/messages/@original`, shape(typeof m === 'string' ? { content: m } : m));

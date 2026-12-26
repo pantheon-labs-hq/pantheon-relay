@@ -4,7 +4,8 @@ import { YEAR, DAY, MINUTE, type Env, type Member, type User } from './env';
 import { call, dm, DiscordError, staffPost } from './discord';
 import { HELPER, refusal } from './roles';
 import { MARKS } from './commands';
-import { GOLD, RED } from './look';
+import { FIGURE, GOLD, RED } from './look';
+import { REMOVALS_A_DAY } from './limits';
 import { getState } from './state';
 
 export interface Ask {
@@ -34,7 +35,7 @@ async function newCase(env: Env, a: Ask, kind: string, reason: string, until: nu
 }
 
 export function log(env: Env, now: number, title: string, lines: string[]): Promise<boolean> {
-  return staffPost(env, env.CH_LOG, { embeds: [{ title, color: /: (ban|kick)\b(?! (ended|lifted))/.test(title) ? RED : GOLD, description: lines.join('\n'), timestamp: new Date(now).toISOString() }] }, now);
+  return staffPost(env, env.CH_LOG, { embeds: [{ title: `${FIGURE.scales} ${title}`, color: /: (ban|kick)\b(?! (ended|lifted))/.test(title) ? RED : GOLD, description: lines.join('\n'), timestamp: new Date(now).toISOString() }] }, now);
 }
 const whom = (a: Ask) => `**Who:** <@${a.target!.id}> (${a.target!.name}, ${a.target!.id})`;
 /** Someone's name in an answer. Discord shows a mention of a person outside the server as a bare number. */
@@ -236,6 +237,11 @@ export async function moderate(env: Env, name: string, a: Ask): Promise<string> 
     const no = refusal(env, { id: a.me.id, rank: a.rank }, a.target);
     if (no) return no;
     if (IN_SERVER.has(name) && !a.target.member) return 'That person is not in the server.';
+  }
+  if (name === 'kick' || name === 'ban') {
+    // One staff account in the wrong hands must not empty the server.
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM cases WHERE staff_id = ? AND kind IN ('kick', 'ban') AND at > ?").bind(a.me.id, a.now - DAY).first<{ n: number }>();
+    if (n!.n >= REMOVALS_A_DAY) return `You have removed ${REMOVALS_A_DAY} people in the last 24 hours, which is my limit. An Admin can go on in Discord itself.`;
   }
   try { return await RUN[name](env, a); } catch (e) {
     console.error(`/${name}:`, String(e));
