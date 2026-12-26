@@ -1,4 +1,5 @@
 // Everything the bot does to help the staff, in one place for src/index.ts: which command and which button leads where.
+import { failed } from '../metrics';
 import type { Env, Interaction } from '../env';
 import { say, type Out } from '../discord';
 import { moderate, why, type Ask } from '../moderation';
@@ -19,7 +20,7 @@ export function quick(env: Env, i: Interaction, name: string, a: Ask): object | 
 /** The commands that take a moment. */
 export async function staff(env: Env, i: Interaction, name: string, a: Ask): Promise<string | Out> {
   if (name === 'sop') return staffArea(env, placeOf(i)) ? sop(env, a.get<string>('question') ?? '') : ELSEWHERE;
-  if (name === 'case') { try { return await openCase(env, a); } catch (e) { console.error('/case:', String(e)); return why(e); } }
+  if (name === 'case') { try { return await openCase(env, a); } catch (e) { await failed(env, '/case', e); return why(e); } }
   return await needsSecond(env, name, a) ? askSecond(env, a) : moderate(env, name, a);
 }
 /** Whether a button, menu or form is one of the staff's. */
@@ -32,4 +33,4 @@ export function pressed(env: Env, ctx: ExecutionContext, i: Interaction, now: nu
   if (id === 'case:close') return closing(env, i);
   return decided(env, ctx, i, now);
 }
-export const outcome = (env: Env, i: Interaction, now: number): Promise<string> => closed(env, i, now).catch((e) => { console.error('closing a case:', String(e)); return why(e); });
+export const outcome = (env: Env, i: Interaction, now: number): Promise<string> => closed(env, i, now).catch(async (e) => { await failed(env, 'closing a case', e); return why(e); });

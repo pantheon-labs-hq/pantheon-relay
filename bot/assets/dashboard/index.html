@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pantheon bot dashboard</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="dashboard.css">
+<script type="module" src="dashboard.js"></script>
+</head>
+<body>
+<div class="key"></div>
+<header>
+  <img src="/icon.png" alt="" width="44" height="44">
+  <h1>Pantheon bot</h1>
+  <button id="out" class="plain" hidden>Sign out</button>
+</header>
+<nav id="nav" aria-label="Pages" hidden></nav>
+<main id="page" tabindex="-1"><p class="dim">Loading...</p></main>
+<div id="note" role="status" aria-live="polite"></div>
+<dialog id="ask"><h2></h2><div></div><p class="row end"><button value="no" class="plain">Cancel</button><button value="yes"></button></p></dialog>
+<noscript><p>The dashboard needs JavaScript.</p></noscript>
+</body>
+</html>
