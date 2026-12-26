@@ -87,7 +87,7 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `GET /v1/log/head`, `GET /v1/log?after=` | none | the transparency log |
 | `POST /v1/tiles` | a tag | `{ v: 1, tag, set, tiles }`: a PC's best version of each map tile of one tileset, in place of its last one; no identity. Refused (403) while the privacy page is not published or `tiles_day` is 0; `{ kept: 0, full: true }` when the tileset has enough |
 | `POST /v1/tiles/forget` | a tag | `{ list: [{ set, tag }] }`: the PC's own tiles go |
-| `POST /v1/errors` | none | `{ v: 1, app, win, errors }`: what went wrong in a Pantheon, up to 20 kinds; no identity and no tag. Cleaned of names, paths and ids again here, then only counted by kind. Refused (403) while the privacy page is not published or `errors_day` is 0 |
+| `POST /v1/errors` | none | `{ v: 1, app, win, errors }`: what went wrong in a Pantheon, up to 20 kinds; no identity and no tag. Cleaned of names, paths and ids again here, then only counted by kind; new kinds have a limit of their own a day (`errors_new`). Refused (403) while the privacy page is not published or `errors_day` is 0 |
 | `POST /v1/admin/errors` | admin key | `{ state?, skip? }`: the kinds of error with their counts by version, 50 at a time; `{ set, to, version? }` marks some fixed, ignored or open. A fixed one reported by that version or a later one opens again |
 | `POST /v1/admin/tilesets` | admin key | `{ open?, close? }`: the tilesets taken, with how many PCs sent each |
 | `POST /v1/admin/tiles` | admin key | `{ set, after? }`: the tiles kept for a tileset, 20 PCs at a time, for building a release's library |

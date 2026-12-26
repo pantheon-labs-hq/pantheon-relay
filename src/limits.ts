@@ -14,8 +14,8 @@ export const DEFAULT_LIMITS = {
   acl: 200, acl_rows: 6000, refuse: 3000, feed_store_bytes: 200 * 1024 * 1024,
   // Map tiles: uploads from one network a day, from everyone a day (0 turns them off), and PCs kept for each tileset.
   tiles_net: 20, tiles_day: 5000, tiles_set: 200,
-  // Error reports: from one network a day, errors from everyone a day (0 turns them off), and kinds kept in all.
-  errors_net: 20, errors_day: 5000, errors_kinds: 2000,
+  // Error reports: from one network a day, kinds not seen before from one network a day, errors from everyone a day (0 turns them off), and kinds kept in all.
+  errors_net: 20, errors_new: 40, errors_day: 5000, errors_kinds: 2000,
   new_key_days: 7, new_key_share: 0.1, max_friends: 200
 };
 export type Limits = typeof DEFAULT_LIMITS;
