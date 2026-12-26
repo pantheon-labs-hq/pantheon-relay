@@ -1,0 +1,43 @@
+// Every command as Discord is told about it. The bot sends this list itself when it has changed (src/watch.ts).
+// Staff commands are shown only to people with View Audit Log, which each staff role holds and players don't.
+// That only hides them: whether a person may really use one is decided in src/roles.ts, on every use.
+import { HELP } from './text';
+
+const VIEW_AUDIT_LOG = String(1 << 7);
+const STRING = 3, INTEGER = 4, USER = 6, SUB = 1;
+const pick = (o: Record<string, string | number>) => Object.entries(o).map(([name, value]) => ({ name, value }));
+const user = (description = 'Who') => ({ type: USER, name: 'user', description, required: true });
+const reason = { type: STRING, name: 'reason', description: 'Why. The person sees this.', required: true, min_length: 3, max_length: 400 };
+const staff = (name: string, description: string, options: object[]) => ({ name, description, options, default_member_permissions: VIEW_AUDIT_LOG, contexts: [0] });
+const open = (name: string, description: string, options: object[] = []) => ({ name, description, options, contexts: [0] });
+
+export const REPORT = 'Report to moderators';
+export const TIMEOUTS: Record<string, number> = { '10 minutes': 10, '1 hour': 60, '1 day': 1440, '1 week': 10080, '4 weeks (the longest)': 40310 };
+export const BAN_DAYS: Record<string, number> = { '1 day': 1, '1 week': 7, '30 days': 30, 'For good': 0 };
+export const MARKS = ['Answered', 'Planned', 'Fixed', 'Released', 'Closed'];
+
+export const COMMANDS = [
+  open('help', 'Common questions about Pantheon', [{ type: STRING, name: 'about', description: 'What about?', required: true, choices: Object.entries(HELP).map(([value, h]) => ({ name: h.name, value })) }]),
+  open('report', 'Report a problem in Pantheon, privately'),
+  open('idea', 'Share an idea for Pantheon, privately'),
+  open('status', 'The newest version, known problems, and whether the server is up'),
+  open('notify', 'Be mentioned when a new version is out, or stop that'),
+  { name: REPORT, type: 3, contexts: [0] },
+  { name: REPORT, type: 2, contexts: [0] },
+
+  staff('warn', 'Warn someone', [user(), reason]),
+  staff('timeout', 'Stop someone from writing for a while (Helpers: up to 1 hour)', [user(), { type: INTEGER, name: 'length', description: 'For how long', required: true, choices: pick(TIMEOUTS) }, reason]),
+  staff('untimeout', 'End a timeout early', [user(), reason]),
+  staff('kick', 'Remove someone; they can come back with an invite', [user(), reason]),
+  staff('ban', 'Ban someone', [user('Who (an id works for someone who already left)'), { type: INTEGER, name: 'length', description: 'For how long', required: true, choices: pick(BAN_DAYS) }, reason,
+    { type: INTEGER, name: 'delete', description: 'Also delete what they wrote in the last...', choices: pick({ 'Hour': 3600, 'Day': 86400, 'Week': 604800 }) }]),
+  staff('unban', 'Lift a ban', [user("The person's id"), reason]),
+  staff('clear', 'Delete recent messages in this channel', [{ type: INTEGER, name: 'count', description: 'How many of the last 100 messages', required: true, min_value: 1, max_value: 100 }, { type: USER, name: 'user', description: 'Only messages of this person' }]),
+  staff('history', 'What the staff did about someone in the last year', [user()]),
+  staff('pardon', 'Strike out a warning given by mistake', [{ type: INTEGER, name: 'case', description: 'The case number', required: true, min_value: 1 }, reason]),
+  staff('mark', 'Mark this help or idea post and tell its author', [{ type: STRING, name: 'as', description: 'What it is now', required: true, choices: MARKS.map((m) => ({ name: m, value: m })) }]),
+  staff('known', 'The known problems /status shows', [
+    { type: SUB, name: 'add', description: 'Add one', options: [{ type: STRING, name: 'text', description: 'In one line', required: true, min_length: 5, max_length: 200 }] },
+    { type: SUB, name: 'remove', description: 'Remove one', options: [{ type: INTEGER, name: 'number', description: 'Its number in /status', required: true, min_value: 1 }] }]),
+  staff('role', 'Give or take a staff role', ['give', 'take'].map((name) => ({ type: SUB, name, description: `${name === 'give' ? 'Give' : 'Take'} a staff role`, options: [user(), { type: STRING, name: 'role', description: 'Which', required: true, choices: pick({ Helper: 'helper', Moderator: 'moderator' }) }] })))
+];
