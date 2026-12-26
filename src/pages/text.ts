@@ -1,11 +1,12 @@
-// The terms of use and the privacy notice (/terms, /privacy), version 3. Version 1 was approved on 2026-12-25;
-// version 2 says that a map tile's tileset is named with its planet, version 3 adds error reports.
+// The terms of use and the privacy notice (/terms, /privacy), version 4. Version 1 was approved on 2026-12-25;
+// version 2 says that a map tile's tileset is named with its planet, version 3 adds error reports,
+// version 4 names Tally and Google Sheets (the two forms for players; only the privacy notice's words change).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 3;
+export const TERMS_VERSION = 4;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -272,6 +273,11 @@ requires.
 - **Cloudflare** runs the relay's servers. It sees the traffic they carry, including your IP address, under its own
   privacy policy. The relay's stored logs do not hold your IP address: they keep only the relay's own error messages
   (about one request in ten), for 7 days.
+- **Tally and Google Sheets** handle the forms "Report a problem" and "Share an idea". They get something only if you
+  open a form. The link carries Pantheon's version number. What you write or attach goes to Tally when you send it, and
+  a copy goes to a private Google Sheet of Pantheon's maintainer. An email address is optional. Tally also sees your IP
+  address, as any website does. Both work under their own privacy policies. We keep answers until we delete them; write
+  to us to have yours deleted.
 - **Digital Extremes**: the relay sends nothing to DE.
 
 ## Age
