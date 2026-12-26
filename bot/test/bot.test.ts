@@ -7,6 +7,7 @@ import type { Env } from '../src/env';
 import { COMMANDS } from '../src/commands';
 import { NEEDS } from '../src/roles';
 import { HELP } from '../src/text';
+import { releasePost } from '../src/look';
 
 const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1], TEST_SIGN_KEY: string };
 interface Call { method: string; path: string; body: any; reason: string }
@@ -71,9 +72,9 @@ async function run(who: string, name: string, options: Record<string, string | n
     name, type: 1, options: sub ? [{ name: sub, type: 1, options: list }] : list,
     resolved: target ? { users: { [ids[target]]: userOf(target) }, members: people[target] ? { [ids[target]]: people[target] } : {} } : undefined
   } });
-  const a = await r.json<{ type: number, data: { content?: string, flags?: number } }>();
+  const a = await r.json<{ type: number, data: { content?: string, embeds?: { title: string, description: string }[], flags?: number } }>();
   expect(a.data.flags).toBe(64);   // nobody else sees it
-  return a.type === 5 ? calls.slice(from).find((c) => c.path.endsWith('/messages/@original'))!.body.content : a.data.content!;
+  return a.type === 5 ? calls.slice(from).find((c) => c.path.endsWith('/messages/@original'))!.body.content : a.data.content ?? `${a.data.embeds![0].title}\n${a.data.embeds![0].description}`;
 }
 const did = (method: string, part: string) => calls.filter((c) => c.method === method && c.path.includes(part));
 const cases = async () => (await env.DB.prepare('SELECT * FROM cases ORDER BY id').all<any>()).results;
@@ -278,7 +279,8 @@ test('a new release is posted once; the one that was there first is not', async 
   await tick(); await tick();
   const news = did('POST', '/channels/20/');
   expect(news).toHaveLength(1);
-  expect(news[0].body).toMatchObject({ content: '<@&10>', allowed_mentions: { roles: ['10'] }, embeds: [{ title: 'Pantheon 2 is out', description: '- Faster' }] });
+  expect(news[0].body).toMatchObject({ content: '<@&10>', allowed_mentions: { roles: ['10'] }, embeds: [{ title: 'Pantheon 2 is out', color: 0xC9A24A, description: expect.stringContaining('- Faster\n') }] });
+  expect(JSON.stringify(news[0].body)).not.toContain('SHA-256');
 });
 
 test('the server being down is told at the third failed check, and once when it is back', async () => {
@@ -293,4 +295,20 @@ test('after a year, cases and the bot\'s staff messages go', async () => {
   expect(await cases()).toEqual([]);
   expect(did('DELETE', '/channels/22/messages/')).toHaveLength(1);
   expect((await env.DB.prepare('SELECT * FROM posts').all()).results).toEqual([]);
+});
+
+test('release notes become a short post: bold lead-ins, first sentences, one picture', () => {
+  const many = Array.from({ length: 9 }, (_, n) => `- Page ${n}: first **thing** in 0.1.${n} works. Second thing.`).join('\n');
+  const p = releasePost(`${many}\n![a](https://evil.test/x.png)\n![b](https://github.com/user-attachments/assets/1)\nSHA-256 of x: y`);
+  expect(p.text.split('\n')).toHaveLength(7);
+  expect(p.text).toContain('- **Page 1:** first thing in 0.1.1 works.\n');
+  expect(p.text).toContain('-# And 3 more in the full notes.');
+  expect(p.image).toBe('https://github.com/user-attachments/assets/1');
+  expect(releasePost('- Faster:\n  - The ledger opens at once. More.\n  - Other').text).toBe('- **Faster:** The ledger opens at once.');
+  expect(releasePost('- x\n<!-- discord\n- **Mine:** as written.\n-->').text).toBe('- **Mine:** as written.');
+});
+test('bans and kicks are red in mod-log, everything else gold', async () => {
+  await run('mod', 'ban', { user: 'gone', length: 0, reason: why });
+  await run('mod', 'unban', { user: 'gone', reason: why });
+  expect(did('POST', '/channels/22/').map((c) => c.body.embeds[0].color)).toEqual([0xC0392B, 0xC9A24A]);
 });

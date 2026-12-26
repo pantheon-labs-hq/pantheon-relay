@@ -39,6 +39,16 @@ From top to bottom, as they must stand in Server Settings > Roles:
 By itself, the bot posts each new public release in the news channel, says there when the relay has been down for
 about 30 minutes and when it is back, and lifts timed bans.
 
+Release posts are short: up to six notes, a line each, with buttons for the download and the full notes. The first picture and
+clip (.mp4 or .webm) in the notes come along, when GitHub hosts them. To write the post yourself, put its words in the release's
+notes, where GitHub does not show them:
+
+```
+<!-- discord
+- **Mitra:** a small message can no longer fill the memory.
+-->
+```
+
 ## What it keeps
 
 The database holds what the staff did (who, about whom, why, when), the timed bans, the known problems and how many reports

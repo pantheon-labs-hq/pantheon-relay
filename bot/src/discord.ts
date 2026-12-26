@@ -51,7 +51,8 @@ export async function dm(env: Env, user: string, content: string): Promise<{ id:
 }
 
 /** The answer to an interaction, seen only by the person who asked. */
-export const say = (content: string, more: Out = {}): object => ({ type: 4, data: { ...shape({ ...more, content }), flags: 64 } });
+export const say = (content: string): object => ({ type: 4, data: { ...shape({ content }), flags: 64 } });
+export const show = (embed: object, components?: object[]): object => ({ type: 4, data: { ...shape({ embeds: [embed], components }), flags: 64 } });
 
 /** Fills in the "thinking" answer. The interaction's own token is the permission here, not the bot's. */
 export const finish = (env: Env, token: string, content: string): Promise<unknown> =>
