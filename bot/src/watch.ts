@@ -104,7 +104,8 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
     env.DB.prepare('DELETE FROM sizes WHERE hour < ?').bind(Math.floor((now - KEPT) / HOUR)),
     env.DB.prepare('DELETE FROM signins WHERE until < ?').bind(now),
     env.DB.prepare('DELETE FROM changes WHERE at < ?').bind(now - YEAR),
-    env.DB.prepare('DELETE FROM news WHERE at < ?').bind(now - YEAR)
+    env.DB.prepare('DELETE FROM news WHERE at < ?').bind(now - YEAR),
+    env.DB.prepare("DELETE FROM news_kept WHERE kind = 'draft' AND at < ?").bind(now - YEAR)
   ]);
   const { results } = await env.DB.prepare('SELECT message_id, channel_id FROM posts WHERE at < ? ORDER BY at LIMIT 10').bind(now - YEAR).all<{ message_id: string, channel_id: string }>();
   for (const p of results) {
