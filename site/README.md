@@ -28,6 +28,16 @@ The forms themselves run at Tally, in a frame. Answers go to Tally and never pas
 
 Try it: `npx wrangler dev --config site/wrangler.jsonc`. Check it: `npm run test:site`.
 
-Deploy: the `deploy-site` workflow, started by hand from `main`, waits for the owner's approval. To take the site down, delete the Worker `pantheon-site` in Cloudflare; the forms stay open at their `tally.so` addresses.
+Deploy: the `deploy-site` workflow, started by hand from `main`, waits for the owner's approval. A merge alone publishes nothing. To undo a deploy, roll back the Worker `pantheon-site` (README of the relay, "Undoing a change"). To take the site down, delete the Worker `pantheon-site` in Cloudflare; the forms stay open at their `tally.so` addresses.
+
+## After each public release of Pantheon
+
+1. Read the front page and `/download` against the new version. Say only what the public version does.
+2. Compare the zip's size with the one on `/download`.
+3. Go through `bot/src/answers.ts`, which `/help` is made from.
+4. Look at the two pictures of the app: do they still look like it?
+5. Merge, then run `deploy-site`, and `deploy-bot` when an answer changed.
+
+The download button needs nothing: it follows the newest release by itself.
 
 The heading font is Cinzel, under the SIL Open Font License (`public/art/cinzel-LICENSE.txt`). The drawings are Pantheon's own.
