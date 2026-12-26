@@ -4,22 +4,23 @@ import type { Env, Interaction } from '../env';
 import { say, show, type Out } from '../discord';
 import { card, FIGURE } from '../look';
 import { COMMANDS } from '../commands';
-import { ADMIN, HELPER, MODERATOR, NEEDS, OWNER, RANK_NAMES } from '../roles';
+import { ADMIN, HELPER, MODERATOR, NEEDS, OWNER, RANK_NAMES, rank } from '../roles';
 import { find } from '../search';
 import type { Answer } from '../answers';
 import { ELSEWHERE, placeOf, staffArea } from './area';
 
 interface Doc { id: string; title: string; covers: string; text: string; choices: string }
 interface Choice { label: string; right: boolean; why: string }
-const docs = async (env: Env, kind: 'sop' | 'training'): Promise<Doc[]> =>
-  (await env.DB.prepare('SELECT id, title, covers, text, choices FROM staff_docs WHERE kind = ? ORDER BY position, id LIMIT 25').bind(kind).all<Doc>()).results;
+/** Only what this rung may read: a section for a higher one is not even named. */
+const docs = async (env: Env, kind: 'sop' | 'training', mine: number): Promise<Doc[]> =>
+  (await env.DB.prepare('SELECT id, title, covers, text, choices FROM staff_docs WHERE kind = ? AND level <= ? ORDER BY position, id LIMIT 25').bind(kind, mine).all<Doc>()).results;
 
 const section = (d: Doc): object => card(`${FIGURE.scales} ${d.title}`, `${d.text}\n-# From the staff's handbook. Please keep it among the staff.`);
 const menu = (list: Doc[]): object[] => [{ type: 1, components: [{ type: 3, custom_id: 'sop', placeholder: 'Open a section', options: list.map((d) => ({ label: d.title.slice(0, 100), value: d.id, description: d.covers.slice(0, 100) || undefined })) }] }];
 
 /** Answers from the handbook with the bot's own word search: no question of the staff's leaves the bot. */
-export async function sop(env: Env, question: string): Promise<string | Out> {
-  const list = await docs(env, 'sop');
+export async function sop(env: Env, question: string, mine: number): Promise<string | Out> {
+  const list = await docs(env, 'sop', mine);
   if (!list.length) return 'The handbook is not in here yet.';
   if (!question) return { embeds: [card(`${FIGURE.scales} The staff's handbook`, 'Pick a section, or ask with **/sop question**.')], components: menu(list) };
   const as = (d: Doc): Answer => ({ id: d.id, covers: d.covers, title: d.title, also: d.covers, text: d.text, source: { name: '', url: '' } });
@@ -30,7 +31,7 @@ export async function sop(env: Env, question: string): Promise<string | Out> {
   return { embeds: [card(`${FIGURE.scales} ${near.length ? 'Is it one of these?' : 'I found no section for that'}`, near.length ? 'Pick one below.' : 'All sections are below. If none helps, ask an Admin.')], components: menu(near.length ? near : list) };
 }
 export async function sopPicked(env: Env, i: Interaction): Promise<object> {
-  const d = (await docs(env, 'sop')).find((x) => x.id === i.data!.values?.[0]);
+  const d = (await docs(env, 'sop', rank(env, i.member))).find((x) => x.id === i.data!.values?.[0]);
   return d ? { type: 7, data: { embeds: [section(d)], components: [], allowed_mentions: { parse: [] } } } : say('That section is gone. Use /sop again.');
 }
 
@@ -48,7 +49,7 @@ export function rights(mine: number): object {
 /** One made-up case with its choices. Nothing about who answered what is kept. */
 export async function lesson(env: Env, i: Interaction, id?: string): Promise<object> {
   if (!staffArea(env, placeOf(i))) return say(ELSEWHERE);
-  const list = await docs(env, 'training');
+  const list = await docs(env, 'training', rank(env, i.member));
   const at = id ? list.findIndex((d) => d.id === id) : 0, d = list[at];
   if (!d) return say('There are no training cases in here yet.');
   const buttons = (JSON.parse(d.choices) as Choice[]).slice(0, 5).map((c, n) => ({ type: 2, style: 2, label: c.label.slice(0, 80), custom_id: `train:${d.id}:${n}` }));
@@ -59,7 +60,7 @@ export async function lesson(env: Env, i: Interaction, id?: string): Promise<obj
 export async function trained(env: Env, i: Interaction): Promise<object> {
   const [, id, n] = i.data!.custom_id!.split(':');
   if (n === undefined) return lesson(env, i, id);
-  const list = await docs(env, 'training'), at = list.findIndex((d) => d.id === id), d = list[at];
+  const list = await docs(env, 'training', rank(env, i.member)), at = list.findIndex((d) => d.id === id), d = list[at];
   const c = d && (JSON.parse(d.choices) as Choice[])[Number(n)];
   if (!c) return say('That case is gone. Use /training again.');
   const next = c.right ? list[at + 1] : d;

@@ -734,14 +734,30 @@ test('the Admin room gets the open cases on Mondays and the staff check on the 1
   await tick(monday.getTime() + 864e5); expect(said('Cases still open')).toHaveLength(1);
 });
 
-test('staff news holds the handbook: posted once, changed in place, taken away with its section', async () => {
-  await doc('ban', 'sop', 'Bans', '', 'First words'); await doc('role', 'sop', 'Roles', '', 'Who does what'); await doc('t', 'training', 'Made up', '', 'Not for the news');
-  const all = () => calls.filter((c) => c.path.startsWith('/channels/45/')).map((c) => c.method);
-  await tick(); await tick(); expect(all()).toEqual(['POST', 'POST']);
+const forLevel = (id: string, n: number) => env.DB.prepare('UPDATE staff_docs SET level = ? WHERE id = ?').bind(n, id).run();
+test('the handbook is on the server: each section in its level\'s channel, changed in place, taken away with its section', async () => {
+  await doc('ban', 'sop', 'Bans', '', 'First words'); await doc('role', 'sop', 'Roles', '', 'Who does what'); await doc('t', 'training', 'Made up', '', 'Not a section');
+  await doc('mod', 'sop', 'For Moderators', '', 'Mod words'); await forLevel('mod', 2); await doc('adm', 'sop', 'For Admins', '', 'Admin words'); await forLevel('adm', 3);
+  const all = () => calls.filter((c) => /^\/channels\/4[56]\//.test(c.path)).map((c) => `${c.method} ${c.path.slice(10, 12)}`);
+  await tick(); await tick(); expect(all()).toEqual(['POST 45', 'POST 46', 'POST 45']);
+  expect(JSON.stringify(calls)).not.toContain('Admin words');   // its channel is not set, so only /sop shows it
+  expect(JSON.stringify(did('POST', '/channels/45/'))).not.toContain('Mod words');
   calls = []; await env.DB.exec("UPDATE staff_docs SET text = 'New words' WHERE id = 'ban'"); await tick();
-  expect(all()).toEqual(['PATCH']); expect(did('PATCH', '/channels/45/')[0].body.embeds[0].description).toBe('New words');
-  calls = []; await env.DB.exec("DELETE FROM staff_docs WHERE id = 'role'"); await tick(); await tick(); expect(all()).toEqual(['DELETE']);
+  expect(all()).toEqual(['PATCH 45']); expect(did('PATCH', '/channels/45/')[0].body.embeds[0].description).toBe('New words');
+  calls = []; await env.DB.exec("DELETE FROM staff_docs WHERE id = 'role'"); await tick(); await tick(); expect(all()).toEqual(['DELETE 45']);
+  calls = []; await forLevel('ban', 2); await tick(); await tick(); expect(all()).toEqual(['DELETE 45', 'POST 46']);
   // Deleted by hand: posted again once its words change.
-  calls = []; refuse = (c) => c.method === 'PATCH' && c.path.startsWith('/channels/45/') ? 404 : undefined;
-  await env.DB.exec("UPDATE staff_docs SET text = 'Newer words' WHERE id = 'ban'"); await tick(); await tick(); expect(all()).toEqual(['PATCH', 'POST']);
+  calls = []; refuse = (c) => c.method === 'PATCH' && c.path.startsWith('/channels/46/') ? 404 : undefined;
+  await env.DB.exec("UPDATE staff_docs SET text = 'Newer words' WHERE id = 'ban'"); await tick(); await tick(); expect(all()).toEqual(['PATCH 46', 'POST 46']);
+});
+
+test('/sop never shows or names a section above the reader\'s own level', async () => {
+  where = STAFF; for (const [id, n] of [['helpers', 1], ['moderators', 2], ['admins', 3]] as const) { await doc(id, 'sop', `Appeals for ${id}`, 'appeals', `Words for ${id}`); await forLevel(id, n); }
+  for (const [who, may] of [['helper', 1], ['mod', 2], ['admin', 3], ['owner', 3]] as const) {
+    for (const q of <Record<string, string>[]>[{}, { question: 'appeals for admins' }, { question: 'appeals' }]) {
+      calls = []; await run(who, 'sop', q); const text = JSON.stringify(calls);
+      for (const [id, n] of [['moderators', 2], ['admins', 3]] as const) if (n > may) expect(text, `${who} ${id}`).not.toContain(`for ${id}`);
+    }
+    for (const [id, n] of [['moderators', 2], ['admins', 3]] as const) expect(JSON.stringify((await press(who, 'sop', [id])).now).includes(`Words for ${id}`), `${who} ${id}`).toBe(n <= may);
+  }
 });
