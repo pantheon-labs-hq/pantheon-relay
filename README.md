@@ -157,6 +157,10 @@ Erase the identity that took it (the Moderation tab, or `POST /v1/admin/erase`).
 
 Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, and every other route answers `308` for 90 days. `wrangler d1 export` and an R2 copy move the data.
 
+## The Discord bot
+
+`bot/` holds Pantheon's Discord bot: a separate Worker with its own database, settings and deploy (`deploy-bot`). See `bot/README.md`.
+
 ## Licence
 
 MIT. See `LICENSE`.

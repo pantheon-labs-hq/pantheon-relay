@@ -1,0 +1,39 @@
+// The Discord bot's Cloudflare settings: a Worker of its own, apart from the relay. Read bot/README.md first.
+// No token, account id or database id belongs in this file: the repository is public.
+// database_id is filled in at deploy time, looked up by the database's name.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "pantheon-bot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [ { "pattern": "bot.pantheon-labs-hq.com", "custom_domain": true } ],
+  // The bot's own error lines only, kept 7 days by Cloudflare. No request is logged.
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } },
+  // The bot's icon, for its posts: /icon.png.
+  "assets": { "directory": "./assets" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "pantheon-bot", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  // Every 10 minutes: new release, relay up or down, timed bans that ended, old rows.
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "vars": {
+    // From the application's page in Discord's developer portal. Both are public by design.
+    "APP_ID": "",
+    "PUBLIC_KEY": "",
+    // The server, its staff roles and channels. Ids only: they open nothing. An empty one switches its part off.
+    "GUILD_ID": "1586388024005230707",
+    "ROLE_ADMIN": "1586389757993423060",
+    "ROLE_MODERATOR": "1586389200511565894",
+    "ROLE_HELPER": "1586389610567827578",
+    "ROLE_NEWS": "1586389697314299914",
+    "CH_NEWS": "1586388205362618441",
+    "CH_MODERATORS": "1586389449334591539",
+    "CH_LOG": "1586389495249506365",
+    "RELEASES_REPO": "pantheon-labs-hq/pantheon",
+    "RELAY_INFO": "https://relay.pantheon-labs-hq.com/v1/info",
+    "CONTACT": "contact@pantheon-labs-hq.com"
+  }
+  // Secret (set with `wrangler secret put DISCORD_TOKEN`, never in this file): the bot's token.
+}

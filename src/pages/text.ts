@@ -1,12 +1,13 @@
-// The terms of use and the privacy notice (/terms, /privacy), version 4. Version 1 was approved on 2026-12-25;
+// The terms of use and the privacy notice (/terms, /privacy), version 5. Version 1 was approved on 2026-12-25;
 // version 2 says that a map tile's tileset is named with its planet, version 3 adds error reports,
-// version 4 names Tally and Google Sheets (the two forms for players; only the privacy notice's words change).
+// version 4 names Tally and Google Sheets (the two forms for players; only the privacy notice's words change),
+// version 5 adds Pantheon's Discord server and its bot (bot/; again only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 4;
+export const TERMS_VERSION = 5;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -279,6 +280,19 @@ requires.
   address, as any website does. Both work under their own privacy policies. We keep answers until we delete them; write
   to us to have yours deleted.
 - **Digital Extremes**: the relay sends nothing to DE.
+
+## The Discord server
+
+**Discord** hosts Pantheon's server, under its own privacy policy. Pantheon's bot there works only when someone uses a
+command or a button. It does not read or store the server's messages, and it is not connected to your Pantheon or your
+identity on the relay.
+
+- **What it keeps**, on Cloudflare: when the staff warn, time out, remove or ban someone, that person's Discord id, who
+  did it, why and when; and for two days, how many reports you sent.
+- **If someone reports you or your message**, the moderators get the message's words, or what was said about you, and
+  who reported it, in a private channel.
+- **How long**: a year, then the bot deletes them.
+- To see or delete what it holds about you, write to {contact}. We may keep a ban, so that it stays.
 
 ## Age
 
