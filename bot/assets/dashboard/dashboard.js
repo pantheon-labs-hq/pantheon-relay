@@ -16,7 +16,8 @@ async function api(path, body) {
 }
 function note(text, wrong = false) {
   const p = h('p', { class: wrong ? 'wrong' : undefined }, text);
-  $('note').append(p); setTimeout(() => p.remove(), wrong ? 9000 : 3500);
+  $('note').append(p); while ($('note').children.length > 3) $('note').firstChild.remove();
+  setTimeout(() => p.remove(), wrong ? 9000 : 3500);
 }
 /** Sends a change, then loads what it touched and draws the page again. True when it worked. */
 async function change(path, body, done = 'Saved') {
@@ -65,11 +66,11 @@ function health() {
   const errors = sum(N.errors.filter((e) => e.day >= today - 1).map((e) => e.n));
   const up = total('relay:up'), down = total('relay:down');
   const line = (ok, title, text) => h('div', { class: `state ${ok ? 'good' : 'bad'}` }, h('i', { 'aria-hidden': 'true' }, ok ? '✓' : '!'), h('div', {}, h('b', {}, title), h('div', { class: 'dim' }, text)));
-  return h('div', { class: 'card' },
+  return h('div', { class: 'card' }, h('h3', {}, 'Is everything working?'), h('div', {},
     line(N.now - ran < 25 * 6e4, N.now - ran < 25 * 6e4 ? 'The bot is running' : 'The bot has not woken up on time', ran ? `It last woke up by itself ${ago(ran, N.now)}. It does so every 10 minutes.` : 'It has not run since the dashboard was added.'),
     line(!misses, misses ? "Pantheon's server isn't answering" : "Pantheon's server is up", up + down ? `It answered ${(100 * up / (up + down)).toFixed(up && down ? 1 : 0)}% of checks in ${N.days} days.` : 'No checks counted yet.'),
     line(!errors, errors ? `${num(errors)} error${errors === 1 ? '' : 's'} since yesterday` : 'No errors since yesterday', errors ? h('a', { href: '#bot' }, 'See what failed') : 'Nothing the bot tried has failed.'),
-    line(true, N.state.release ?? 'No release seen yet', 'The newest version the bot knows.'));
+    line(true, N.state.release ?? 'No release seen yet', 'The newest version the bot knows.')));
 }
 function waiting() {
   if (!S) return empty(serverProblem);
@@ -94,7 +95,7 @@ function overview() {
       tile('Staff actions', num(acts), `In ${N.days} days`)),
     h('div', { class: 'grid' },
       cardOf('Members', null, memberLine('members', 'Members')), cardOf('Bot uses by day', null, columnChart(dayList().map(dayName), [{ name: 'Uses', color: 'c4', values: uses }])),
-      h('div', {}, h('h3', {}, 'Is everything working?'), health()), cardOf('Posts nobody has replied to', 'Open posts in the forums, oldest first', waiting()))
+      health(), cardOf('Posts nobody has replied to', 'Open posts in the forums, oldest first', waiting()))
   ];
 }
 const memberLine = (k, name, o) => lineChart(name, N.sizes.map((s) => ({ value: s[k], label: N.days === 7 ? time(s.hour * 36e5) : dayName(Math.floor(s.hour / 24)), short: dayName(Math.floor(s.hour / 24)) })), o);
@@ -104,7 +105,7 @@ function server() {
   const KIND = { 0: 'Text', 2: 'Voice', 5: 'News', 15: 'Forum' };
   return [
     heading('Server', range()),
-    h('section', { class: 'grid' }, cardOf('Members', 'At the end of each day. Discord does not tell the bot who joins or leaves, so this is the sum of both.', memberLine('members', 'Members')),
+    h('section', { class: 'grid' }, cardOf('Members', 'At the end of each day. Discord does not tell the bot who joins or leaves, so this shows only the difference.', memberLine('members', 'Members')),
       cardOf('Online', N.days === 7 ? 'Measured every hour' : 'The highest of each day', memberLine('online', 'Online', { zero: true }))),
     h('section', { class: 'grid' },
       ...S.forums.map((f) => cardOf(`Forum: ${f.name}`, `${num(f.open)} open post${f.open === 1 ? '' : 's'}, ${num(f.waiting.length)}${f.waiting.length === 10 ? ' or more' : ''} without a reply`, bars(Object.entries(f.marks).sort((a, b) => b[1] - a[1]), 'No open post has a tag.'))),
@@ -236,7 +237,7 @@ function news() {
     heading('News and known problems'),
     h('section', { class: 'split' }, h('div', { class: 'card' }, h('h3', {}, editing ? 'Change a post' : 'Write a post'),
       field('Title', bind('title', h('input', { maxlength: 200 }))), field('Words', bind('text', h('textarea', { maxlength: 3500, rows: 8 })), '## makes a title, - a list, **bold**, -# small print, [words](address) a link.'),
-      !editing && [h('div', { class: 'row' }, field('Button (if you want one)', bind('label', h('input', { maxlength: 80, placeholder: 'Words on it' }))), field('Its address', bind('link', h('input', { type: 'url', placeholder: 'https://' })))),
+      !editing && [h('div', { class: 'pair' }, field('Button, if any', bind('label', h('input', { maxlength: 80, placeholder: 'Words on it' }))), field('Its address', bind('link', h('input', { type: 'url', placeholder: 'https://' })))),
         h('label', { class: 'check' }, mention, 'Mention Release news')],
       h('div', { class: 'row end' }, editing && h('button', { class: 'plain', onclick: () => { draft = null; draw(); } }, 'Cancel'), h('button', { onclick: send }, editing ? 'Change it...' : 'Post it...'))),
     h('div', {}, h('div', { class: 'card' }, h('h3', {}, 'How it will look'), look),
@@ -265,6 +266,7 @@ const here = () => (Object.hasOwn(PAGES, location.hash.slice(1)) ? location.hash
 async function draw() {
   const k = here();
   $('nav').replaceChildren(...Object.entries(PAGES).map(([id, [name]]) => h('a', { href: `#${id}`, 'aria-current': id === k ? 'page' : undefined }, name)));
+  const tab = $('nav').querySelector('[aria-current]'); $('nav').scrollLeft = tab.offsetLeft - $('nav').offsetLeft - 60;   // on a phone the row is longer than the screen
   try {
     const parts = await PAGES[k][1]();
     if (k === here()) page.replaceChildren(...parts);   // still the page that was asked for

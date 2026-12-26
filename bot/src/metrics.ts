@@ -1,7 +1,7 @@
 // Counts for the owner's dashboard: how often something happened on a day, and how big the server is. Totals only:
 // no name, no id, no word anybody wrote. A key is one of the fixed ones below, never something a player typed.
 //   use:<command>   a command or button used          ask:answered, ask:choices, ask:nothing   how /ask ended
-//   answer:<id>     which written answer was given     ask:model    questions the AI model was asked
+//   answer:<id>     which written answer was given  
 //   reported        reports that reached the staff     relay:up, relay:down   checks of the relay
 //   error:<where>:<what>   something failed
 import { DAY, HOUR, type Env } from './env';
