@@ -115,6 +115,8 @@ owner can change without a deploy. The page is in `assets/dashboard`, the server
 - **Tickets** (`src/tickets/overview.ts`) is the one page that names people: the open tickets of every kind, who took them and
   how long they wait, and who may not open one. The names come from Discord each time and are not stored. It shows neither
   words nor outcomes.
+- **Voice** (`src/voice.ts`): whether the voice bot is there, how it behaves, its key, and how many alerts were nothing. The
+  change log says that the owner's own words changed, not what they are.
 - **To try it** with example numbers and a made-up Discord: `npm run dashboard`.
 
 ## Tickets
@@ -141,6 +143,29 @@ what it is about. The bot opens a private room (`src/tickets`).
   `voice_pulse` and its Discord ids in `voice_bots`; without them calls are not written down, and the bot says so.
 - **It starts by itself** once the live privacy notice is version 11 or newer and the bot has the right Manage Channels: then the
   bot makes talk-to-staff, beside welcome. The switch "Tickets" in the dashboard stops new ones.
+
+## The voice bot
+
+Pantheon's voice bot is a program on the owner's PC, in a private repository. It listens in voice channels, turns speech into
+text there, and tells the staff here (`src/voice.ts`). It only ever tells or reminds: a warning or a timeout is always given by
+a person.
+
+- **It calls here**, never the other way round, at `/voice/...` and with a key of its own. The owner makes the key on the
+  dashboard's page Voice; it is shown once, and only its SHA-256 is kept. A new key ends the old one. It opens nothing else.
+- **An alert** is a message in the moderators' channel: what was said, who, where. **I'll take it** keeps it for half an hour, and
+  a Moderator can step in before. **Warn** and **Time out** ask for a reason and then do the same as `/warn` and `/timeout`, with the
+  same limits, case and line in mod-log. **Dismiss** takes the words and the name away at once. Nobody handles an alert about
+  themselves. Moderators are mentioned for urgent ones only, and at most 200 alerts a day are taken.
+  The mention only rings if the bot's role may "Mention @everyone, @here and All Roles" in the moderators' channel.
+- **The words stand only in that message**, never in the database, and it is deleted after 14 days. The totals on the dashboard
+  hold kinds and numbers, no names.
+- **Once a minute** the voice bot says that it is there. It gets back the owner's settings (strictness, own words, quiet hours,
+  whether it may speak or remind) and the ticket calls both sides agreed to have written down. When it has been silent for
+  some minutes, the line under the voice channel's name is changed to "No bot is listening". That needs the right Manage Channels.
+- **Public voice channels are off** until `NOTICE_WITH_VOICE` in `wrangler.jsonc` names the version of the live privacy notice that
+  covers them. Until then the voice bot is told not to join them, and alerts are turned away. "Send a practice alert" on the
+  dashboard shows one whose buttons do nothing to anybody.
+- **On another server**, where the owner tries it, the voice bot gets the settings, and nothing that is said there comes in here.
 
 ## Answers
 
@@ -188,7 +213,8 @@ and the outcome. It holds no messages, and no transcript of a call. Reports and 
 posts, tickets, ban requests, reports and mod-log lines are deleted after a year.
 
 For the dashboard it also holds the owner's settings and changed answers, daily totals and the server's size each hour (400
-days), open sign-ins as hashes with the owner's Discord id (12 hours), and the change log, news posts and drafts written there (a year)
+days), the voice bot's settings with the owner's own words (until changed), which voice alerts are open (14 days, without
+what was said), open sign-ins as hashes with the owner's Discord id (12 hours), and the change log, news posts and drafts written there (a year)
 and the owner's news templates (until deleted).
 
 ## Setting it up (the owner)

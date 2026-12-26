@@ -12,6 +12,7 @@ import * as staff from './staff/index';
 import * as players from './players';
 import * as tickets from './tickets/index';
 import * as calls from './tickets/calls';
+import * as voice from './voice';
 import * as answers from './ask';
 import { everyTenMinutes } from './watch';
 import { on, withSettings, type SwitchName } from './settings';
@@ -86,6 +87,8 @@ async function answer(plain: Env, ctx: ExecutionContext, i: Interaction, now: nu
   if (i.type === 3 && i.data.custom_id?.startsWith('ticket:call:')) return calls.offer(env, i, now);
   if (i.type === 3 && i.data.custom_id?.startsWith('call:')) return later(env, ctx, i, calls.pressed(env, i, now));
   if (i.data.custom_id?.startsWith('ticket:')) { const p = tickets.pressed(env, i, now); return 'now' in p ? p.now : later(env, ctx, i, p.later); }
+  if (i.type === 3 && i.data.custom_id?.startsWith('voice:')) return voice.pressed(env, i, now);
+  if (i.type === 5 && i.data.custom_id?.startsWith('voice:')) return later(env, ctx, i, voice.acted(env, i, now));
   if (i.type === 5 && i.data.custom_id === 'case:closed') return later(env, ctx, i, staff.outcome(env, i, now));
   if (i.type === 5) return later(env, ctx, i, players.personReported(env, i, now));
   return say("I don't know that button.");
@@ -95,6 +98,7 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname, origin } = new URL(req.url);
     if (pathname.startsWith('/dashboard/api/')) return dashboard(req, env, pathname.slice('/dashboard/api/'.length), origin);
+    if (pathname.startsWith('/voice/')) return voice.voice(req, await withSettings(env), pathname.slice('/voice/'.length), Date.now());
     if (req.method !== 'POST' || pathname !== '/discord') return new Response('Not found', { status: 404 });
     // Anything Discord didn't send is turned away before its body is read.
     const now = Date.now();

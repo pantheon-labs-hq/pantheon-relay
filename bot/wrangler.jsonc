@@ -52,6 +52,9 @@
     "CH_GUIDE_HELPER": "1586409569540772073",
     "CH_GUIDE_MODERATOR": "",
     "CH_GUIDE_ADMIN": "",
+    // The first version of the privacy notice that covers listening in public voice channels (src/voice.ts). "0": not yet,
+    // so the voice bot takes part in agreed calls only.
+    "NOTICE_WITH_VOICE": "0",
     "RELEASES_REPO": "pantheon-labs-hq/pantheon",
     "RELAY_INFO": "https://relay.pantheon-labs-hq.com/v1/info",
     "CONTACT": "contact@pantheon-labs-hq.com"
