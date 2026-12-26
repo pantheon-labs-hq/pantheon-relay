@@ -1,5 +1,6 @@
 // The terms of use and the privacy notice (/terms, /privacy), version 3. Version 1 was approved on 2026-12-25;
-// version 2 says that a map tile's tileset is named with its planet, version 3 adds error reports. The owner approves each one before it is deployed.
+// version 2 says that a map tile's tileset is named with its planet, version 3 adds error reports.
+// The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.

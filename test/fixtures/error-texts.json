@@ -17,5 +17,7 @@
   ["account 0123456789abcdef01234567 and key Mx6QLwvQUsmB18WVt0kutAUgNTrO1wIxVxoi3GazHLU", "account <id> and key <id>"],
   ["Update-PantheonTileShareWatch at 12:30:05 took 1200 ms", "Update-PantheonTileShareWatch at 12:30:05 took 1200 ms"],
   ["line one\r\nline\ttwo", "line one line two"],
+  ["Cannot convert value \"Ana Li", "Cannot convert value <value>"],
+  ["the players' list is empty", "the players' list is empty"],
   ["Index was outside the bounds of the array.", "Index was outside the bounds of the array."]
 ]
