@@ -1,5 +1,6 @@
 // The answers /ask gives: written by hand from the public guide of the version players have, never from the private
 // repository. When a release changes what one of them says, change it here (bot/README.md, "Answers").
+// The website's help page is made from these too (site/tools/make-help.mjs); `npm run test:site` says when its words need a change.
 // "covers" is one line for the model that picks an answer (ask.ts). "also" holds other words people use for the same
 // question, for the bot's own search (search.ts). Neither is shown.
 const REPO = 'https://github.com/pantheon-labs-hq/pantheon';

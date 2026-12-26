@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
+import { helpPage, toHtml } from '../tools/make-help.mjs';
+
 const root = new URL('../public/', import.meta.url);
 const read = (name) => readFileSync(new URL(name, root), 'utf8');
 const pages = readdirSync(root).filter((f) => f.endsWith('.html'));
@@ -17,16 +19,34 @@ for (const [page, form] of [['report.html', '7XZ7y6'], ['idea.html', 'Qo0NGl']])
 
 test('every file and page a page names is there', () => {
   for (const page of pages) {
-    for (const [, path] of read(page).matchAll(/(?:src|href)="\/([^"]*)"/g)) {
+    for (const [, path] of read(page).matchAll(/(?:src|href|srcset)="\/([^"#]*)(?:#[^"]*)?"/g)) {
       assert.ok(path === '' || existsSync(new URL(path, root)) || existsSync(new URL(`${path}.html`, root)), `${page}: /${path}`);
     }
   }
+});
+
+test('the help page holds the answers in the website\'s own words', () => {
+  const html = helpPage();   // throws when an answer changed and its website words no longer fit
+  assert.equal(read('help.html'), html, 'help.html is old: npm run build:site');
+  assert.ok(html.match(/<details /g).length > 70);
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, 'an id is used twice');
+  for (const page of pages) for (const [, id] of read(page).matchAll(/href="(?:\/help)?#([\w-]+)"/g)) assert.ok(id === 'main' || ids.includes(id), `${page}: /help#${id}`);
+  assert.equal(toHtml('A **b <c>**\n- [x](https://a.b/?c&d)'), '<p>A <b>b &lt;c&gt;</b></p><ul><li><a href="https://a.b/?c&amp;d">x</a></li></ul>');
+  assert.throws(() => toHtml('[x](javascript:1)'));
+});
+
+test('every page has the same bar, and the download leads to the newest release', () => {
+  const bar = (page) => /<nav.*<\/nav>/.exec(read(page))[0].replace(' aria-current="page"', '');
+  for (const page of pages) assert.equal(bar(page), bar('index.html'), page);
+  assert.match(read('download.html'), /data-newest href="https:\/\/github\.com\/pantheon-labs-hq\/pantheon\/releases\/latest"/);
 });
 
 test('scripts and frames come only from this site and Tally', () => {
   const policy = /Content-Security-Policy: (.*)/.exec(read('_headers'))[1];
   assert.match(policy, /default-src 'none'/);
   assert.match(policy, /script-src 'self' https:\/\/tally\.so;/);
+  assert.match(policy, /connect-src https:\/\/api\.github\.com;/);   // the Download button, download.js
   assert.match(policy, /frame-src https:\/\/tally\.so;/);
   assert.match(policy, /frame-ancestors 'none'/);
   for (const page of pages) assert.doesNotMatch(read(page), /<script(?! src="\/)|\son\w+=/, `${page} has a script the policy refuses`);

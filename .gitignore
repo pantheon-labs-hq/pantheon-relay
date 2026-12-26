@@ -160,3 +160,6 @@ vite.config.ts.timestamp-*
 .wrangler/
 .dev.vars
 .dev.vars.*
+
+# The website's help page, written by site/tools/make-help.mjs
+site/public/help.html
