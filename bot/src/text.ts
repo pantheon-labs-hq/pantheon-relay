@@ -1,6 +1,6 @@
 // The bot's longer texts. The help answers follow the public README, INSTALL.md and docs/security.md: change them together.
 const REPO = 'https://github.com/pantheon-labs-hq/pantheon';
-export const FORMS = { report: 'https://tally.so/r/7XZ7y6', idea: 'https://tally.so/r/Qo0NGl' };
+export const FORMS = { report: 'https://pantheon-labs-hq.com/report', idea: 'https://pantheon-labs-hq.com/idea' };
 
 export const HELP: Record<string, { name: string, text: string }> = {
   install: { name: 'Installing Pantheon', text: `For Windows 10 or 11.

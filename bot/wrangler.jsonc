@@ -40,6 +40,11 @@
     "CH_HELP": "1586388111116730378",
     "CH_MODERATORS": "1586389449334591539",
     "CH_LOG": "1586389495249506365",
+    // The staff's part of the server (src/staff).
+    "CAT_STAFF": "1586389405931806911",
+    "CH_CASES": "1586409669159821403",
+    "CH_TRAINING": "1586409619633217566",
+    "CH_ADMIN": "1586409821794730174",
     "RELEASES_REPO": "pantheon-labs-hq/pantheon",
     "RELAY_INFO": "https://relay.pantheon-labs-hq.com/v1/info",
     "CONTACT": "contact@pantheon-labs-hq.com"
