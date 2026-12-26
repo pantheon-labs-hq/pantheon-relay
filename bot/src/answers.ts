@@ -3,7 +3,7 @@
 // The website's help page is made from these too (site/tools/make-help.mjs); `npm run test:site` says when its words need a change.
 // "covers" is one line for the model that picks an answer (ask.ts). "also" holds other words people use for the same
 // question, for the bot's own search (search.ts). Neither is shown.
-const REPO = 'https://github.com/pantheon-labs-hq/pantheon';
+const REPO = 'https://github.com/pantheon-labs-hq/pantheon', SITE = 'https://pantheon-labs-hq.com';   // no import: the website's tool reads this file as it is
 const DOC = `${REPO}/blob/master/`;
 const guide = (part: string) => ({ name: 'User guide', url: `${DOC}docs/user-guide.md#${part}` });
 const TROUBLE = { name: 'Troubleshooting', url: `${DOC}docs/troubleshooting.md` };
@@ -32,7 +32,7 @@ It never clicks, types or reads the game's memory.`, README),
   a('install', 'How to download and install it; the zip, unzipping, which file to start (there is no .exe)',
     'How do I install Pantheon?', 'download, get it, set up, setup, where is the zip, unzip, extract, first time, getting started, install steps, how to get the app, how do i download it, download it, set this up on my computer, where to download',
     `For Windows 10 or 11:
-1. Download **Pantheon-<version>.zip** from the [newest release](${REPO}/releases/latest).
+1. Download **Pantheon-<version>.zip** from the [download page](${SITE}/download).
 2. Right-click the zip, choose **Properties**, tick **Unblock** if it is there, then **OK**.
 3. Right-click the zip, **Extract All...**, and pick a folder you will keep.
 4. In it, double-click **Start-Pantheon.cmd**. If Windows SmartScreen asks, choose **More info**, then **Run anyway**.`, INSTALL),
@@ -61,7 +61,7 @@ Nobody here can promise what Digital Extremes decides: Pantheon is not affiliate
   a('update', 'How to update Pantheon; automatic updates; keeping builds and settings when updating',
     'How do I update Pantheon?', 'new version, upgrade, auto update, automatic updates, look for updates, latest version install, update fails, keep my settings when updating, patch pantheon, update to the new version, update it',
     `Open **Settings > Update** and press **Look for updates now**, then **Update to ...**. Pantheon also looks by itself every 6 hours. **Install updates by themselves** is off at first.
-By hand: close Pantheon and unpack the [newest release](${REPO}/releases/latest) in place of the old folder.
+By hand: close Pantheon and unpack the [newest version](${SITE}/download) in place of the old folder.
 Your settings, builds and account data are kept either way.`, SETTINGS),
   a('version', 'Which Pantheon version is newest, which one I have, and what changed in it',
     'What is the newest version, and what is new?', 'latest version, current version, changelog, patch notes of pantheon, release notes, version number, which version am i on, what changed, recent changes, last update',

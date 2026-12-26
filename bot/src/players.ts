@@ -2,7 +2,7 @@
 import { type Env, type Interaction, type User } from './env';
 import { call, say, show, staffPost } from './discord';
 import { card, FIGURE, GOLD, linkButtons } from './look';
-import { FORMS, HELP } from './text';
+import { FORMS, HELP, SITE } from './text';
 import { getState } from './state';
 import { HELPER, rank } from './roles';
 import { count, within } from './limits';
@@ -10,7 +10,11 @@ import { limit } from './settings';
 import { tally } from './metrics';
 import { why } from './moderation';
 
-export const help = (about: string): object => HELP[about] ? show(card(`${FIGURE.torch} ${HELP[about].name}`, HELP[about].text)) : say('I have no answer for that yet.');
+export function help(about: string): object {
+  const h = HELP[about];
+  if (!h) return say('I have no answer for that yet.');
+  return show(card(`${FIGURE.torch} ${h.name}`, h.text), linkButtons(...(h.button ? [h.button] : []), ['Website', SITE]));
+}
 export const report = (): object => show(card(`${FIGURE.anvil} Report a problem in Pantheon`, 'This form is private: only the Pantheon team reads it.\n-# To report a person instead, right-click them or their message, then **Apps > Report to moderators**.'), linkButtons(['Open the form', FORMS.report]));
 export const idea = (): object => show(card(`${FIGURE.owl} Share an idea for Pantheon`, 'This form is private: the owl carries it straight to the team.\n-# To talk about an idea with others, post it in the ideas channel.'), linkButtons(['Open the form', FORMS.idea]));
 
