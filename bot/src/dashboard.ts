@@ -10,6 +10,7 @@ import { ANSWERS } from './answers';
 import { edits, isLink, isOriginal, LONGEST, merge, MOST, print, readAnswer, saveEdit, type Edit } from './replies';
 import * as handbook from './handbook';
 import * as templates from './templates';
+import { overview } from './tickets/overview';
 import { NO_COOKIE, open, signedIn, signOut } from './signin';
 import { getState } from './state';
 import { failed } from './metrics';
@@ -262,8 +263,17 @@ async function setDraft({ env, body, now }: Ask): Promise<Response> {
   return r.problem ? no(r.problem) : reply({ ok: true, id: r.id });
 }
 
-const READ: Record<string, (a: Ask) => Promise<Response>> = { numbers, server, answers: replies, handbook: showHandbook, templates: showTemplates };
-const CHANGE: Record<string, (a: Ask) => Promise<Response>> = { setting: setSetting, known: setKnown, answer: setAnswer, news: setNews, handbook: setHandbook, template: setTemplate, draft: setDraft };
+const showTickets = async ({ env, now }: Ask): Promise<Response> => reply(await overview(env, now));
+async function setTickets(a: Ask): Promise<Response> {
+  if (a.body.do !== 'allow') return no('Unknown step.');
+  const r = await a.env.DB.prepare('DELETE FROM ticket_blocks WHERE user_id = ? RETURNING user_id').bind(String(a.body.id)).first();
+  // Without the person: a block can come from a complaint about staff, which the readers of mod-log must not learn of.
+  if (r) await changed(a, 'Somebody may open tickets again');
+  return reply({ ok: true });
+}
+
+const READ: Record<string, (a: Ask) => Promise<Response>> = { numbers, server, answers: replies, handbook: showHandbook, templates: showTemplates, tickets: showTickets };
+const CHANGE: Record<string, (a: Ask) => Promise<Response>> = { setting: setSetting, known: setKnown, answer: setAnswer, news: setNews, handbook: setHandbook, template: setTemplate, draft: setDraft, tickets: setTickets };
 const LARGEST = 20_000;
 
 function parse(text: string): Body | undefined {

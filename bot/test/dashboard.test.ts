@@ -10,6 +10,7 @@ import { ANSWERS } from '../src/answers';
 import { answersNow } from '../src/replies';
 import { everyTenMinutes } from '../src/watch';
 import { reopen } from '../src/limits';
+import { middle } from '../src/tickets/overview';
 import { TEMPLATES, LONGEST, blankIn } from '../src/templates';
 // @ts-expect-error The page's own script, which has no types.
 import { blanks, fill } from '../assets/dashboard/blanks.js';
@@ -25,7 +26,7 @@ const roles = [{ id: '1', name: '@everyone', position: 0, permissions: '1024' },
 
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'settings', 'answers', 'counts', 'sizes', 'signins', 'changes', 'news', 'news_kept', 'staff_docs']) await env.DB.exec(`DELETE FROM ${t}`);
+  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'settings', 'answers', 'counts', 'sizes', 'signins', 'changes', 'news', 'news_kept', 'staff_docs', 'tickets', 'ticket_blocks']) await env.DB.exec(`DELETE FROM ${t}`);
   calls = []; owner = OWNER; status = () => 200; env.AI = undefined; env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();
   let next = 5000;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -62,8 +63,8 @@ const settings = async () => withSettings(env);
 
 test('nothing is given or changed without a sign-in', async () => {
   for (const c of ['', '__Host-dashboard=', `__Host-dashboard=${'A'.repeat(43)}`, "__Host-dashboard=' OR 1=1 --"]) {
-    for (const p of ['numbers', 'server', 'answers', 'handbook', 'templates', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
-    for (const p of ['setting', 'known', 'answer', 'news', 'template', 'draft', 'handbook', 'signout']) expect((await post(p, {}, { Cookie: c })).status, p).toBe(401);
+    for (const p of ['numbers', 'server', 'answers', 'handbook', 'templates', 'tickets', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
+    for (const p of ['setting', 'known', 'answer', 'news', 'template', 'draft', 'handbook', 'tickets', 'signout']) expect((await post(p, {}, { Cookie: c })).status, p).toBe(401);
   }
   expect(calls).toEqual([]);
 });
@@ -312,6 +313,27 @@ test('known problems: at most 8, and /status words can be corrected', async () =
   expect(await rows(`SELECT text FROM known WHERE id = ${id}`)).toEqual([{ text: 'Clearer words' }]);
   await post('known', { do: 'remove', id }, { Cookie });
   expect(await rows('SELECT id FROM known')).toHaveLength(7);
+});
+
+test('tickets: the open ones, the usual times without outliers, and a block can be lifted without naming anyone', async () => {
+  const Cookie = await enter(), now = Date.now(), MIN = 60_000;
+  const add = (user: string, kind: string, ago: number, claimed: number | null, closed: number | null, by: string | null = '11') => env.DB.prepare('INSERT INTO tickets (user_id, kind, room, staff_id, at, claimed, closed, closed_by, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(user, kind, '900', claimed === null ? null : '555', now - ago * MIN, claimed === null ? null : now - (ago - claimed) * MIN, closed === null ? null : now - (ago - closed) * MIN, closed === null ? null : by, 'SECRET OUTCOME').run();
+  await add('601', 'staff', 50, null, null); await add('602', 'report', 20, 5, null);
+  await add('603', 'report', 9000, 10, 60); await add('604', 'appeal', 9000, 900, 4000); await add('605', 'report', 9000, null, 1, null); await add('606', 'private', 60 * 24 * 40, 1, 2);
+  await env.DB.prepare('INSERT INTO ticket_blocks VALUES (?, ?, ?), (?, ?, ?)').bind('607', '555', now + 1e8, '608', '555', now - 1).run();
+  const r = await get('tickets', Cookie), text = await r.text(), t = JSON.parse(text);
+  expect(text).not.toContain('SECRET');
+  expect(t.open.map((x: any) => [x.user_id, x.kind, x.staff_id])).toEqual([['601', 'staff', null], ['602', 'report', '555']]);
+  expect(t.month).toEqual({ kinds: [['report', 3], ['appeal', 1], ['private', 0], ['staff', 1]], claimed: 10 * MIN, closed: 2030 * MIN });
+  expect(t.blocks.map((b: any) => b.user_id)).toEqual(['607']);
+  expect(calls.filter((c) => c.path.startsWith('/users/')).map((c) => c.path)).toEqual(['/users/601', '/users/555', '/users/602', '/users/607']);
+  expect((await post('tickets', { do: 'delete', id: '607' }, { Cookie })).status).toBe(400);
+  calls = []; await post('tickets', { do: 'allow', id: '607' }, { Cookie }); await post('tickets', { do: 'allow', id: '607' }, { Cookie });
+  expect(await rows('SELECT user_id FROM ticket_blocks')).toEqual([{ user_id: '608' }]);
+  expect(await rows("SELECT what, old, new FROM changes WHERE what LIKE '%tickets%'")).toEqual([{ what: 'Somebody may open tickets again', old: null, new: null }]);
+  expect(JSON.stringify(calls)).not.toContain('607');
+  expect([middle([]), middle([5]), middle([1, 1000, 3])]).toEqual([null, 5, 3]);
 });
 
 test('the numbers hold no person, and the server part no words anyone wrote', async () => {
