@@ -23,6 +23,7 @@ export const COMMANDS = [
   open('idea', 'Share an idea for Pantheon, privately'),
   open('status', 'The newest version, known problems, and whether the server is up'),
   open('notify', 'Be mentioned when a new version is out, or stop that'),
+  open('ticket', 'Talk to the staff in a private room'),
   { name: REPORT, type: 3, contexts: [0] },
   { name: REPORT, type: 2, contexts: [0] },
 

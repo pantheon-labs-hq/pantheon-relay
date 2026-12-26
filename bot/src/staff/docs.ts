@@ -1,5 +1,6 @@
 // The staff's handbook (/sop), what each role may do (/rights) and the made-up training cases (/training).
 // The handbook and the cases are internal: they are in the bot's database, never in this public repository.
+import { KINDS } from '../tickets/rooms';
 import type { Env, Interaction } from '../env';
 import { say, show, type Out } from '../discord';
 import { card, FIGURE } from '../look';
@@ -46,7 +47,8 @@ export async function guideOpened(env: Env, i: Interaction): Promise<object> {
 /** What each role may do, from the same list the bot checks (src/roles.ts), so that the two can't drift apart. */
 export function rights(mine: number): object {
   const about = (name: string) => (COMMANDS as { name: string, description?: string }[]).find((c) => c.name === name)?.description ?? '';
-  const rung = (r: number) => Object.keys(NEEDS).filter((n) => NEEDS[n] === r).map((n) => `- **/${n}:** ${about(n)}`).join('\n');
+  const kinds = (r: number) => Object.values(KINDS).filter((k) => k.needs === r).map((k) => k.name.toLowerCase()).join(', ');
+  const rung = (r: number) => [...Object.keys(NEEDS).filter((n) => NEEDS[n] === r).map((n) => `- **/${n}:** ${about(n)}`), ...(kinds(r) ? [`- **Tickets:** ${kinds(r)}`] : [])].join('\n');
   return show(card(`${FIGURE.scales} What the staff may do`, [
     `You are ${mine === OWNER ? 'the Owner' : `${mine === ADMIN ? 'an' : 'a'} ${RANK_NAMES[mine]}`}. Each role can also do everything above its own part of this list.`,
     ...[HELPER, MODERATOR, ADMIN, OWNER].map((r) => `### ${RANK_NAMES[r]}\n${rung(r)}`),

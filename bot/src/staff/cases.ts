@@ -4,7 +4,7 @@ import { DAY, type Env, type Interaction } from '../env';
 import { call, post, say } from '../discord';
 import { card, FIGURE } from '../look';
 import { history, log, type Ask } from '../moderation';
-import { MODERATOR, rank, refusal } from '../roles';
+import { HELPER, MODERATOR, rank, refusal } from '../roles';
 import { noticed } from './area';
 
 /** Closing asks for the outcome in a small form. */
@@ -29,7 +29,7 @@ export async function openCase(env: Env, a: Ask): Promise<string> {
     message: {
       embeds: [
         card(`${FIGURE.scales} About ${them.name}`, `**Who:** <@${them.id}> (${them.id})\n**Opened by:** <@${a.me.id}>\n>>> ${a.get<string>('reason')!}`),
-        { title: 'What the staff did before', color: 0xC9A24A, description: await history(env, a) }
+        { title: 'What the staff did before', color: 0xC9A24A, description: await history(env, { ...a, rank: HELPER }) }   // the forum is for all of the staff
       ],
       components: CLOSE, allowed_mentions: { parse: [] }
     }

@@ -8,6 +8,7 @@ import { FIGURE, GOLD, RED } from './look';
 import { limit } from './settings';
 import { failed } from './metrics';
 import { getState } from './state';
+import { ticketLines } from './tickets/index';
 
 export interface Ask {
   me: User; rank: number; now: number; channel: string;
@@ -169,12 +170,13 @@ async function clear(env: Env, a: Ask): Promise<string> {
 export async function history(env: Env, a: Ask): Promise<string> {
   const { results } = await env.DB.prepare('SELECT * FROM cases WHERE user_id = ? AND at > ? ORDER BY id DESC LIMIT 15').bind(a.target!.id, a.now - YEAR)
     .all<{ id: number, kind: string, reason: string, staff_id: string, at: number, void: number }>();
-  if (!results.length) return `Nothing about ${named(a)} in the last year.`;
+  const tickets = await ticketLines(env, a.target!.id, a.rank, a.now);
+  if (!results.length && !tickets.length) return `Nothing about ${named(a)} in the last year.`;
   const lines = results.map((c) => {
     const reason = c.reason.length > 60 ? `${c.reason.slice(0, 60)}...` : c.reason;
     return `${c.void ? '~~' : ''}**${c.id}** ${c.kind}, ${when(c.at, 'd')}, by <@${c.staff_id}>: ${reason}${c.void ? '~~ (struck out)' : ''}`;
   });
-  return `The newest about ${named(a)} (up to 15):\n${lines.join('\n')}`.slice(0, 2000);
+  return `The newest about ${named(a)} (up to 15):\n${[...lines, ...tickets].join('\n')}`.slice(0, 2000);
 }
 
 async function pardon(env: Env, a: Ask): Promise<string> {
