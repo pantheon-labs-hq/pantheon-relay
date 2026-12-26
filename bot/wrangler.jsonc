@@ -11,8 +11,8 @@
   "routes": [ { "pattern": "bot.pantheon-labs-hq.com", "custom_domain": true } ],
   // The bot's own error lines only, kept 7 days by Cloudflare. No request is logged.
   "observability": { "logs": { "enabled": true, "invocation_logs": false } },
-  // The bot's icon, for its posts: /icon.png.
-  "assets": { "directory": "./assets" },
+  // The bot's icon for its posts (/icon.png) and its own picture (avatar.png).
+  "assets": { "directory": "./assets", "binding": "ASSETS" },
   "d1_databases": [
     { "binding": "DB", "database_name": "pantheon-bot", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
@@ -20,8 +20,8 @@
   "triggers": { "crons": ["*/10 * * * *"] },
   "vars": {
     // From the application's page in Discord's developer portal. Both are public by design.
-    "APP_ID": "",
-    "PUBLIC_KEY": "",
+    "APP_ID": "1586393240561520743",
+    "PUBLIC_KEY": "2fb148c81ad55a8cc2881fee4f6e11969b56fb6baa2c71e47ea0be5d633895eb",
     // The server, its staff roles and channels. Ids only: they open nothing. An empty one switches its part off.
     "GUILD_ID": "1586388024005230707",
     "ROLE_ADMIN": "1586389757993423060",
