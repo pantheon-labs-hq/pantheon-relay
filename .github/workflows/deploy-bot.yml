@@ -1,6 +1,6 @@
 # Deploys the Discord bot (bot/) to Cloudflare, apart from the relay. Started only by hand, only from main, and it
-# waits for the owner's approval like the relay's deploy. It uses the same token and account id, and
-#   variable BOT_D1_DATABASE_ID   the id of the D1 database "pantheon-bot" (written into bot/wrangler.jsonc for this run only)
+# waits for the owner's approval like the relay's deploy. It uses the same token and account id.
+# The id of its D1 database, "pantheon-bot", is looked up by name for each run.
 # The bot's Discord token is not here: it is set once in Cloudflare (bot/README.md).
 name: deploy-bot
 on:
@@ -27,11 +27,14 @@ jobs:
       - run: npm run check
       - name: Fill in the database id
         env:
-          D1_DATABASE_ID: ${{ vars.BOT_D1_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          echo "$D1_DATABASE_ID" | grep -Eq '^[0-9a-f-]{36}$' || { echo "BOT_D1_DATABASE_ID is not set"; exit 1; }
           grep -Eq '"PUBLIC_KEY": "[0-9a-f]{64}"' bot/wrangler.jsonc || { echo "PUBLIC_KEY is not set in bot/wrangler.jsonc"; exit 1; }
-          sed -i "s/00000000-0000-0000-0000-000000000000/$D1_DATABASE_ID/" bot/wrangler.jsonc
+          id=$(npx wrangler d1 list --json | jq -r '.[] | select(.name == "pantheon-bot") | .uuid')
+          echo "$id" | grep -Eq '^[0-9a-f-]{36}$' || { echo "There is no D1 database named pantheon-bot"; exit 1; }
+          echo "::add-mask::$id"
+          sed -i "s/00000000-0000-0000-0000-000000000000/$id/" bot/wrangler.jsonc
       - name: Apply database migrations
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

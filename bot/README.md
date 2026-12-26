@@ -51,8 +51,7 @@ and mod-log lines are deleted after a year.
    the Public Key: both are public, and go into `wrangler.jsonc` with the ids of the roles and channels.
    On **Installation**, set the install link to None; on **Bot**, turn off **Public Bot** and leave all three
    "Privileged Gateway Intents" off.
-2. Cloudflare: make the D1 database `pantheon-bot`. In this repository, Settings > Environments > production, add the
-   variable `BOT_D1_DATABASE_ID` with its id.
+2. Cloudflare: make the D1 database `pantheon-bot` (done 2026-12-26). The deploy finds it by its name.
 3. Actions > **deploy-bot** > Run workflow, and approve it.
 4. The token: on the portal's **Bot** page press **Reset Token**, and paste it straight into Cloudflare: Workers >
    pantheon-bot > Settings > Variables and Secrets > add the secret `DISCORD_TOKEN`. Keep no other copy. If it is ever

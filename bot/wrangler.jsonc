@@ -1,6 +1,6 @@
 // The Discord bot's Cloudflare settings: a Worker of its own, apart from the relay. Read bot/README.md first.
 // No token, account id or database id belongs in this file: the repository is public.
-// database_id is filled in at deploy time from the production environment variable BOT_D1_DATABASE_ID.
+// database_id is filled in at deploy time, looked up by the database's name.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "pantheon-bot",

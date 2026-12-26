@@ -41,7 +41,9 @@ export function renderMarkdown(text: string, mail = ''): string {
     };
     if (/^- /.test(line)) { list(/^- /, 'ul'); continue; }
     if (/^\d+\. /.test(line)) { list(/^\d+\. /, 'ol'); continue; }
-    out.push('<p>' + inline(run(/^(?![#>|]|- |\d+\. )\S/).join(' '), mail) + '</p>');
+    // A line of no kind above (an indented one) is a paragraph of its own: each turn takes a line, or this never ends.
+    const words = run(/^(?![#>|]|- |\d+\. )\S/);
+    out.push('<p>' + inline((words.length ? words : [lines[i++].trim()]).join(' '), mail) + '</p>');
   }
   return out.join('\n');
 }
