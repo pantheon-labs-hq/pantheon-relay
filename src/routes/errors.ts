@@ -133,6 +133,10 @@ export async function postErrors(c: Ctx) {
 export async function postAdminErrors(c: Ctx) {
   const caller = await adminAuth(c.env, c.req, c.url, c.body, c.now);
   if (caller.role !== 'admin') fail(403, 'not_admin', 'Only an admin can do that.');
+  return listErrors(c);
+}
+// The same for the moderation page, which has checked who asks.
+export async function listErrors(c: Ctx) {
   const o = c.json(), db = c.env.DB, state = o.state === undefined ? 'open' : o.state, skip = o.skip === undefined ? 0 : o.skip;
   if (typeof state !== 'string' || !STATES.includes(state) || !Number.isSafeInteger(skip) || (skip as number) < 0) fail(400, 'bad_request', 'Give a "state" (' + STATES.join(', ') + ') and how many to "skip".');
   if (o.set !== undefined) {

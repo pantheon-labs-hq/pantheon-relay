@@ -115,16 +115,20 @@ export function meter(name, used, most) {
   return h('div', {}, h('div', { class: 'row apart' }, h('span', {}, name), h('span', { class: 'num dim' }, `${num(used)} of ${num(most)}`)), h('div', { class: `meter${part > 0.8 ? ' high' : ''}` }, fill));
 }
 
-/** The part of Discord's writing the bot's posts use: ## titles, lists, -# small print, **bold**, `code`, [words](address). */
+/** How a channel's id reads. dashboard.js knows the server's channels and sets it. */
+export const names = { channel: () => 'channel' };
+/** The part of Discord's writing the bot's posts use: ## titles, lists, -# small print, **bold**, `code`, [words](address), channels and times. A blank still open is marked. */
+const inline = (s) => {
+  const out = []; let last = 0;
+  for (const m of s.matchAll(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(<?(https:\/\/[^)\s>]+)>?\)|<#(\d+)>|<t:(\d+):F>|(\{[^{}\n]{1,80}\})|(https:\/\/[^\s<>]+)/g)) {
+    out.push(s.slice(last, m.index)); last = m.index + m[0].length;
+    out.push(m[1] ? h('b', {}, inline(m[1])) : m[2] ? h('code', {}, m[2]) : m[3] ? outside(m[4], inline(m[3]))
+      : m[5] ? h('span', { class: 'at' }, `#${names.channel(m[5])}`) : m[6] ? h('span', { class: 'when' }, new Date(m[6] * 1000).toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' }))
+        : m[7] ? h('mark', {}, m[7].slice(1, -1)) : outside(m[8], m[8]));
+  }
+  return [...out, s.slice(last)];
+};
 export function discord(text) {
-  const inline = (s) => {
-    const out = []; let last = 0;
-    for (const m of s.matchAll(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(<?(https:\/\/[^)\s>]+)>?\)/g)) {
-      out.push(s.slice(last, m.index)); last = m.index + m[0].length;
-      out.push(m[1] ? h('b', {}, inline(m[1])) : m[2] ? h('code', {}, m[2]) : outside(m[4], inline(m[3])));
-    }
-    return [...out, s.slice(last)];
-  };
   const out = []; let list = null;
   for (const l of text.split('\n')) {
     const item = /^\s*(?:([-*])|\d+\.) (.+)/.exec(l);
@@ -135,4 +139,9 @@ export function discord(text) {
   }
   return out;
 }
-export const postCard = (title, text) => h('div', { class: 'post' }, h('h4', {}, title || 'Title'), discord(text || 'Your words'));
+/** A post as it will look. more: the small figure before the title, who is mentioned above it, its picture and its button. */
+export const postCard = (title, text, { figure, ping, picture, about, label } = {}) => {
+  const card = h('div', { class: 'post' }, figure && h('img', { class: 'corner', src: '/icon.png', alt: '' }),
+    h('h4', {}, figure && h('img', { src: `figures/${figure}.png`, alt: '', width: 22, height: 22 }), inline(title || 'Title')), discord(text || 'Your words'), picture && h('img', { class: 'picture', src: picture, alt: about ?? '' }));
+  return figure ? h('div', {}, ping && h('p', {}, h('span', { class: 'at' }, ping)), card, label && h('span', { class: 'link' }, inline(label), ' ↗')) : card;
+};
