@@ -11,8 +11,10 @@ import { getState } from './state';
 export interface Ask {
   me: User; rank: number; now: number; channel: string;
   /** The value of one option of the command. */
-  get: <T extends string | number>(name: string) => T | undefined;
+  get: <T extends string | number | boolean>(name: string) => T | undefined;
   sub?: string;
+  /** Who agreed, for a ban that took two (src/staff/second.ts). */
+  agreed?: string;
   target?: { id: string; name: string; member?: Member & { communication_disabled_until?: string | null } };
 }
 
@@ -40,7 +42,7 @@ export function log(env: Env, now: number, title: string, lines: string[]): Prom
 const whom = (a: Ask) => `**Who:** <@${a.target!.id}> (${a.target!.name}, ${a.target!.id})`;
 /** Someone's name in an answer. Discord shows a mention of a person outside the server as a bare number. */
 const named = (a: Ask) => a.target!.member ? `<@${a.target!.id}>` : `${a.target!.name} (${a.target!.id})`;
-const by = (a: Ask) => `**By:** <@${a.me.id}>`;
+const by = (a: Ask) => `**By:** <@${a.me.id}>${a.agreed ? `\n**Agreed by:** <@${a.agreed}>` : ''}`;
 const noLog = '\nI could not write this in mod-log: check my permissions there.';
 
 interface Act { kind: string; done: string; told?: string; until?: number | null; run?: (audit: string) => Promise<unknown>; undo?: () => Promise<unknown>; before?: (id: number) => Promise<unknown> }
@@ -73,7 +75,7 @@ const member = (env: Env, id: string) => `/guilds/${env.GUILD_ID}/members/${id}`
 const banPath = (env: Env, id: string) => `/guilds/${env.GUILD_ID}/bans/${id}`;
 
 /** The ban on someone, or null. */
-async function banOf(env: Env, id: string): Promise<{ reason: string | null } | null> {
+export async function banOf(env: Env, id: string): Promise<{ reason: string | null } | null> {
   try { return await call<{ reason: string | null }>(env, 'GET', banPath(env, id)); } catch (e) {
     if (e instanceof DiscordError && e.status === 404) return null;
     throw e;
@@ -162,7 +164,7 @@ async function clear(env: Env, a: Ask): Promise<string> {
   return `Deleted ${ids.length} message${ids.length === 1 ? '' : 's'}.${logged ? '' : noLog}`;
 }
 
-async function history(env: Env, a: Ask): Promise<string> {
+export async function history(env: Env, a: Ask): Promise<string> {
   const { results } = await env.DB.prepare('SELECT * FROM cases WHERE user_id = ? AND at > ? ORDER BY id DESC LIMIT 15').bind(a.target!.id, a.now - YEAR)
     .all<{ id: number, kind: string, reason: string, staff_id: string, at: number, void: number }>();
   if (!results.length) return `Nothing about ${named(a)} in the last year.`;
@@ -232,7 +234,8 @@ async function mark(env: Env, a: Ask): Promise<string> {
 const IN_SERVER = new Set(['warn', 'timeout', 'untimeout', 'kick', 'role']);
 const RUN: Record<string, (env: Env, a: Ask) => Promise<string>> = { warn, timeout, untimeout, kick, ban, unban, clear, history, pardon, role, known, mark };
 
-export async function moderate(env: Env, name: string, a: Ask): Promise<string> {
+/** Why this person can't do this to that one now, or null. */
+export async function check(env: Env, name: string, a: Ask): Promise<string | null> {
   if (a.target && name !== 'clear' && name !== 'history') {
     const no = refusal(env, { id: a.me.id, rank: a.rank }, a.target);
     if (no) return no;
@@ -243,6 +246,11 @@ export async function moderate(env: Env, name: string, a: Ask): Promise<string> 
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM cases WHERE staff_id = ? AND kind IN ('kick', 'ban') AND at > ?").bind(a.me.id, a.now - DAY).first<{ n: number }>();
     if (n!.n >= REMOVALS_A_DAY) return `You have removed ${REMOVALS_A_DAY} people in the last 24 hours, which is my limit. An Admin can go on in Discord itself.`;
   }
+  return null;
+}
+export async function moderate(env: Env, name: string, a: Ask): Promise<string> {
+  const no = await check(env, name, a);
+  if (no) return no;
   try { return await RUN[name](env, a); } catch (e) {
     console.error(`/${name}:`, String(e));
     return why(e);
