@@ -143,6 +143,7 @@ test('a dismissed one keeps neither the words nor the name', async () => {
   const a = await press('helper', `voice:dismiss:${ID}`);
   expect(JSON.stringify(a)).not.toContain('SPOKEN'); expect(JSON.stringify(a)).not.toContain('106'); expect(a.data.components).toEqual([]);
   expect(JSON.stringify(posted(env.CH_LOG).at(-1)!.body)).not.toContain('106');
+  expect(await alertRow()).toMatchObject({ state: 'done', user_id: '' });
   expect((await press('helper', `voice:warn:${ID}`)).data.content).toContain('dealt with');
   const n = calls.length; await send('more', alertOf());   // what came next comes too late, and brings nothing back
   expect(calls.length).toBe(n);

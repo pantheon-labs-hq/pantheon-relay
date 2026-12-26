@@ -187,7 +187,8 @@ export async function pressed(env: Env, i: Interaction, now: number): Promise<ob
   if (what === 'dismiss') {
     if (!(await settle(env, id))) return say('Somebody has dealt with this already.');
     if (!r!.test) { await tally(env, `voice:dismissed:${r!.kind}`, now); await log(env, now, 'Voice alert dismissed', [...about(r!), `**By:** <@${me}>`]); }
-    // It was nothing: neither the words nor the name stay.
+    // It was nothing: neither the words nor who it was about stay. The bare row keeps the same alert from coming twice.
+    await env.DB.prepare("UPDATE voice_alerts SET user_id = '' WHERE id = ?").bind(id).run();
     return change([card(`${FIGURE.owl} Dismissed`, `It was nothing, says <@${me}>. The words are gone.`)], []);
   }
   const reason = { type: 18, label: 'Why?', description: 'They see this.', component: { type: 4, custom_id: 'reason', style: 1, min_length: 3, max_length: 400, required: true, value: `Voice chat: ${KINDS[r!.kind]}` } };

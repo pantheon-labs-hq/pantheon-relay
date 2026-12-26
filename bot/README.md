@@ -156,6 +156,7 @@ a person.
   a Moderator can step in before. **Warn** and **Time out** ask for a reason and then do the same as `/warn` and `/timeout`, with the
   same limits, case and line in mod-log. **Dismiss** takes the words and the name away at once. Nobody handles an alert about
   themselves. Moderators are mentioned for urgent ones only, and at most 200 alerts a day are taken.
+  The mention only rings if the bot's role may "Mention @everyone, @here and All Roles" in the moderators' channel.
 - **The words stand only in that message**, never in the database, and it is deleted after 14 days. The totals on the dashboard
   hold kinds and numbers, no names.
 - **Once a minute** the voice bot says that it is there. It gets back the owner's settings (strictness, own words, quiet hours,
