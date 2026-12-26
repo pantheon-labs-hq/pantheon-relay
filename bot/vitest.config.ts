@@ -11,6 +11,7 @@ const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 export default defineConfig(async () => ({
   root: here('.'),
   plugins: [cloudflareTest({
+    remoteBindings: false,   // the AI model is played by the tests
     wrangler: { configPath: here('./wrangler.jsonc') },
     miniflare: {
       bindings: {
@@ -19,7 +20,7 @@ export default defineConfig(async () => ({
         PUBLIC_KEY: Buffer.from(publicKey.export({ format: 'jwk' }).x as string, 'base64url').toString('hex'),
         DISCORD_TOKEN: 'made-up-token',
         APP_ID: '900', GUILD_ID: '1', ROLE_ADMIN: '13', ROLE_MODERATOR: '12', ROLE_HELPER: '11', ROLE_NEWS: '10',
-        CH_NEWS: '20', CH_MODERATORS: '21', CH_LOG: '22'
+        CH_NEWS: '20', CH_HELP: '23', CH_MODERATORS: '21', CH_LOG: '22'
       }
     }
   })],
