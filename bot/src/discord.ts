@@ -1,0 +1,59 @@
+// Calls to Discord's API, with the bot's token. Every message the bot writes mentions nobody unless it is told to.
+import type { Env } from './env';
+
+const API = 'https://discord.com/api/v10';
+export class DiscordError extends Error {
+  constructor(public status: number, public code: number) { super(`Discord answered ${status} (${code})`); }
+}
+
+export async function call<T = unknown>(env: Env, method: string, path: string, body?: unknown, reason?: string): Promise<T> {
+  const headers: Record<string, string> = {
+    'User-Agent': 'DiscordBot (https://github.com/pantheon-labs-hq/pantheon-relay, 1)',
+    Authorization: `Bot ${env.DISCORD_TOKEN ?? ''}`
+  };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  // Shown in the server's own audit log, which takes 512 characters.
+  if (reason) headers['X-Audit-Log-Reason'] = encodeURIComponent([...reason].slice(0, 480).join(''));
+  for (let again = false; ; again = true) {
+    const r = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+    if (r.ok) return (r.status === 204 ? undefined : await r.json()) as T;
+    const e = await r.json<{ code?: number, retry_after?: number }>().catch(() => ({} as { code?: number, retry_after?: number }));
+    if (r.status === 429 && !again && (e.retry_after ?? 99) <= 5) {
+      await new Promise((ok) => setTimeout(ok, (e.retry_after ?? 1) * 1000));
+      continue;
+    }
+    throw new DiscordError(r.status, e.code ?? 0);
+  }
+}
+
+export interface Out { content?: string; embeds?: object[]; components?: object[]; users?: string[]; roles?: string[] }
+const shape = ({ users = [], roles = [], ...m }: Out) => ({ ...m, allowed_mentions: { users, roles } });
+
+export const post = (env: Env, channel: string, m: Out): Promise<{ id: string }> =>
+  call(env, 'POST', `/channels/${channel}/messages`, shape(m));
+
+/** Writes into a staff channel and remembers the message, so that it is deleted after a year. Never throws. */
+export async function staffPost(env: Env, channel: string, m: Out, now: number): Promise<boolean> {
+  if (!channel) return false;
+  try {
+    const { id } = await post(env, channel, m);
+    await env.DB.prepare('INSERT INTO posts (message_id, channel_id, at) VALUES (?, ?, ?)').bind(id, channel, now).run();
+    return true;
+  } catch (e) { console.error('staff channel:', String(e)); return false; }
+}
+
+/** A direct message; undefined when the person takes none (they may have closed them). */
+export async function dm(env: Env, user: string, content: string): Promise<{ id: string, channel: string } | undefined> {
+  try {
+    const { id: channel } = await call<{ id: string }>(env, 'POST', '/users/@me/channels', { recipient_id: user });
+    return { id: (await post(env, channel, { content })).id, channel };
+  } catch { return undefined; }
+}
+
+/** The answer to an interaction, seen only by the person who asked. */
+export const say = (content: string): object => ({ type: 4, data: { ...shape({ content }), flags: 64 } });
+export const show = (embed: object, components?: object[]): object => ({ type: 4, data: { ...shape({ embeds: [embed], components }), flags: 64 } });
+
+/** Fills in the "thinking" answer. The interaction's own token is the permission here, not the bot's. */
+export const finish = (env: Env, token: string, content: string): Promise<unknown> =>
+  call(env, 'PATCH', `/webhooks/${env.APP_ID}/${token}/messages/@original`, shape({ content }));

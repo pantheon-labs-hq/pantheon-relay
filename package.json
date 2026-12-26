@@ -8,8 +8,9 @@
   "scripts": {
     "dev": "wrangler dev",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "test:bot": "vitest run --config bot/vitest.config.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p bot",
+    "check": "npm run typecheck && npm test && npm run test:bot"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.0",
