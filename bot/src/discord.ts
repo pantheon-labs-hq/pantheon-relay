@@ -31,11 +31,18 @@ export async function call<T = unknown>(env: Env, method: string, path: string, 
 /** When something was made: Discord's ids hold the time. */
 export const madeAt = (id: string): number => Number(BigInt(id) >> 22n) + 1420070400000;
 
-export interface Out { content?: string; embeds?: object[]; components?: object[]; users?: string[]; roles?: string[] }
-const shape = ({ users = [], roles = [], ...m }: Out) => ({ ...m, allowed_mentions: { users, roles } });
+export interface Out { content?: string; embeds?: object[]; components?: object[]; users?: string[]; roles?: string[]; everyone?: boolean }
+const shape = ({ users = [], roles = [], everyone, ...m }: Out) => ({ ...m, allowed_mentions: { ...(everyone && { parse: ['everyone'] }), users, roles } });
 
-export const post = (env: Env, channel: string, m: Out): Promise<{ id: string }> =>
-  call(env, 'POST', `/channels/${channel}/messages`, shape(m));
+export interface Picture { name: string; about: string; file: Blob }
+/** A picture comes along as a file; an embed shows it as attachment://its-name. */
+export function post(env: Env, channel: string, m: Out, picture?: Picture): Promise<{ id: string }> {
+  if (!picture) return call(env, 'POST', `/channels/${channel}/messages`, shape(m));
+  const form = new FormData();
+  form.set('payload_json', JSON.stringify({ ...shape(m), attachments: [{ id: 0, filename: picture.name, description: picture.about || undefined }] }));
+  form.set('files[0]', picture.file, picture.name);
+  return call(env, 'POST', `/channels/${channel}/messages`, form);
+}
 
 /** Writes into a staff channel and remembers the message, so that it is deleted after a year. Never throws. */
 export async function staffPost(env: Env, channel: string, m: Out, now: number): Promise<boolean> {
