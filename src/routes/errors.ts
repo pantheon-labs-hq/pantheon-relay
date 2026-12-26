@@ -6,7 +6,7 @@ import { DAY } from '../env';
 import { adminAuth } from '../auth';
 import { utf8 } from '../bytes';
 import { sha256Hex } from '../crypto';
-import { fail, json } from '../http';
+import { fail, HttpError, json } from '../http';
 import { dayKey, getLimits, ipHash, load, take } from '../limits';
 import { pagesPublished } from '../pages/render';
 import type { Env } from '../env';
@@ -33,9 +33,14 @@ export function cleanText(s: string, max: number): string {
     .replace(/(?:\b[A-Za-z]:[\\/]|\\\\|file:\/\/|\/(?:home|Users|mnt|tmp)\/).*?(?=['"](?:[\s.,;:)]|$)|$)/gi, '<path>')
     .replace(/[^\s'"]*\\[^\s'"]*/g, '<path>')
     .replace(/[^\s'"<>@]+@[^\s'"<>@]+/g, '<email>')
+    // What a JSON reader puts after its own words is the file itself; and any JSON quoted in a text, whose quotes would not pair.
+    .replace(/(\([0-9]+\): |\bInvalid JSON primitive: ).*$/gi, '$1<value>')
+    .replace(/[\[{]\s*["{\[].*$/g, '<value>')
     .replace(/(\b(?:property|term|method|parameter|named|name|command|function|cmdlet|variable|type|reading|setting)s? \(?)(["'])([A-Za-z_$][A-Za-z0-9_$.-]{0,60})\2/gi, '$1`$3`')
     .replace(/"[^"]*"|(?<![A-Za-z0-9])'.*?'(?![A-Za-z0-9])|\u201c[^\u201d]*\u201d/g, '<value>')
-    .replace(/(?<![A-Za-z0-9])['"\u201c][^'"]*$/g, '<value>')   // a quotation without its end: the text was cut inside it
+    // The quotes other languages use.
+    .replace(/[\u201e\u201c\u201f][^\u201c\u201d]*[\u201c\u201d]|\u00ab[^\u00bb]*\u00bb|\u2039[^\u203a]*\u203a|[\u2018\u201a].*?[\u2018\u2019](?![A-Za-z0-9])/g, '<value>')
+    .replace(/(?<![A-Za-z0-9])['"\u201c][^'"]*$|[\u201e\u201c\u2018\u201a\u00ab\u2039].*$/g, '<value>')   // a quotation without its end: the text was cut inside it
     .replace(/\b[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\b/g, '<ip>')
     .replace(/\b(?:[0-9a-f]{0,4}:){3,}[0-9a-f]{0,4}/gi, '<ip>')
     .replace(/\b[0-9a-f]{16,}\b/gi, '<id>')
@@ -83,12 +88,23 @@ export async function postErrors(c: Ctx) {
   }
   const list = (o.errors as unknown[]).map(cleanReport);
   if (list.includes(null)) fail(400, 'bad_error', 'A report is not in the right shape.');
-  await take(c.env, c.now, await ipHash(c.env, c.req, c.now), 'errors_net', limits.errors_net);
+  const net = await ipHash(c.env, c.req, c.now);
+  await take(c.env, c.now, net, 'errors_net', limits.errors_net);
   await take(c.env, c.now, '*', 'errors_day', limits.errors_day, list.length);
   const byId = new Map<string, Report>();
   for (const r of list as Report[]) {
     const id = await kindOf(r), had = byId.get(id);
     if (had) { had.n += r.n; had.first = Math.max(had.first, r.first); } else byId.set(id, r);
+  }
+  // Kinds not seen before have a limit of their own for each network; past it only the known ones are counted.
+  const all = [...byId.keys()], had = new Set((await db.prepare('SELECT id FROM errors WHERE id IN (' + all.map(() => '?').join(',') + ')').bind(...all).all<{ id: string }>()).results.map(x => x.id));
+  const fresh = all.filter(id => !had.has(id));
+  if (fresh.length) {
+    try { await take(c.env, c.now, net, 'errors_new', limits.errors_new, fresh.length); } catch (e) {
+      if (!(e instanceof HttpError && e.status === 429)) throw e;
+      for (const id of fresh) byId.delete(id);
+      if (!byId.size) return json({ ok: true, kept: 0 });
+    }
   }
   const day = dayKey(c.now), stmts: D1PreparedStatement[] = [];
   for (const [id, r] of byId) {
