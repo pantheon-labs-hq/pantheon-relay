@@ -1,6 +1,6 @@
 // The bot's settings (bot/wrangler.jsonc) and the parts of Discord's interaction object the bot reads.
 export interface Env {
-  DB: D1Database;
+  DB: D1Database; ASSETS: Fetcher;
   APP_ID: string; PUBLIC_KEY: string; GUILD_ID: string;
   ROLE_ADMIN: string; ROLE_MODERATOR: string; ROLE_HELPER: string; ROLE_NEWS: string;
   CH_NEWS: string; CH_MODERATORS: string; CH_LOG: string;

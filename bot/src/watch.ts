@@ -1,4 +1,4 @@
-// What the bot does by itself, every 10 minutes: tells Discord its commands when they changed, posts a new public
+// What the bot does by itself, every 10 minutes: tells Discord its commands and picture when they changed, posts a new public
 // release and whether the relay is up, lifts timed bans, and deletes what is a year old.
 import { DAY, YEAR, type Env } from './env';
 import { call, DiscordError, post } from './discord';
@@ -14,6 +14,17 @@ export async function registerCommands(env: Env): Promise<void> {
   if ((await getState(env, 'commands')) === hash) return;
   await call(env, 'PUT', `/applications/${env.APP_ID}/guilds/${env.GUILD_ID}/commands`, COMMANDS);
   await setState(env, 'commands', hash);
+}
+
+/** Gives the bot its picture (bot/assets/avatar.png), once: raise FACE after changing the file. */
+const FACE = '1';
+export async function setPicture(env: Env): Promise<void> {
+  if ((await getState(env, 'picture')) === FACE) return;
+  const file = new Uint8Array(await (await env.ASSETS.fetch('https://assets/avatar.png')).arrayBuffer());
+  const image = `data:image/png;base64,${btoa(Array.from(file, (b) => String.fromCharCode(b)).join(''))}`;
+  await call(env, 'PATCH', '/users/@me', { avatar: image });
+  await call(env, 'PATCH', '/applications/@me', { icon: image });
+  await setState(env, 'picture', FACE);
 }
 
 interface Release { name: string | null; tag_name: string; body: string | null; html_url: string; published_at: string; assets?: { name: string, browser_download_url: string }[] }
@@ -65,7 +76,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 export async function everyTenMinutes(env: Env, now: number): Promise<void> {
   if (!env.APP_ID || !env.GUILD_ID || !env.DISCORD_TOKEN) return;   // not set up yet
   // One that fails must not stop the others.
-  for (const job of [registerCommands, endBans, newRelease, relayUp, cleanUp]) {
+  for (const job of [registerCommands, setPicture, endBans, newRelease, relayUp, cleanUp]) {
     try { await job(env, now); } catch (e) { console.error(`${job.name}:`, String(e)); }
   }
 }

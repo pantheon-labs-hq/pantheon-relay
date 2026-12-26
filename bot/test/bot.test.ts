@@ -266,8 +266,10 @@ test('reporting a person asks what happened first; only staff mark it as handled
   expect(await press('helper')).toMatchObject({ type: 7, data: { components: [], embeds: [{ title: 'x' }] } });
 });
 
-test('commands are sent to Discord once, until they change', async () => {
+test('commands and the picture are sent to Discord once, until they change', async () => {
   await tick(); await tick();
+  expect(did('PATCH', '/users/@me')).toHaveLength(1);
+  expect(did('PATCH', '/applications/@me')[0].body.icon).toMatch(/^data:image\/png;base64,iVBOR/);
   expect(did('PUT', '/applications/900/guilds/1/commands')).toHaveLength(1);
 });
 
