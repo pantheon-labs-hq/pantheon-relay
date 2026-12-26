@@ -22,7 +22,7 @@ const roles = [{ id: '1', name: '@everyone', position: 0, permissions: '1024' },
 
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'settings', 'answers', 'counts', 'sizes', 'signins', 'changes', 'news']) await env.DB.exec(`DELETE FROM ${t}`);
+  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'settings', 'answers', 'counts', 'sizes', 'signins', 'changes', 'news', 'staff_docs']) await env.DB.exec(`DELETE FROM ${t}`);
   calls = []; owner = OWNER; status = () => 200; env.AI = undefined; env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();
   let next = 5000;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -58,8 +58,8 @@ const settings = async () => withSettings(env);
 
 test('nothing is given or changed without a sign-in', async () => {
   for (const c of ['', '__Host-dashboard=', `__Host-dashboard=${'A'.repeat(43)}`, "__Host-dashboard=' OR 1=1 --"]) {
-    for (const p of ['numbers', 'server', 'answers', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
-    for (const p of ['setting', 'known', 'answer', 'news', 'signout']) expect((await post(p, {}, { Cookie: c })).status, p).toBe(401);
+    for (const p of ['numbers', 'server', 'answers', 'handbook', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
+    for (const p of ['setting', 'known', 'answer', 'news', 'handbook', 'signout']) expect((await post(p, {}, { Cookie: c })).status, p).toBe(401);
   }
   expect(calls).toEqual([]);
 });
@@ -253,4 +253,26 @@ test('failures are counted by kind, without their words, and old rows go', async
   await env.DB.exec("INSERT INTO counts VALUES (5, 'use:ask', 1)"); await env.DB.exec('INSERT INTO sizes VALUES (5, 1, 1, 0)'); await env.DB.exec("INSERT INTO signins VALUES ('x', 'open', '1', 5)"); await env.DB.exec("INSERT INTO changes (at, what) VALUES (5, 'x')");
   await everyTenMinutes(env, Date.now());
   for (const t of ['counts WHERE day = 5', 'sizes WHERE hour = 5', 'signins', 'changes']) expect(await rows(`SELECT * FROM ${t}`), t).toEqual([]);
+});
+
+test('the handbook and training cases can be written, ordered and deleted, and the staff read them at once', async () => {
+  const Cookie = await enter(), send = async (b: object) => { const r = await post('handbook', b, { Cookie }); return { status: r.status, ...(await r.json<{ problem?: string, id?: string }>()) }; };
+  const titles = async (kind: string) => (await rows(`SELECT title FROM staff_docs WHERE kind = '${kind}' ORDER BY position, id`)).map((r: { title: string }) => r.title);
+  const page = { id: null, do: 'save', kind: 'sop', title: 'First', covers: 'x', text: 'Some words', level: 1 }, choices = [{ label: 'Warn', right: true, why: 'Because.' }, { label: 'Ban', right: false, why: 'Too hard.' }];
+  await send(page); const { id } = await send({ ...page, title: 'Second' });
+  await send({ id, do: 'up' }); expect(await titles('sop')).toEqual(['Second', 'First']);
+  await send({ ...page, id, title: 'Second, better', kind: 'training' });   // its kind stays
+  expect(await titles('sop')).toEqual(['Second, better', 'First']);
+  const c = await send({ ...page, kind: 'training', title: 'Case', choices }); expect(c.id).toMatch(/^d-[0-9a-f]{8}$/);
+  for (const bad of [[], [choices[0]], [choices[1], choices[1]], [...choices, ...choices, ...choices], [{ ...choices[0], label: '' }, choices[1]], 'x', [null, null]]) expect((await send({ ...page, kind: 'training', choices: bad })).status, JSON.stringify(bad)).toBe(400);
+  for (const bad of [{ kind: 'secret' }, { title: '' }, { text: 'x'.repeat(3501) }, { covers: 'x'.repeat(161) }, { level: undefined }, { level: 0 }, { level: 4 }, { level: '1' }, { id: 'gone' }, { do: 'drop' }]) expect((await send({ ...page, ...bad })).status, JSON.stringify(bad).slice(0, 30)).toBe(400);
+  await send({ id, do: 'delete' }); expect(await titles('sop')).toEqual(['First']);
+  for (let n = 0; n < 24; n++) await send({ ...page, title: `Page ${n}` });
+  expect((await send(page)).problem).toContain('room for 25');
+  await send({ ...page, id: c.id, title: 'For admins', level: 3, choices });
+  expect(await rows("SELECT level FROM staff_docs WHERE title = 'For admins'")).toEqual([{ level: 3 }]);
+  // mod-log says only what kind of page changed: a title may be for a higher level.
+  expect(JSON.stringify(calls)).not.toContain('For admins');
+  // Its words stay between the handbook and the owner's change log.
+  expect(JSON.stringify(calls.filter((x) => x.path === '/channels/22/messages'))).not.toContain('Some words');
 });
