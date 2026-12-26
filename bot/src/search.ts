@@ -38,48 +38,57 @@ export function near(x: string, y: string): boolean {
   return p.slice(1) === q.slice(1) || p.slice(1) === q || p === q.slice(1) || (p[0] === q[1] && p[1] === q[0] && p.slice(2) === q.slice(2));
 }
 
-const INDEX = ANSWERS.map((answer) => {
-  const w = new Map<string, number>();
-  const add = (text: string, weight: number) => { for (const x of words(text)) w.set(x, Math.max(w.get(x) ?? 0, weight)); };
-  add(answer.title, 1); add(answer.also, 0.9); add(answer.text, 0.35);
-  // Its title and each way of asking, as a set of words of their own.
-  const ways = [answer.title, ...answer.also.split(', ')].map((x) => new Set(words(x))).filter((x) => x.size);
-  return { answer, w, ways };
-});
-const SPREAD = new Map<string, number>();
-for (const { w } of INDEX) for (const [x, weight] of w) SPREAD.set(x, (SPREAD.get(x) ?? 0) + (weight >= 0.9 ? 1 : 0.25));
-const VOCABULARY = [...SPREAD.keys()];
-const rare = (x: string) => Math.log(1 + ANSWERS.length / (SPREAD.get(x) ?? 1));
+interface Index { list: { answer: Answer, w: Map<string, number>, ways: Set<string>[] }[]; spread: Map<string, number>; vocabulary: string[]; rare: (x: string) => number }
+function build(answers: Answer[]): Index {
+  const list = answers.map((answer) => {
+    const w = new Map<string, number>();
+    const add = (text: string, weight: number) => { for (const x of words(text)) w.set(x, Math.max(w.get(x) ?? 0, weight)); };
+    add(answer.title, 1); add(answer.also, 0.9); add(answer.text, 0.35);
+    // Its title and each way of asking, as a set of words of their own.
+    const ways = [answer.title, ...answer.also.split(', ')].map((x) => new Set(words(x))).filter((x) => x.size);
+    return { answer, w, ways };
+  });
+  const spread = new Map<string, number>();
+  for (const { w } of list) for (const [x, weight] of w) spread.set(x, (spread.get(x) ?? 0) + (weight >= 0.9 ? 1 : 0.25));
+  return { list, spread, vocabulary: [...spread.keys()], rare: (x) => Math.log(1 + answers.length / (spread.get(x) ?? 1)) };
+}
+/** The index of the list searched last: building it takes most of a search's time, so the usual one is built as the bot loads. */
+let last = { answers: ANSWERS, index: build(ANSWERS) };
+function indexOf(answers: Answer[]): Index {
+  if (last.answers !== answers) last = { answers, index: build(answers) };
+  return last.index;
+}
 
 export interface Found { answer: Answer; score: number }
 /** How alike the question and one way of asking are: 1 when both hold the same words. */
-function alike(asked: { x: string, sure: number }[], way: Set<string>): number {
+function alike(asked: { x: string, sure: number }[], way: Set<string>, rare: Index['rare']): number {
   let both = 0, all = 0;
   for (const { x, sure } of asked) { const n = sure ? rare(x) : 2; all += n; if (way.has(x)) both += n * sure; }
   for (const x of way) all += rare(x);
   return 2 * both / all;
 }
 /** The best fits, best first, 0 to 1: how much of the question the answer covers, and how close it comes to one way of asking. */
-export function search(question: string): Found[] {
+export function search(question: string, answers: Answer[]): Found[] {
+  const { list, spread, vocabulary, rare } = indexOf(answers);
   const asked = [...new Set(words(question))].slice(0, 40).map((x) => {
-    if (SPREAD.has(x)) return { x, sure: 1 };
-    const close = VOCABULARY.find((v) => near(x, v));
+    if (spread.has(x)) return { x, sure: 1 };
+    const close = vocabulary.find((v) => near(x, v));
     return close ? { x: close, sure: 0.8 } : { x, sure: 0 };
   });
   if (!asked.length) return [];
   // A word no answer knows counts against every answer, but less than a rare one that is known.
   const total = asked.reduce((n, { x, sure }) => n + (sure ? rare(x) : 2), 0);
-  return INDEX.map(({ answer, w, ways }) => ({
-    answer, score: 0.6 * asked.reduce((n, { x, sure }) => n + (w.get(x) ?? 0) * sure * rare(x), 0) / total + 0.4 * Math.max(...ways.map((way) => alike(asked, way)))
+  return list.map(({ answer, w, ways }) => ({
+    answer, score: 0.6 * asked.reduce((n, { x, sure }) => n + (w.get(x) ?? 0) * sure * rare(x), 0) / total + 0.4 * Math.max(...ways.map((way) => alike(asked, way, rare)), 0)
   }))
     .filter((f) => f.score > 0).sort((p, q) => q.score - p.score);
 }
 
 /** One answer when it clearly fits, else up to three to choose from, else nothing. */
-export function find(question: string): { answer?: Answer, maybe: Answer[] } {
+export function find(question: string, answers: Answer[] = ANSWERS): { answer?: Answer, maybe: Answer[] } {
   // "What does Pantheon do?" holds no other word to go by.
-  if (!words(question).length && /pantheon/i.test(question)) return { answer: ANSWERS.find((x) => x.id === 'what')!, maybe: [] };
-  const found = search(question), [best, second] = found;
+  if (!words(question).length && /pantheon/i.test(question)) return { answer: answers.find((x) => x.id === 'what'), maybe: [] };
+  const found = search(question, answers), [best, second] = found;
   if (!best) return { maybe: [] };
   if (best.score >= 0.5 && best.score - (second?.score ?? 0) >= 0.1) return { answer: best.answer, maybe: [] };
   return { maybe: found.filter((f) => f.score >= 0.25 && f.score >= best.score * 0.6).slice(0, 3).map((f) => f.answer) };
