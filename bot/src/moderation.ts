@@ -37,6 +37,8 @@ export function log(env: Env, now: number, title: string, lines: string[]): Prom
   return staffPost(env, env.CH_LOG, { embeds: [{ title, color: /: (ban|kick)\b(?! (ended|lifted))/.test(title) ? RED : GOLD, description: lines.join('\n'), timestamp: new Date(now).toISOString() }] }, now);
 }
 const whom = (a: Ask) => `**Who:** <@${a.target!.id}> (${a.target!.name}, ${a.target!.id})`;
+/** Someone's name in an answer. Discord shows a mention of a person outside the server as a bare number. */
+const named = (a: Ask) => a.target!.member ? `<@${a.target!.id}>` : `${a.target!.name} (${a.target!.id})`;
 const by = (a: Ask) => `**By:** <@${a.me.id}>`;
 const noLog = '\nI could not write this in mod-log: check my permissions there.';
 
@@ -112,7 +114,7 @@ async function ban(env: Env, a: Ask): Promise<string> {
   if (await banOf(env, id)) return 'They are already banned. To change how long, use /unban first.';
   const drop = () => env.DB.prepare('DELETE FROM bans WHERE user_id = ?').bind(id).run();
   return act(env, a, {
-    kind: 'ban', until, done: `Banned <@${id}> ${until ? `until ${when(until)}` : 'for good'}`,
+    kind: 'ban', until, done: `Banned ${named(a)} ${until ? `until ${when(until)}` : 'for good'}`,
     // Someone who is not in the server gets no message: the bot shares no server with them.
     told: a.target!.member ? `You were banned from the Pantheon server${until ? ` until ${when(until)}` : ''}.` : undefined,
     // Written before the ban: if the bot stops between the two, a ban meant to end still ends.
@@ -125,7 +127,7 @@ async function ban(env: Env, a: Ask): Promise<string> {
 async function unban(env: Env, a: Ask): Promise<string> {
   if (!(await banOf(env, a.target!.id))) return 'They are not banned.';
   return act(env, a, {
-    kind: 'ban lifted', done: `<@${a.target!.id}> can join again`,
+    kind: 'ban lifted', done: `${named(a)} can join again`,
     run: async (audit) => {
       await call(env, 'DELETE', banPath(env, a.target!.id), undefined, audit);
       await env.DB.prepare('DELETE FROM bans WHERE user_id = ?').bind(a.target!.id).run();
@@ -162,12 +164,12 @@ async function clear(env: Env, a: Ask): Promise<string> {
 async function history(env: Env, a: Ask): Promise<string> {
   const { results } = await env.DB.prepare('SELECT * FROM cases WHERE user_id = ? AND at > ? ORDER BY id DESC LIMIT 15').bind(a.target!.id, a.now - YEAR)
     .all<{ id: number, kind: string, reason: string, staff_id: string, at: number, void: number }>();
-  if (!results.length) return `Nothing about <@${a.target!.id}> in the last year.`;
+  if (!results.length) return `Nothing about ${named(a)} in the last year.`;
   const lines = results.map((c) => {
     const reason = c.reason.length > 60 ? `${c.reason.slice(0, 60)}...` : c.reason;
     return `${c.void ? '~~' : ''}**${c.id}** ${c.kind}, ${when(c.at, 'd')}, by <@${c.staff_id}>: ${reason}${c.void ? '~~ (struck out)' : ''}`;
   });
-  return `The newest about <@${a.target!.id}> (up to 15):\n${lines.join('\n')}`.slice(0, 2000);
+  return `The newest about ${named(a)} (up to 15):\n${lines.join('\n')}`.slice(0, 2000);
 }
 
 async function pardon(env: Env, a: Ask): Promise<string> {
