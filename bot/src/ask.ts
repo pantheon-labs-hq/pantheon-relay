@@ -14,7 +14,7 @@ import { getState } from './state';
  * Cloudflare's free plan stops at 10,000 neurons a day, about 9 a question. The bot stops far before that, so that the
  * model would cost nothing on a paid plan either.
  */
-export const NOTICE_WITH_AI = 6, QUESTIONS_A_DAY = 500, EACH_A_DAY = 30;
+export const NOTICE_WITH_AI = 7, QUESTIONS_A_DAY = 500, EACH_A_DAY = 30;
 const MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const RULES = `You sort questions about Pantheon, a planner app for the game Warframe. Below is a list of topics, each as "id: what it covers". \
 Reply with the id of the one topic that answers the question, and nothing else. Reply "none" when no topic answers it: when it is not about Pantheon, \

@@ -60,7 +60,7 @@ the bot say anything else. When the model is off, over its limit or in trouble, 
 - **Cost: none.** Cloudflare's free plan stops at its daily allowance and never bills. The bot also stops asking the model
   at 500 questions a day (30 a person), about half that allowance.
 - **Privacy:** the model gets the question, without a name or id. It is used only while the live privacy notice is
-  version 6 or newer. The bot stores no question.
+  version 7 or newer. The bot stores no question.
 - **After a Pantheon release,** check that the answers still match the guide, and change them here.
 
 ## Limits
