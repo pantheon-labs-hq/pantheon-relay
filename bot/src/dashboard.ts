@@ -3,7 +3,7 @@
 // from the dashboard's own page. What is changed is checked here, whatever the page sent, and written into the change
 // log and mod-log. Nothing secret is ever sent to the page.
 import { DAY, type Env } from './env';
-import { call, DiscordError, post } from './discord';
+import { call, DiscordError, madeAt, post } from './discord';
 import { addKnown, log, oneLine, why } from './moderation';
 import { CHANNELS, check, defaultOf, hidden, LIMITS, limit, nameOf, on, ROLES, SWITCHES, withSettings, type Channel, type LimitName, type Role, type SwitchName } from './settings';
 import { ANSWERS } from './answers';
@@ -64,7 +64,6 @@ async function numbers({ env, plain, now, url }: Ask): Promise<Response> {
 }
 
 /** When something with this id was made: Discord ids hold their own time. */
-const madeAt = (id: string) => Number(BigInt(id) >> 22n) + 1420070400000;
 interface Thread { id: string; parent_id: string; message_count?: number; applied_tags?: string[]; last_message_id?: string | null; thread_metadata?: { locked?: boolean, archived?: boolean } }
 /** The server as Discord describes it now. Shown and forgotten: nothing here is stored, and no post's title or words are passed on. */
 async function server({ env }: Ask): Promise<Response> {

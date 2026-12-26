@@ -62,6 +62,11 @@ for good works at once.
 | `/notify` | be mentioned for new versions, or stop |
 | right-click a message or a person > Apps > **Report to moderators** | sends it to the moderators' channel |
 
+The bot may write in every channel (`src/rights.ts`). Every ten minutes it looks for channels that keep its role out, new
+ones too, and adds an allow for its own role alone: see, write, embed, attach and read history. A private channel it can't
+see has to be opened by hand; the bot names those once in the admin room. No command takes a channel to write in, so
+players can't use this.
+
 By itself, the bot posts each new public release in the news channel, says there when the relay has been down for
 about 30 minutes and when it is back, and lifts timed bans.
 
@@ -159,7 +164,7 @@ days), open sign-ins as hashes with the owner's Discord id (12 hours), and the c
 6. Add the bot to the server, with the Application ID in place of APP_ID:
    `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=10187930954790`
 7. In Server Settings > Roles, drag the bot's role under Admin and over Moderator. Let its role see and write in the
-   moderators and mod-log channels, and write in news; in news also allow it "Mention @everyone, @here and All Roles",
+   moderators and mod-log channels, and in every other private one; in news also allow it "Mention @everyone, @here and All Roles",
    which Discord asks for before a bot may mention Release news.
 8. Its commands appear within 10 minutes.
 

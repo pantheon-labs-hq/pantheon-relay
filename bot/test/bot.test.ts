@@ -18,6 +18,7 @@ const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1
 interface Call { method: string; path: string; body: any; reason: string }
 let held: Map<string, string | null>;   // timeouts
 let calls: Call[], bans: Map<string, string>, refuse: (c: Call) => number | undefined, messages: object[];
+let channels: { id: string, name: string, type: number, parent_id?: string, permission_overwrites?: { id: string, type: number, allow: string, deny: string }[], last_message_id?: string }[], everyone: string;
 let guild: { premium_tier: number, features: string[], icon: string | null, splash: string | null, banner: string | null, roles: any[], stickers: { name: string }[] };
 let release: { tag: string, body: string }, apiOk: boolean, relayOk: boolean, noticeVersion: number;
 
@@ -33,7 +34,7 @@ beforeEach(async () => {
   calls = []; bans = new Map(); held = new Map(); refuse = () => undefined; messages = []; relayOk = true; where = { channel_id: '31', channel: { parent_id: '30' } };
   env.AI = undefined; env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();   // off unless a test plays them
   release = { tag: 'v0.1.9', body: 'x' }; apiOk = true; noticeVersion = 5;
-  let next = 5000;
+  let next = 5000; channels = []; everyone = String((1n << 38n) | 0x1CC00n);   // see, write, embed, attach, history
   guild = { premium_tier: 0, features: [], icon: 'today', splash: null, banner: null, roles: [{ id: '12' }, { id: '11', unicode_emoji: 'x' }], stickers: [] };
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === 'https://github.com/pantheon-labs-hq/pantheon/releases/latest') return new Response(null, { status: 302, headers: { Location: `https://github.com/pantheon-labs-hq/pantheon/releases/tag/${release.tag}` } });
@@ -52,12 +53,18 @@ beforeEach(async () => {
     if (c.method === 'GET' && path === '/channels/31') return Response.json({ id: '31', type: 11, parent_id: '30', owner_id: ids.player, applied_tags: ['1', '9'] });
     if (c.method === 'GET' && path === '/channels/30') return Response.json({ id: '30', type: 15, available_tags: [{ id: '1', name: 'Planned' }, { id: '2', name: 'Released' }, { id: '9', name: 'Mods' }] });
     if (c.method === 'GET' && path === '/channels/41') return Response.json({ id: '41', type: 15, available_tags: [{ id: '51', name: 'Open' }, { id: '52', name: 'Closed' }] });
+    if (path === '/guilds/1/members/900') return Response.json({ roles: ['900r'] });
     const m = /^\/guilds\/1\/members\/(\d+)$/.exec(path)?.[1], known = Object.keys(ids).find((k) => ids[k] === m);
     if (m && c.method === 'GET') return known && people[known] ? Response.json({ roles: people[known].roles, user: userOf(known), communication_disabled_until: held.get(m) ?? null }) : Response.json({ code: 10007 }, { status: 404 });
     if (m && c.method === 'PATCH') held.set(m, c.body.communication_disabled_until);
     if (path === `/users/${ids.gone}`) return Response.json(userOf('gone'));
     if (path === '/guilds/1' && c.method === 'PATCH') for (const k of Object.keys(c.body)) (guild as any)[k] = `h${next++}`;
     if (path === '/guilds/1') return Response.json(guild);
+    if (path === '/guilds/1/channels') return Response.json(channels);
+    if (path === '/guilds/1/roles') return Response.json([{ id: '1', name: '@everyone', position: 0, permissions: everyone }, { id: '900r', name: 'Pantheon', position: 5, permissions: '268435456', tags: { bot_id: '900' } }]);
+    if (path === '/channels/19' && c.method === 'GET') return Response.json(channels.find((x) => x.id === '19') ?? { id: '19' });
+    const put = /^\/channels\/(\w+)\/permissions\/900r$/.exec(path)?.[1];
+    if (put) { const at = channels.find((x) => x.id === put)!; at.permission_overwrites = [...(at.permission_overwrites ?? []).filter((o) => o.id !== '900r'), { id: '900r', ...c.body }]; return new Response(null, { status: 204 }); }
     if (path.startsWith('/guilds/1/roles/')) { const r = guild.roles.find((x) => path.endsWith(`/${x.id}`)); r.icon = `h${next++}`; return Response.json(r); }
     if (path.endsWith('/invites')) return Response.json({ code: 'made-up' });
     if (path === '/guilds/1/stickers') { guild.stickers.push({ name: c.body.name }); return Response.json({ id: String(next++) }); }
@@ -773,6 +780,39 @@ test('/sop and the button in staff news never show or name a section above the r
     for (const [id, n] of [['moderators', 2], ['admins', 3]] as const) expect(JSON.stringify((await press(who, 'sop', [id])).now).includes(`Words for ${id}`), `${who} ${id}`).toBe(n <= may);
     const opened = (await press(who, 'guide')).now; expect(opened.data.flags).toBe(64); expect(opened.data.components[0].components[0].options).toHaveLength(may);
   }
+});
+
+test('the bot lets its own role write in every channel it can see, and names the others once', async () => {
+  const VIEW = 1024, SEND = 2048, no = (id: string, deny: number, more: object[] = []) => ({ name: `c${id}`, id, type: 0, permission_overwrites: [{ id: '1', type: 0, allow: '0', deny: String(deny) }, ...more] as any[] });
+  channels = [
+    { id: '30', name: 'open', type: 0 }, no('19', SEND), { ...no('23', SEND), type: 15 },
+    no('20', SEND, [{ id: '900r', type: 0, allow: String(SEND | 131072), deny: '16384' }]),   // may write, but not embed
+    no('21', VIEW, [{ id: '900r', type: 0, allow: String(VIEW), deny: '0' }]), no('77', VIEW),
+    { ...no('60', SEND), type: 4 }, { ...no('61', SEND), parent_id: '60' }
+  ];
+  const puts = () => calls.filter((c) => c.method === 'PUT' && c.path.includes('/permissions/')).map((c) => [c.path.split('/')[2], c.path.split('/')[4], c.body]);
+  const allow = (n: number) => ({ type: 0, allow: String(n), deny: '0' });
+  await tick();
+  expect(puts()).toEqual([['60', '900r', allow(SEND)], ['19', '900r', allow(SEND)], ['23', '900r', allow(SEND)], ['20', '900r', allow(SEND | 131072 | 16384)]]);   // 61 follows its category
+  const told = () => did('POST', '/channels/43/messages').filter((c) => JSON.stringify(c.body).includes('fully use'));
+  expect(told()).toHaveLength(1); expect(told()[0].body.embeds[0].description).toContain('<#77>'); expect(told()[0].body.embeds[0].description).not.toContain('<#19>');
+  // Discord hands a category's change on; this made-up one doesn't, so 61 is next. Then there is nothing left to do or say.
+  calls = []; await tick(); expect(puts()).toEqual([['61', '900r', allow(SEND)]]); expect(told()).toEqual([]);
+  calls = []; await tick(); expect(puts()).toEqual([]); expect(told()).toEqual([]);
+  // A new channel is opened too; a refusal and a right the bot doesn't have are named instead.
+  channels.push(no('80', SEND)); refuse = (c) => c.method === 'PUT' && c.path.startsWith('/channels/80/') ? 403 : undefined;
+  calls = []; await tick(); expect(told()[0].body.embeds[0].description).toContain('<#80>');
+  refuse = () => undefined; everyone = String(BigInt(everyone) & ~32768n); calls = []; await tick();
+  expect(puts()).toEqual([['80', '900r', allow(SEND)]]); expect(told()[0].body.embeds[0].description).toContain('<#30>');
+});
+
+test('the line in welcome is written once, and not when somebody wrote there meanwhile', async () => {
+  const lines = () => did('POST', '/channels/19/messages').map((c) => c.body.content), at = Date.now(), idAt = (t: number) => String(BigInt(t - 1420070400000) << 22n);
+  const want = () => env.DB.prepare("INSERT OR REPLACE INTO state (k, v) VALUES ('welcome', ?)").bind(`wanted ${at}`).run();
+  await tick(); expect(lines()).toEqual([]);
+  channels = [{ id: '19', name: 'welcome', type: 0, last_message_id: idAt(at + 60_000) }]; await want(); await tick(); expect(lines()).toEqual([]);
+  channels[0].last_message_id = idAt(at - 60_000); await tick(); expect(lines()).toEqual([]);   // settled: written by hand
+  await want(); await tick(); await tick(); expect(lines()).toEqual(["🏛️ **Pantheon's website:** https://pantheon-labs-hq.com"]);
 });
 
 test('the invite and the widget wait until they are wanted, and are made once', async () => {

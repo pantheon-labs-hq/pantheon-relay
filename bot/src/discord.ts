@@ -28,6 +28,9 @@ export async function call<T = unknown>(env: Env, method: string, path: string, 
   }
 }
 
+/** When something was made: Discord's ids hold the time. */
+export const madeAt = (id: string): number => Number(BigInt(id) >> 22n) + 1420070400000;
+
 export interface Out { content?: string; embeds?: object[]; components?: object[]; users?: string[]; roles?: string[] }
 const shape = ({ users = [], roles = [], ...m }: Out) => ({ ...m, allowed_mentions: { users, roles } });
 
