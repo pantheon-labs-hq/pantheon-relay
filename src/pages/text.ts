@@ -1,15 +1,16 @@
-// The terms of use and the privacy notice (/terms, /privacy), version 8. Version 1 was approved on 2026-12-25;
+// The terms of use and the privacy notice (/terms, /privacy), version 9. Version 1 was approved on 2026-12-25;
 // version 2 says that a map tile's tileset is named with its planet, version 3 adds error reports,
 // version 4 names Tally and Google Sheets (the two forms for players; only the privacy notice's words change),
 // version 5 adds Pantheon's Discord server and its bot (bot/; again only the privacy notice),
 // version 7 names Gmail and reCAPTCHA for the two forms, and the bot's AI model (only the privacy notice; 6 was never published),
-// version 8 adds the staff's case posts, ban requests and monthly count on the Discord server (only the privacy notice).
+// version 8 adds the staff's case posts, ban requests and monthly count on the Discord server (only the privacy notice),
+// version 9 the website's box that shows who is online there (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 8;
+export const TERMS_VERSION = 9;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -298,6 +299,8 @@ identity on the relay.
 - **When the staff talk over a difficult case**, the bot opens a post in a private channel, with that person's Discord
   name and id, what it is about, and what the staff did about them in the last year.
 - **Each month**, the bot tells the server's admins how many actions each staff member took.
+- **Our website's Discord page** shows a box made by Discord, with who is online on the server: the name and picture
+  they use there. Discord gets your IP address when you open that page, as any website does.
 - **If you ask the bot a question**, an AI model at Cloudflare picks which of our written answers fits. It gets your
   question, but not your name or Discord id. Cloudflare does not keep the question or train on it, and neither does the
   bot. For two days, the bot keeps how many questions you asked.
