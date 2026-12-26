@@ -1,14 +1,16 @@
 // The owner's dashboard. It only shows and asks: every right and every value is checked by the bot (src/dashboard.ts).
-import { ago, bars, columnChart, dayName, empty, h, lineChart, meter, num, outside, postCard, table, time } from './parts.js';
+import { ago, bars, columnChart, dayName, empty, h, lineChart, meter, names, num, outside, postCard, table, time } from './parts.js';
+import { blanks, fill } from './blanks.js';
 
 const $ = (id) => document.getElementById(id);
 const page = $('page');
-let N, S, A, H, days = 30, serverProblem = '';   // the bot's numbers, the server as it is now, the answers
+let N, S, A, H, T, days = 30, serverProblem = '';   // the bot's numbers, the server as it is now, the answers, the handbook, the news templates
+names.channel = (id) => S?.channels.find((c) => c.id === id)?.name ?? 'channel';
 
 // ---- Talking to the bot ----
 class Problem extends Error {}
 async function api(path, body) {
-  const r = await fetch(`api/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}).catch(() => { throw new Problem('The bot did not answer. Check your connection.'); });
+  const r = await fetch(`api/${path}`, body ? body instanceof FormData ? { method: 'POST', body } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}).catch(() => { throw new Problem('The bot did not answer. Check your connection.'); });
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && path !== 'signin') { signInPage(); throw new Problem('You are signed out.'); }
   if (!r.ok) throw new Problem(data.problem ?? `The bot answered ${r.status}.`);
@@ -25,6 +27,7 @@ async function change(path, body, done = 'Saved') {
     await api(path, body);
     if (path === 'answer') A = undefined;
     if (path === 'handbook') H = undefined;
+    if (['news', 'template', 'draft'].includes(path)) T = undefined;
     N = await api(`numbers?days=${days}`);
     note(done); await draw(); return true;
   } catch (e) { note(e.message, true); return false; }
@@ -256,32 +259,128 @@ async function handbook() {
 }
 
 // ---- News and known problems ----
-let draft = null;
-function news() {
-  draft ??= { once: crypto.randomUUID(), title: '', text: '', label: '', link: '', mention: false };
-  const bind = (k, el) => { el.value = draft[k]; el.oninput = () => { draft[k] = el.value; show(); }; return el; };
-  const look = h('div'), show = () => look.replaceChildren(postCard(draft.title, draft.text)); show();
-  const editing = draft.sent, channel = S?.channels.find((c) => c.id === N.channels.find((x) => x.k === 'CH_NEWS').v)?.name ?? 'news';
-  const mention = h('input', { type: 'checkbox', checked: draft.mention, onchange: () => { draft.mention = mention.checked; } });
+let draft = null, everyDraft = '', wordsOpen = false;
+const WORDS = ['figure', 'title', 'text', 'label', 'link', 'mention'];
+const fresh = (more = {}) => ({ once: crypto.randomUUID(), figure: 'hermes', title: '', text: '', label: '', link: '', mention: false, fill: {}, template: null, draft: null, everyone: false, picture: null, about: '', ...more });
+const wordsOf = (d) => JSON.stringify([...WORDS.map((k) => d[k]), d.fill]);
+/** What would be sent: the words with every blank filled in. */
+function filled(d) {
+  const channel = (name) => S?.channels.find((c) => c.name === name || c.name.split('・').pop() === name)?.id;
+  const line = (s) => fill(s, d.fill, channel, true);
+  return { title: line(d.title), text: fill(d.text, d.fill, channel), label: line(d.label), link: line(d.link) };
+}
+const stillOpen = (d) => { const f = filled(d); return blanks(f.title, f.text, f.label, f.link); };
+
+/** Takes other words into the editor. Asks first when words nobody kept would be lost. */
+async function use(next) {
+  if (draft && wordsOf(draft) !== everyDraft && !(await confirmBox('Leave these words?', 'What you wrote is not kept. Cancel and press "Save as draft" to keep it.', 'Leave them'))) return;
+  if (draft?.picture) URL.revokeObjectURL(draft.picture.url);
+  draft = next; everyDraft = wordsOf(next); await draw(); $('write').scrollIntoView({ block: 'start' });
+}
+function templateList() {
+  const start = (x) => () => use(fresh({ ...Object.fromEntries(WORDS.map((k) => [k, x[k]])), template: x.id }));
+  return h('section', { class: 'card' }, h('h3', {}, 'Start from a template'), h('small', {}, 'Pick one, fill in its blanks, check how it looks, and post it.'),
+    Object.entries(T.groups).map(([g, name]) => h('div', { class: 'group' }, h('b', {}, name), h('div', { class: 'row' }, T.list.filter((x) => x.group === g).map((x) =>
+      h('button', { class: 'plain', 'aria-pressed': String(draft.template === x.id), onclick: start(x) }, x.name, x.own && h('span', { class: 'tag' }, 'yours'), x.changed && h('span', { class: 'tag' }, x.stale ? 'original is newer' : 'changed')))))),
+    h('div', { class: 'group' }, h('b', {}, 'Your own'), h('div', { class: 'row' }, h('button', { class: 'plain', onclick: () => use(fresh()) }, 'Empty post'))),
+    T.drafts.length > 0 && h('div', { class: 'group' }, h('b', {}, 'Drafts'), h('div', { class: 'row' }, T.drafts.map((d) => h('button', { class: 'plain', 'aria-pressed': String(draft.draft === d.id), onclick: () => use(fresh({ ...Object.fromEntries(WORDS.map((k) => [k, d[k]])), fill: { ...d.fill }, template: d.template || null, draft: d.id })) },
+      fill(d.title, d.fill, () => null, true) || 'Without a title', h('span', { class: 'tag' }, ago(d.at)))))));
+}
+/** The blanks as fields. They follow the words: a blank written into them gets its field at once. */
+function blankFields(show) {
+  const box = h('div', { class: 'blanks' }); let had;
+  const draw = () => {
+    const list = blanks(draft.title, draft.text, draft.label, draft.link), now = JSON.stringify(list);
+    if (now === had) return;
+    had = now; box.hidden = !list.length;
+    box.replaceChildren(h('h3', {}, 'Fill in the blanks'), ...list.filter((b) => b.kind !== 'channel').map((b) => {
+      const input = b.kind === 'time' ? h('input', { type: 'datetime-local' }) : h('textarea', { rows: 1, maxlength: 600 });
+      input.value = draft.fill[b.key] ?? ''; input.oninput = () => { draft.fill[b.key] = input.value; show(); };
+      if (b.kind !== 'time') input.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+      return field(b.name[0].toUpperCase() + b.name.slice(1), input, b.optional ? 'May stay empty: its line is left out.' : b.kind === 'time' ? 'In your time. Everyone sees it in their own.' : null);
+    }));
+    const gone = S ? list.filter((b) => b.kind === 'channel' && !filled({ ...draft, title: '', text: `{${b.key}}`, label: '', link: '' }).text.startsWith('<#')) : [];
+    if (gone.length) box.append(h('p', { class: 'bad mark' }, `The server has no channel called ${gone.map((b) => b.key).join(' or ')}. Change it in the words.`));
+    if (box.children.length === 1) box.hidden = true;
+  };
+  return { box, draw };
+}
+function saveTemplateBox() {
+  const name = h('input', { maxlength: T.longest.name }), group = h('select', {}, Object.entries(T.groups).map(([g, n]) => h('option', { value: g }, n)));
+  group.value = T.list.find((x) => x.id === draft.template)?.group ?? 'updates';
+  return confirmBox('Save as a new template', [h('p', {}, 'The words are kept with their blanks open.'), field('Name', name), field('Group', group)], 'Save it').then((yes) => yes && { name: name.value, group: group.value });
+}
+async function keepDraft() {
+  try {
+    const { id } = await api('draft', { ...Object.fromEntries(WORDS.map((k) => [k, draft[k]])), fill: draft.fill, template: draft.template, id: draft.draft, do: 'save' });
+    draft.draft = id; everyDraft = wordsOf(draft); T = undefined; note(draft.picture ? 'Draft saved, without the picture' : 'Draft saved'); await draw();
+  } catch (e) { note(e.message, true); }
+}
+
+async function news() {
+  T ??= await api('templates');
+  if (!draft) { draft = fresh(); everyDraft = wordsOf(draft); }
+  const editing = draft.sent, now = T.list.find((x) => x.id === draft.template), look = h('div'), left = h('p', { class: 'left', role: 'status' });
+  const channel = S?.channels.find((c) => c.id === N.channels.find((x) => x.k === 'CH_NEWS').v)?.name ?? 'news';
   const reach = S?.roles.find((r) => r.id === N.roles.find((x) => x.k === 'ROLE_NEWS').v)?.held;
+  const view = () => { const f = filled(draft); return postCard(f.title, f.text, { figure: draft.figure, label: f.label, picture: draft.picture?.url, about: draft.about, ping: editing ? null : draft.everyone ? '@everyone' : draft.mention ? '@Release news' : null }); };
+  const show = () => {
+    const more = stillOpen(draft), missing = more.map((b) => (b.kind === 'channel' ? b.key : b.name)); fields.draw(); look.replaceChildren(view());
+    go.disabled = more.length > 0 || !draft.title.trim() || !draft.text.trim();
+    left.textContent = missing.length ? `Still to fill in: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? ` and ${missing.length - 4} more` : ''}.` : '';
+    if (keep) keep.hidden = WORDS.every((k) => draft[k] === now[k]);
+  };
+  const fields = blankFields(show);
+  const bind = (k, el) => { el.value = draft[k]; el.oninput = () => { draft[k] = el.value; show(); }; return el; };
+  const check = (k, text, more) => { const box = h('input', { type: 'checkbox', checked: draft[k], onchange: () => { draft[k] = box.checked; if (box.checked) more?.(); show(); } }); return [box, h('label', { class: 'check' }, box, text)]; };
+  const [mention, mentionRow] = check('mention', 'Mention Release news', () => { draft.everyone = everyone.checked = false; });
+  const [everyone, everyoneRow] = check('everyone', 'Notify everyone on the server (@everyone)', () => { draft.mention = mention.checked = false; });
+  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', onchange: () => {
+    const f = file.files[0]; if (!f) return;
+    if (f.size > 8e6) { file.value = ''; note('The picture can have 8 MB.', true); return; }
+    if (draft.picture) URL.revokeObjectURL(draft.picture.url);
+    draft.picture = { file: f, url: URL.createObjectURL(f) }; void draw();
+  } });
   const send = press(async () => {
+    const f = filled(draft), all = draft.everyone && !editing;
     const m = draft.mention && !editing ? ` It mentions Release news${reach ? ` (${num(reach)} ${reach === 1 ? 'person' : 'people'})` : ''}.` : '';
-    if (!(await confirmBox(editing ? 'Change this post?' : `Post in #${channel}?`, [h('p', {}, editing ? 'Everyone sees the new words at once.' : `Everyone on the server sees it at once.${m}`), postCard(draft.title, draft.text)], editing ? 'Change it' : 'Post it'))) return;
-    const { sent, ...body } = draft;
-    const before = draft; draft = null;
-    if (!(await change('news', { ...body, do: editing ? 'edit' : 'send' }, editing ? 'Post changed' : 'Posted'))) draft = before;
+    if (!(await confirmBox(editing ? 'Change this post?' : `Post in #${channel}?`, [h('p', {}, editing ? 'Everyone sees the new words at once.' : `Everyone on the server sees it at once.${m}`), view()], editing ? 'Change it' : 'Post it'))) return;
+    if (all && !(await confirmBox('Notify everyone?', h('p', {}, `This sends a notification to ${S ? `all ${num(S.members)} members` : 'every member'}, whatever they are doing. It can't be taken back. Use it only when people have to act or can't use Pantheon.`), 'Notify everyone', true))) return;
+    const body = { once: draft.once, do: editing ? 'edit' : 'send', ...f, figure: draft.figure, mention: draft.mention, everyone: all, template: draft.template, draft: draft.draft, pictureAbout: draft.about };
+    let data = body;
+    if (draft.picture) { data = new FormData(); data.set('post', JSON.stringify(body)); data.set('picture', draft.picture.file); }
+    const before = [draft, everyDraft]; draft = null;
+    if (!(await change('news', data, editing ? 'Post changed' : 'Posted'))) { [draft, everyDraft] = before; await draw(); }
   });
+  const template = (step, done, more = {}) => change('template', { id: draft.template, do: step, ...more }, done);
+  const words = () => Object.fromEntries(WORDS.map((k) => [k, draft[k]]));
+  const keep = now && h('button', { class: 'plain', onclick: press(async () => { if (await template('save', 'Template changed', words())) everyDraft = wordsOf(draft); }) }, 'Save to this template');
+  const go = h('button', { onclick: send }, editing ? 'Change it...' : 'Post it...');
+  const figure = h('select', { onchange: () => { draft.figure = figure.value; show(); } }, T.figures.map((f) => h('option', { value: f }, f[0].toUpperCase() + f.slice(1)))); figure.value = draft.figure;
   const newText = h('input', { maxlength: 200, placeholder: 'In one line', 'aria-label': 'New known problem' });
-  return [
-    heading('News and known problems'),
-    h('section', { class: 'split' }, h('div', { class: 'card' }, h('h3', {}, editing ? 'Change a post' : 'Write a post'),
-      field('Title', bind('title', h('input', { maxlength: 200 }))), field('Words', bind('text', h('textarea', { maxlength: 3500, rows: 8 })), '## makes a title, - a list, **bold**, -# small print, [words](address) a link.'),
-      !editing && [h('div', { class: 'pair' }, field('Button, if any', bind('label', h('input', { maxlength: 80, placeholder: 'Words on it' }))), field('Its address', bind('link', h('input', { type: 'url', placeholder: 'https://' })))),
-        h('label', { class: 'check' }, mention, 'Mention Release news')],
-      h('div', { class: 'row end' }, editing && h('button', { class: 'plain', onclick: () => { draft = null; draw(); } }, 'Cancel'), h('button', { onclick: send }, editing ? 'Change it...' : 'Post it...'))),
-    h('div', {}, h('div', { class: 'card' }, h('h3', {}, 'How it will look'), look),
+  const parts = [
+    heading('News and known problems'), templateList(),
+    h('section', { class: 'split', id: 'write' }, h('div', { class: 'card' }, h('h3', {}, editing ? 'Change a post' : now ? now.name : 'Write a post'), now?.about && !editing && h('p', { class: 'dim' }, now.about),
+      now?.stale && !editing && h('p', { class: 'bad mark' }, 'The original was updated after you changed this template. Yours is still used.'),
+      fields.box,
+      h('details', { class: 'words', open: wordsOpen || !now || editing, ontoggle: (e) => { if (now && !editing) wordsOpen = e.currentTarget.open; } }, h('summary', {}, 'Title, words and button'),
+      field('Title', bind('title', h('input', { maxlength: 200 }))), field('Words', bind('text', h('textarea', { maxlength: 3500, rows: 12 })), '- a list, **bold**, ## a title, -# small print, [words](address) a link. {what happened} makes a blank, {what happened?} one that may stay empty, {time: it starts} a time, {#help} a channel.'),
+      field('Figure before the title', figure),
+      !editing && [h('div', { class: 'pair' }, field('Button, if any', bind('label', h('input', { maxlength: 80, placeholder: 'Words on it' }))), field('Its address', bind('link', h('input', { type: 'url', placeholder: 'https://' }))))]),
+      !editing && [
+        field('Picture, if any', file, 'PNG, JPG, GIF or WebP, up to 8 MB. Pictures are not kept in drafts.'),
+        draft.picture && [field('What the picture shows', bind('about', h('input', { maxlength: 300 })), 'Read aloud to people who can\'t see it.'), h('div', { class: 'field' }, h('button', { class: 'plain', onclick: () => { URL.revokeObjectURL(draft.picture.url); draft.picture = null; draft.about = ''; void draw(); } }, 'Take the picture out'))],
+        mentionRow, now?.everyone && [everyoneRow, h('small', {}, 'Off unless you switch it on. It asks once more before it goes out.')]],
+      editing && h('p', { class: 'dim' }, 'Its picture and its button, if it has them, stay as they are.'), left,
+      h('div', { class: 'row' }, go, editing ? h('button', { class: 'plain', onclick: () => { draft = null; void draw(); } }, 'Cancel') : [
+        h('button', { class: 'plain', onclick: press(keepDraft) }, draft.draft ? 'Save the draft' : 'Save as draft'),
+        draft.draft && h('button', { class: 'danger', onclick: press(async () => { if (await confirmBox('Delete this draft?', 'Nothing was posted from it.', 'Delete', true)) { const id = draft.draft; draft = null; await change('draft', { id, do: 'delete' }, 'Draft deleted'); } }) }, 'Delete the draft')]),
+      !editing && h('div', { class: 'row templates' }, keep, h('button', { class: 'plain', onclick: press(async () => { const x = await saveTemplateBox(); if (x && await change('template', { id: null, do: 'save', ...words(), ...x }, 'Template added')) everyDraft = wordsOf(draft); }) }, 'Save as a new template...'),
+        now?.changed && h('button', { class: 'plain', onclick: press(async () => { if (await confirmBox('Put the original back?', 'Your version of this template is deleted, and the words here start again from the original.', 'Put it back')) { draft = null; await resetTemplate(now.id, 'The original is back'); } }) }, 'Put the original back'),
+        now?.own && h('button', { class: 'danger', onclick: press(async () => { if (await confirmBox('Delete this template?', now.name, 'Delete', true)) { draft = null; await resetTemplate(now.id, 'Template deleted'); } }) }, 'Delete this template'))),
+    h('div', {}, h('div', { class: 'card stay' }, h('h3', {}, 'How it will look'), look),
       h('div', { class: 'card', id: 'sent' }, h('h3', {}, 'Your latest posts'), N.news.length ? table(['Title', 'Posted', ''], N.news.map((p) => [p.title, p.sent ? ago(p.at) : 'not confirmed: look in Discord', h('div', { class: 'row' },
-        p.sent ? h('button', { class: 'plain', onclick: () => { draft = { once: p.once, title: p.title, text: p.text, label: '', link: '', sent: true }; draw(); scrollTo(0, 0); } }, 'Change') : null,
+        p.sent ? h('button', { class: 'plain', onclick: () => use(fresh({ once: p.once, title: p.title, text: p.text, figure: p.figure, sent: true })) }, 'Change') : null,
         h('button', { class: 'danger', onclick: press(async () => { if (await confirmBox('Delete this post?', p.sent ? 'It disappears from Discord for everyone.' : 'This only takes the line off this list.', 'Delete', true)) await change('news', { once: p.once, do: 'delete' }, 'Post deleted'); }) }, 'Delete'))])) : empty('Nothing posted from here yet.')))),
     h('section', { class: 'card' }, h('h3', {}, 'Known problems'), h('small', {}, 'Shown to everyone who uses /status, at most 8.'),
       N.known.map((k) => { const input = h('input', { value: k.text, maxlength: 200, 'aria-label': `Known problem ${k.id}`, oninput: () => { save.hidden = input.value === k.text; } });
@@ -289,7 +388,10 @@ function news() {
         return h('div', { class: 'set' }, input, h('div', { class: 'act' }, save, h('button', { class: 'danger', onclick: press(() => change('known', { do: 'remove', id: k.id }, 'Removed')) }, 'Remove'))); }),
       N.known.length < 8 && h('div', { class: 'set' }, newText, h('div', { class: 'act' }, h('button', { onclick: press(() => change('known', { do: 'add', text: newText.value }, 'Added')) }, 'Add'))))
   ];
+  show();
+  return parts;
 }
+const resetTemplate = (id, done) => change('template', { id, do: 'reset' }, done);
 
 function log() {
   return [heading('Change log', h('button', { class: 'plain', onclick: press(() => signOut(true)) }, `Sign out everywhere (${N.signins})`)),
@@ -313,7 +415,7 @@ async function draw() {
 }
 async function signOut(all) { try { await api('signout', { all }); } catch { /* signed out already */ } signInPage(); }
 function signInPage(problem) {
-  $('nav').hidden = $('out').hidden = true; N = S = A = H = undefined;
+  $('nav').hidden = $('out').hidden = true; N = S = A = H = T = undefined;
   page.replaceChildren(h('div', { class: 'card signin' }, h('h2', {}, 'Sign in from Discord'), problem && h('p', { class: 'bad mark' }, problem),
     h('p', {}, 'On the Pantheon server, use ', h('b', {}, '/dashboard'), '. Only the server\'s owner gets a link. It works once, for 5 minutes, and signs you in for 12 hours.')));
 }

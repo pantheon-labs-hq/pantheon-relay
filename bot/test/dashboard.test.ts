@@ -10,6 +10,9 @@ import { ANSWERS } from '../src/answers';
 import { answersNow } from '../src/replies';
 import { everyTenMinutes } from '../src/watch';
 import { reopen } from '../src/limits';
+import { TEMPLATES, LONGEST, blankIn } from '../src/templates';
+// @ts-expect-error The page's own script, which has no types.
+import { blanks, fill } from '../assets/dashboard/blanks.js';
 
 const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1], TEST_SIGN_KEY: string };
 const SITE = 'https://bot.test', OWNER = '101';
@@ -22,13 +25,13 @@ const roles = [{ id: '1', name: '@everyone', position: 0, permissions: '1024' },
 
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'settings', 'answers', 'counts', 'sizes', 'signins', 'changes', 'news', 'staff_docs']) await env.DB.exec(`DELETE FROM ${t}`);
+  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'settings', 'answers', 'counts', 'sizes', 'signins', 'changes', 'news', 'news_kept', 'staff_docs']) await env.DB.exec(`DELETE FROM ${t}`);
   calls = []; owner = OWNER; status = () => 200; env.AI = undefined; env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();
   let next = 5000;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (!url.startsWith('https://discord.com/api/v10')) return url === env.RELAY_INFO ? Response.json({ termsVersion: 7 }) : new Response(null, { status: 302, headers: { Location: 'https://github.com/pantheon-labs-hq/pantheon/releases/tag/v0.1.9' } });
     const path = url.slice('https://discord.com/api/v10'.length), method = init.method!;
-    calls.push({ method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
+    calls.push({ method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body instanceof FormData && init.body.has('payload_json') ? { ...JSON.parse(init.body.get('payload_json') as string), file: init.body.get('files[0]') } : undefined });
     if (status(path, method) !== 200) return Response.json({ code: 1 }, { status: status(path, method) });
     if (path.startsWith('/guilds/1?') || path === '/guilds/1') return Response.json({ name: 'Pantheon', owner_id: owner, premium_tier: 0, features: [], roles: [], approximate_member_count: 40, approximate_presence_count: 9, premium_subscription_count: 1 });
     if (path === '/guilds/1/channels') return Response.json(channels);
@@ -59,8 +62,8 @@ const settings = async () => withSettings(env);
 
 test('nothing is given or changed without a sign-in', async () => {
   for (const c of ['', '__Host-dashboard=', `__Host-dashboard=${'A'.repeat(43)}`, "__Host-dashboard=' OR 1=1 --"]) {
-    for (const p of ['numbers', 'server', 'answers', 'handbook', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
-    for (const p of ['setting', 'known', 'answer', 'news', 'handbook', 'signout']) expect((await post(p, {}, { Cookie: c })).status, p).toBe(401);
+    for (const p of ['numbers', 'server', 'answers', 'handbook', 'templates', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
+    for (const p of ['setting', 'known', 'answer', 'news', 'template', 'draft', 'handbook', 'signout']) expect((await post(p, {}, { Cookie: c })).status, p).toBe(401);
   }
   expect(calls).toEqual([]);
 });
@@ -215,6 +218,89 @@ test('news: posted once whatever is pressed, mentions only when asked, can be ch
   expect((await post('news', { ...body, once: again }, { Cookie })).status).toBe(502);
   status = () => 200;
   expect((await post('news', { ...body, once: again }, { Cookie })).status).toBe(200);   // a refused post can be sent again
+});
+
+test('news templates: every one can be filled in and sent, and nothing goes out with an open blank', async () => {
+  const Cookie = await enter(), channel = () => '23';
+  for (const [id, x] of Object.entries(TEMPLATES)) {
+    const open = blanks(x.title, x.text, x.label, x.link), all = Object.fromEntries(open.map((b: { key: string, kind: string }) => [b.key, b.kind === 'time' ? '2027-01-02T20:00' : 'Some words']));
+    const needed = Object.fromEntries(open.filter((b: { optional?: boolean }) => !b.optional).map((b: { key: string }) => [b.key, all[b.key]]));
+    expect(blankIn(x.title, x.text), id).toBeTruthy();
+    for (const values of [all, needed]) {
+      const title = fill(x.title, values, channel, true), text = fill(x.text, values, channel);
+      expect(blankIn(title, text, x.label, x.link), id).toBeUndefined();
+      expect((await post('news', { once: crypto.randomUUID(), do: 'send', title, text, label: x.label, link: x.link, figure: x.figure }, { Cookie })).status, id).toBe(200);
+    }
+    expect(x.name.length <= LONGEST.name && /^(updates|notices|warnings|thanks|community)$/.test(x.group), id).toBe(true);
+  }
+  const before = calls.length;
+  for (const more of [{ title: 'Hello {name}' }, { text: 'Until {time: it ends}' }, { label: 'Go', link: 'https://x.test/{page}' }]) {
+    const r = await post('news', { once: crypto.randomUUID(), do: 'send', title: 'Hello', text: 'Words', ...more }, { Cookie });
+    expect([r.status, (await r.json<{ problem: string }>()).problem.startsWith('Fill in {')]).toEqual([400, true]);
+  }
+  expect(calls.length).toBe(before);
+});
+
+test('blanks: an empty optional one takes its line along, times and channels become Discord\'s own', () => {
+  const at = Math.floor(new Date('2027-01-02T20:00').getTime() / 1000);
+  expect(fill('- **A:** {a}\n- **B:** {b?}\n\n{c?}\n\nAt {time: t} in {#help}', { a: ' one\ntwo ', 'time: t': '2027-01-02T20:00' }, () => '23')).toBe(`- **A:** one two\n\nAt <t:${at}:F> in <#23>`);
+  expect(fill('{a} and {#gone}', { a: '{b}' }, () => undefined)).toBe('{b} and {#gone}');   // a value is not read for blanks, and stays refused
+  expect(fill('{time: t}', { 'time: t': 'soon' }, () => '')).toBe('{time: t}');
+});
+
+test('news: everyone is notified only by an outage or a security message, and only when asked', async () => {
+  const Cookie = await enter(), send = (more: object) => post('news', { once: crypto.randomUUID(), do: 'send', title: 'Hello', text: 'Words', ...more }, { Cookie });
+  const sent = () => calls.filter((c) => c.method === 'POST' && c.path === '/channels/20/messages').map((c) => c.body);
+  for (const template of [undefined, 'version', 'own-12345678', 'toString', '__proto__']) expect((await send({ everyone: true, template })).status).toBe(400);
+  expect(sent()).toEqual([]);
+  await send({ template: 'security', mention: false }); await send({ template: 'security', everyone: 'true' }); await send({ template: 'security', everyone: true, mention: true });
+  expect(sent().map((b) => [b.content, b.allowed_mentions])).toEqual([[undefined, { users: [], roles: [] }], [undefined, { users: [], roles: [] }], ['@everyone', { parse: ['everyone'], users: [], roles: [] }]]);
+  expect(Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].everyone)).toEqual(['broken', 'security']);
+});
+
+test('templates and drafts: changed, put back, added, limited, and a draft goes with its post', async () => {
+  const Cookie = await enter(), words = { figure: 'owl', title: 'Hi {name}', text: 'Words {x?}', label: '', link: '', mention: true };
+  const list = async () => (await get('templates', Cookie)).json<{ list: any[], drafts: any[] }>(), save = (path: string, b: object) => post(path, { do: 'save', ...words, ...b }, { Cookie });
+  await save('template', { id: 'rule', name: 'Other', group: 'thanks' });
+  expect((await list()).list.find((x) => x.id === 'rule')).toMatchObject({ title: 'Hi {name}', name: 'Rule reminder', group: 'warnings', changed: true, stale: false, mention: true });
+  await post('template', { id: 'rule', do: 'reset' }, { Cookie });
+  expect((await list()).list.find((x) => x.id === 'rule')).toMatchObject({ title: TEMPLATES.rule.title, changed: false });
+  expect((await save('template', { id: 'constructor' })).status).toBe(400);
+  expect((await save('template', { id: null, name: 'Mine', group: 'nowhere' })).status).toBe(400);
+  const { id } = await (await save('template', { id: null, name: 'Mine', group: 'notices' })).json<{ id: string }>();
+  expect((await list()).list.at(-1)).toMatchObject({ id, name: 'Mine', own: true, group: 'notices' });
+  await post('template', { id, do: 'reset' }, { Cookie });
+  expect((await list()).list.some((x) => x.own)).toBe(false);
+
+  const made = await (await save('draft', { id: null, template: 'rule', fill: { name: 'you' } })).json<{ id: string }>();
+  await save('draft', { id: made.id, title: 'Better' });
+  expect((await list()).drafts).toMatchObject([{ id: made.id, title: 'Better' }]);
+  expect((await rows("SELECT * FROM changes WHERE what LIKE '%draft%'"))).toEqual([]);
+  await post('news', { once: crypto.randomUUID(), do: 'send', title: 'Hello', text: 'Words', draft: made.id }, { Cookie });
+  expect((await list()).drafts).toEqual([]);
+  const all = await Promise.all(Array.from({ length: 22 }, () => save('draft', { id: null })));
+  expect(all.filter((r) => r.status === 200)).toHaveLength(20);
+  await env.DB.exec("UPDATE news_kept SET at = 0 WHERE kind = 'draft'"); await save('template', { id: 'rule' }); await env.DB.exec("UPDATE news_kept SET at = 0");
+  await everyTenMinutes(env, Date.now());
+  expect(await rows('SELECT id FROM news_kept')).toEqual([{ id: 'rule' }]);   // old drafts go, templates stay
+});
+
+test('news with a picture: only a real picture, and it stays when the words change', async () => {
+  const Cookie = await enter(), once = crypto.randomUUID();
+  const send = (bytes: number[], origin = SITE, more = {}) => {
+    const form = new FormData(); form.set('post', JSON.stringify({ once, do: 'send', title: 'Hello', text: 'Words', pictureAbout: 'A map', ...more })); form.set('picture', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'x.html');
+    const r = new Request(SITE, { method: 'POST', body: form });
+    return r.arrayBuffer().then((b) => fetchIt('/dashboard/api/news', { method: 'POST', body: b, headers: { 'Content-Type': r.headers.get('Content-Type')!, 'Content-Length': String(b.byteLength), Origin: origin, Cookie } }));
+  };
+  const png = [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0];
+  expect((await send([...'<svg onload=1>'].map((c) => c.charCodeAt(0)))).status).toBe(400);
+  expect((await send(png, 'https://evil.test')).status).toBe(403);
+  expect((await send(png)).status).toBe(200);
+  const sent = calls.find((c) => c.path === '/channels/20/messages')!.body;
+  expect(sent).toMatchObject({ embeds: [{ image: { url: 'attachment://picture.png' } }], attachments: [{ id: 0, filename: 'picture.png', description: 'A map' }] });
+  expect(sent.file).toMatchObject({ name: 'picture.png', type: 'image/png', size: 12 });
+  await post('news', { once, do: 'edit', title: 'Hello', text: 'Better words' }, { Cookie });
+  expect(calls.find((c) => c.method === 'PATCH')!.body.embeds[0]).toMatchObject({ description: 'Better words', image: { url: 'attachment://picture.png' } });
 });
 
 test('known problems: at most 8, and /status words can be corrected', async () => {

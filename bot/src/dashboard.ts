@@ -3,12 +3,13 @@
 // from the dashboard's own page. What is changed is checked here, whatever the page sent, and written into the change
 // log and mod-log. Nothing secret is ever sent to the page.
 import { DAY, type Env } from './env';
-import { call, DiscordError, madeAt, post } from './discord';
+import { call, DiscordError, madeAt, post, type Picture } from './discord';
 import { addKnown, log, oneLine, why } from './moderation';
 import { CHANNELS, check, defaultOf, hidden, LIMITS, limit, nameOf, on, ROLES, SWITCHES, withSettings, type Channel, type LimitName, type Role, type SwitchName } from './settings';
 import { ANSWERS } from './answers';
 import { edits, isLink, isOriginal, LONGEST, merge, MOST, print, readAnswer, saveEdit, type Edit } from './replies';
 import * as handbook from './handbook';
+import * as templates from './templates';
 import { NO_COOKIE, open, signedIn, signOut } from './signin';
 import { getState } from './state';
 import { failed } from './metrics';
@@ -47,7 +48,7 @@ async function numbers({ env, plain, now, url }: Ask): Promise<Response> {
     all('SELECT at, what, old, new FROM changes ORDER BY id DESC LIMIT 100'),
     all<{ k: string, v: string }>("SELECT k, v FROM state WHERE k IN ('release', 'relay', 'notice', 'ran')"),
     all<{ k: string, n: number }>("SELECT k, n FROM uses WHERE day = ? AND k IN ('players', 'staff', 'reports', 'ask')", today),
-    all('SELECT once, title, text, at, message_id IS NOT NULL AS sent FROM news ORDER BY at DESC LIMIT 10'),
+    all('SELECT once, title, text, figure, picture, at, message_id IS NOT NULL AS sent FROM news ORDER BY at DESC LIMIT 10'),
     all("SELECT COUNT(*) AS n FROM signins WHERE kind = 'open' AND until > ?", now)
   ]);
   const setting = (k: string, x: { name: string, about: string }, v: unknown) => ({ k, name: x.name, about: x.about, v });
@@ -175,12 +176,24 @@ async function setAnswer(a: Ask): Promise<Response> {
   return reply({ ok: true, id });
 }
 
-const newsCard = (title: string, text: string) => card(`${FIGURE.hermes} ${title}`, text);
+/** Discord shows a post's picture from the file that came with it, also after the words are changed. */
+const newsCard = (figure: unknown, title: string, text: string, picture?: string | null) =>
+  card(`${FIGURE[templates.figureOf(figure)]} ${title}`, text, picture ? { image: { url: `attachment://${picture}` } } : {});
+const LARGEST_PICTURE = 8_000_000;
+/** The picture sent along, known by its first bytes and not by what it calls itself. */
+async function readPicture(v: unknown, about: unknown): Promise<Picture | string | undefined> {
+  if (v === undefined) return undefined;
+  if (!(v instanceof Blob) || v.size > LARGEST_PICTURE) return 'The picture can have 8 MB.';
+  const start = String.fromCharCode(...new Uint8Array(await v.slice(0, 12).arrayBuffer()));
+  const [end, type] = start.startsWith('\x89PNG\r\n') ? ['png', 'image/png'] : start.startsWith('\xff\xd8\xff') ? ['jpg', 'image/jpeg'] : /^GIF8[79]a/.test(start) ? ['gif', 'image/gif'] : /^RIFF[^]{4}WEBP/.test(start) ? ['webp', 'image/webp'] : [];
+  if (!end) return 'The picture has to be a PNG, JPG, GIF or WebP file.';
+  return { name: `picture.${end}`, about: oneLine(String(about ?? '')).slice(0, 300), file: new Blob([v], { type }) };
+}
 async function setNews(a: Ask): Promise<Response> {
   const { env, body, now } = a, once = String(body.once ?? '');
   if (!/^[0-9a-f-]{36}$/.test(once)) return no('Reload the page and try again.');
   const title = oneLine(String(body.title ?? '')), text = String(body.text ?? '').replace(/\r\n/g, '\n').trim();
-  const row = await env.DB.prepare('SELECT message_id, channel_id, title, text FROM news WHERE once = ?').bind(once).first<{ message_id: string | null, channel_id: string, title: string, text: string }>();
+  const row = await env.DB.prepare('SELECT message_id, channel_id, title, text, figure, picture FROM news WHERE once = ?').bind(once).first<{ message_id: string | null, channel_id: string, title: string, text: string, figure: string, picture: string | null }>();
   const at = row && `/channels/${row.channel_id}/messages/${row.message_id}`;
   if (body.do === 'delete') {
     if (!row) return no('That post is gone. Reload the page.');
@@ -191,11 +204,13 @@ async function setNews(a: Ask): Promise<Response> {
   }
   if (title.length < 3 || title.length > 200) return no('The title needs 3 to 200 characters.');
   if (text.length < 3 || text.length > 3500) return no('The post needs 3 to 3,500 characters.');
+  const blank = templates.blankIn(title, text, String(body.label ?? ''), String(body.link ?? ''));
+  if (blank) return no(`Fill in ${blank} first, or take it out of the words.`);
   if (body.do === 'edit') {
     if (!row?.message_id) return no('That post is gone. Reload the page.');
     // Its button, if it has one, stays: a part that is not sent is left as it is.
-    await call(env, 'PATCH', at!, { embeds: [newsCard(title, text)] });
-    await env.DB.prepare('UPDATE news SET title = ?, text = ? WHERE once = ?').bind(title, text, once).run();
+    await call(env, 'PATCH', at!, { embeds: [newsCard(body.figure ?? row.figure, title, text, row.picture)] });
+    await env.DB.prepare('UPDATE news SET title = ?, text = ?, figure = ? WHERE once = ?').bind(title, text, templates.figureOf(body.figure ?? row.figure), once).run();
     await changed(a, `News post changed: ${title}`, row.text, text);
     return reply({ ok: true });
   }
@@ -203,19 +218,27 @@ async function setNews(a: Ask): Promise<Response> {
   if (!env.CH_NEWS) return no('Pick a news channel first, under Settings.');
   const label = oneLine(String(body.label ?? '')), link = String(body.link ?? '').trim();
   if ((label || link) && (!label || label.length > 80 || !isLink(link))) return no('A button needs words (up to 80 characters) and an address that starts with https://.');
+  const everyone = body.everyone === true, figure = templates.figureOf(body.figure);
+  if (everyone && !templates.canPingAll(body.template)) return no('Only a security message or an outage can notify everyone.');
+  const picture = await readPicture(body.picture, body.pictureAbout);
+  if (typeof picture === 'string') return no(picture);
   // Written down before it is sent: pressing the button twice, or a repeat after a lost answer, posts nothing twice.
-  const mine = await env.DB.prepare('INSERT OR IGNORE INTO news (once, channel_id, title, text, at) VALUES (?, ?, ?, ?, ?)').bind(once, env.CH_NEWS, title, text, now).run();
+  const mine = await env.DB.prepare('INSERT OR IGNORE INTO news (once, channel_id, title, text, at, figure, picture) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(once, env.CH_NEWS, title, text, now, figure, picture?.name ?? null).run();
   if (!mine.meta.changes) return no('This post was already sent. Look in the news channel.');
-  const mention = body.mention === true && env.ROLE_NEWS ? env.ROLE_NEWS : null;
+  const mention = !everyone && body.mention === true && env.ROLE_NEWS ? env.ROLE_NEWS : null;
   try {
-    const m = await post(env, env.CH_NEWS, { content: mention ? `<@&${mention}>` : undefined, roles: mention ? [mention] : [], embeds: [newsCard(title, text)], components: label ? linkButtons([label, link]) : undefined });
+    const m = await post(env, env.CH_NEWS, {
+      content: everyone ? '@everyone' : mention ? `<@&${mention}>` : undefined, everyone, roles: mention ? [mention] : [],
+      embeds: [newsCard(figure, title, text, picture?.name)], components: label ? linkButtons([label, link]) : undefined
+    }, picture);
     await env.DB.prepare('UPDATE news SET message_id = ? WHERE once = ?').bind(m.id, once).run();
   } catch (e) {
     // Only a clear no from Discord means that nothing was posted.
     if (e instanceof DiscordError) await env.DB.prepare('DELETE FROM news WHERE once = ?').bind(once).run();
     throw e;
   }
-  await changed(a, `News post sent: ${title}`, null, text);
+  if (body.draft) await templates.dropDraft(env, body.draft);
+  await changed(a, `News post sent${everyone ? ', notifying everyone' : ''}: ${title}`, null, text);
   return reply({ ok: true });
 }
 
@@ -227,33 +250,58 @@ async function setHandbook(a: Ask): Promise<Response> {
   return reply({ ok: true, id: r.id });
 }
 
-const READ: Record<string, (a: Ask) => Promise<Response>> = { numbers, server, answers: replies, handbook: showHandbook };
-const CHANGE: Record<string, (a: Ask) => Promise<Response>> = { setting: setSetting, known: setKnown, answer: setAnswer, news: setNews, handbook: setHandbook };
+const showTemplates = async ({ env }: Ask): Promise<Response> => reply(await templates.all(env));
+async function setTemplate(a: Ask): Promise<Response> {
+  const r = await templates.changeTemplate(a.env, a.body, a.now);
+  if (r.problem) return no(r.problem);
+  if (r.what) await changed(a, r.what, r.old, r.next);
+  return reply({ ok: true, id: r.id });
+}
+async function setDraft({ env, body, now }: Ask): Promise<Response> {
+  const r = await templates.changeDraft(env, body, now);
+  return r.problem ? no(r.problem) : reply({ ok: true, id: r.id });
+}
+
+const READ: Record<string, (a: Ask) => Promise<Response>> = { numbers, server, answers: replies, handbook: showHandbook, templates: showTemplates };
+const CHANGE: Record<string, (a: Ask) => Promise<Response>> = { setting: setSetting, known: setKnown, answer: setAnswer, news: setNews, handbook: setHandbook, template: setTemplate, draft: setDraft };
 const LARGEST = 20_000;
 
-/** The body of a request the dashboard's own page sent, or undefined. Another site can neither set this type nor hide its origin. */
-async function read(req: Request, origin: string): Promise<Body | undefined> {
-  if (req.headers.get('Origin') !== origin || req.headers.get('Content-Type') !== 'application/json' || Number(req.headers.get('Content-Length') ?? 0) > LARGEST) return undefined;
-  const text = await req.text();
+function parse(text: string): Body | undefined {
   if (text.length > LARGEST) return undefined;
   try { const b: unknown = JSON.parse(text); return b && typeof b === 'object' && !Array.isArray(b) ? b as Body : undefined; } catch { return undefined; }
+}
+/** The body of a request the dashboard's own page sent, or undefined. Another site can neither set this type nor hide its origin. */
+async function read(req: Request, origin: string, path: string): Promise<Body | undefined> {
+  if (req.headers.get('Origin') !== origin) return undefined;
+  // A news post with a picture: the picture as a file, the rest as JSON beside it. Its size has to be said beforehand.
+  if (path === 'news' && req.headers.get('Content-Type')?.startsWith('multipart/form-data;')) {
+    const size = Number(req.headers.get('Content-Length') ?? 0);
+    if (!size || size > LARGEST_PICTURE + LARGEST) return undefined;
+    const form = await req.formData().catch(() => undefined), b = parse(String(form?.get('post') ?? ''));
+    return b && { ...b, picture: form!.get('picture') ?? undefined };
+  }
+  if (req.headers.get('Content-Type') !== 'application/json' || Number(req.headers.get('Content-Length') ?? 0) > LARGEST) return undefined;
+  const text = await req.text();
+  if (text.length > LARGEST) return undefined;
+  return parse(text);
 }
 
 export async function dashboard(req: Request, plain: Env, path: string, origin: string): Promise<Response> {
   const now = Date.now(), get = req.method === 'GET';
   if (!get && req.method !== 'POST') return no('Not found', 404);
   try {
-    const body = get ? {} : await read(req, origin);
+    const me = path === 'signin' ? undefined : await signedIn(plain, req, now);
+    if (path !== 'signin' && !me) return no('Not signed in.', 401);   // before anything large is read
+    const body = get ? {} : await read(req, origin, path);
     if (!body) return no('Not from the dashboard.', 403);
-    if (path === 'signin' && !get) {
+    if (!me) {
+      if (get) return no('Not found', 404);
       const cookie = await open(plain, body.code, now);
       if (!cookie) return no('This link has been used or is too old. Use /dashboard in Discord for a new one.', 401);
       const env = await withSettings(plain);
       await changed({ env, plain, now, body, url: new URL(req.url) }, 'Signed in to the dashboard');
       return reply({ ok: true }, 200, { 'Set-Cookie': cookie });
     }
-    const me = await signedIn(plain, req, now);
-    if (!me) return no('Not signed in.', 401);
     if (path === 'signout' && !get) { await signOut(plain, me.hash, body.all === true); return reply({ ok: true }, 200, { 'Set-Cookie': NO_COOKIE }); }
     const run = Object.hasOwn(get ? READ : CHANGE, path) ? (get ? READ : CHANGE)[path] : undefined;
     if (!run) return no('Not found', 404);
