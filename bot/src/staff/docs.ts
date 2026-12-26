@@ -31,8 +31,16 @@ export async function sop(env: Env, question: string, mine: number): Promise<str
   return { embeds: [card(`${FIGURE.scales} ${near.length ? 'Is it one of these?' : 'I found no section for that'}`, near.length ? 'Pick one below.' : 'All sections are below. If none helps, ask an Admin.')], components: menu(near.length ? near : list) };
 }
 export async function sopPicked(env: Env, i: Interaction): Promise<object> {
-  const d = (await docs(env, 'sop', rank(env, i.member))).find((x) => x.id === i.data!.values?.[0]);
-  return d ? { type: 7, data: { embeds: [section(d)], components: [], allowed_mentions: { parse: [] } } } : say('That section is gone. Use /sop again.');
+  const list = await docs(env, 'sop', rank(env, i.member)), d = list.find((x) => x.id === i.data!.values?.[0]);
+  // The menu stays, to read on.
+  return d ? { type: 7, data: { embeds: [section(d)], components: menu(list), allowed_mentions: { parse: [] } } } : say('That section is gone. Use /sop again.');
+}
+
+/** The button under the handbook in staff news: opens the sections the presser may read, for them alone. */
+export const GUIDE = 'guide';
+export async function guideOpened(env: Env, i: Interaction): Promise<object> {
+  const m = await sop(env, '', rank(env, i.member));
+  return typeof m === 'string' ? say(m) : show(m.embeds![0], m.components);
 }
 
 /** What each role may do, from the same list the bot checks (src/roles.ts), so that the two can't drift apart. */

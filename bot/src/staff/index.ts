@@ -5,7 +5,7 @@ import { say, type Out } from '../discord';
 import { moderate, why, type Ask } from '../moderation';
 import { HELPER, rank } from '../roles';
 import { ELSEWHERE, placeOf, staffArea, training } from './area';
-import { lesson, rights, sop, sopPicked, trained } from './docs';
+import { lesson, rights, sop, sopPicked, trained, GUIDE, guideOpened } from './docs';
 import { closed, closing, openCase } from './cases';
 import { askSecond, decided, needsSecond } from './second';
 import { AS_USUAL, practice } from './practice';
@@ -24,11 +24,12 @@ export async function staff(env: Env, i: Interaction, name: string, a: Ask): Pro
   return await needsSecond(env, name, a) ? askSecond(env, a) : moderate(env, name, a);
 }
 /** Whether a button, menu or form is one of the staff's. */
-export const isStaffs = (id = ''): boolean => /^(sop$|train:|case:|ban:)/.test(id);
+export const isStaffs = (id = ''): boolean => /^(sop$|guide$|train:|case:|ban:)/.test(id);
 export function pressed(env: Env, ctx: ExecutionContext, i: Interaction, now: number): Promise<object> | object {
   const id = i.data!.custom_id!;
   if (rank(env, i.member) < HELPER) return say('Only the staff can do that.');
   if (id === 'sop') return sopPicked(env, i);
+  if (id === GUIDE) return guideOpened(env, i);
   if (id.startsWith('train:')) return trained(env, i);
   if (id === 'case:close') return closing(env, i);
   return decided(env, ctx, i, now);
