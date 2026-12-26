@@ -1,0 +1,12 @@
+// Pantheon's small website: the pages the player forms stand on. Files only, no code of ours runs for a visit, so visits
+// don't count against the account's free daily requests that the relay and the bot live on. Read site/README.md first.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "pantheon-site",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [ { "pattern": "pantheon-labs-hq.com", "custom_domain": true } ],
+  // /report is served from report.html. An unknown address gets 404.html.
+  "assets": { "directory": "./public", "html_handling": "drop-trailing-slash", "not_found_handling": "404-page" }
+}
