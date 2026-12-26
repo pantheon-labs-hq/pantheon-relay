@@ -42,12 +42,12 @@ test('every page has the same bar, and the download leads to the newest release'
   assert.match(read('download.html'), /data-newest href="https:\/\/github\.com\/pantheon-labs-hq\/pantheon\/releases\/latest"/);
 });
 
-test('scripts and frames come only from this site and Tally', () => {
+test('scripts and frames come only from this site, Tally and Discord', () => {
   const policy = /Content-Security-Policy: (.*)/.exec(read('_headers'))[1];
   assert.match(policy, /default-src 'none'/);
   assert.match(policy, /script-src 'self' https:\/\/tally\.so;/);
   assert.match(policy, /connect-src https:\/\/api\.github\.com;/);   // the Download button, download.js
-  assert.match(policy, /frame-src https:\/\/tally\.so;/);
+  assert.match(policy, /frame-src https:\/\/tally\.so https:\/\/discord\.com;/);
   assert.match(policy, /frame-ancestors 'none'/);
   for (const page of pages) assert.doesNotMatch(read(page), /<script(?! src="\/)|\son\w+=/, `${page} has a script the policy refuses`);
 });
