@@ -75,7 +75,8 @@ async function server({ env }: Ask): Promise<Response> {
     call<Record<string, number>>(env, 'GET', `${g}/roles/member-counts`).catch(() => ({} as Record<string, number>)),
     call<{ threads: Thread[] }>(env, 'GET', `${g}/threads/active`)
   ]);
-  const forums = channels.filter((c) => c.type === 15).map((c) => {
+  // The staff's own forum of cases stays out: its posts are about people.
+  const forums = channels.filter((c) => c.type === 15 && !hidden(env, c)).map((c) => {
     const open = active.threads.filter((t) => t.parent_id === c.id && !t.thread_metadata?.locked);
     const tags = new Map((c.available_tags ?? []).map((t) => [t.id, t.name]));
     const marks: Record<string, number> = {};

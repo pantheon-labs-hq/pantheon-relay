@@ -7,7 +7,7 @@ import { convertV4MiniflareOptions, Miniflare, Response } from 'miniflare';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), PORT = Number(process.env.PORT ?? 8790);
 const config = readFileSync(here('../wrangler.jsonc'), 'utf8'), v = (k) => new RegExp(`"${k}": "([^"]*)"`).exec(config)[1];
-const names = ['APP_ID', 'PUBLIC_KEY', 'GUILD_ID', 'ROLE_ADMIN', 'ROLE_MODERATOR', 'ROLE_HELPER', 'ROLE_NEWS', 'CH_NEWS', 'CH_HELP', 'CH_MODERATORS', 'CH_LOG', 'RELEASES_REPO', 'RELAY_INFO', 'CONTACT'];
+const names = ['APP_ID', 'PUBLIC_KEY', 'GUILD_ID', 'ROLE_ADMIN', 'ROLE_MODERATOR', 'ROLE_HELPER', 'ROLE_NEWS', 'CH_NEWS', 'CH_HELP', 'CH_MODERATORS', 'CH_LOG', 'CAT_STAFF', 'CH_CASES', 'CH_TRAINING', 'CH_ADMIN', 'RELEASES_REPO', 'RELAY_INFO', 'CONTACT'];
 const bindings = { ...Object.fromEntries(names.map((k) => [k, v(k)])), DISCORD_TOKEN: 'made-up' };
 const now = Date.now(), DAY = 864e5, HOUR = 36e5, today = Math.floor(now / DAY), OWNER = '42';
 const idAt = (ms, n = 0) => String((BigInt(Math.round(ms) - 1420070400000) << 22n) + BigInt(n));
@@ -18,7 +18,8 @@ const channels = [
   { id: idAt(now - 9 * DAY, 1), name: 'welcome', type: 0, last: 9 * DAY }, { id: bindings.CH_NEWS, name: 'news', type: 0, last: 26 * HOUR }, { id: idAt(now - 9 * DAY, 2), name: 'general', type: 0, last: 4 * 6e4 },
   { id: bindings.CH_HELP, name: 'help', type: 15, last: 2 * HOUR, available_tags: ['Answered', 'Planned', 'Fixed', 'Released'].map((name, i) => ({ id: String(70 + i), name })) },
   { id: idAt(now - 9 * DAY, 3), name: 'ideas', type: 15, last: 5 * HOUR, available_tags: ['Planned', 'Released'].map((name, i) => ({ id: String(80 + i), name })) }, { id: idAt(now - 9 * DAY, 4), name: 'General', type: 2 },
-  { id: bindings.CH_MODERATORS, name: 'moderators', type: 0, last: 11 * HOUR, permission_overwrites: secret }, { id: bindings.CH_LOG, name: 'mod-log', type: 0, last: 3 * HOUR, permission_overwrites: secret }
+  { id: bindings.CH_MODERATORS, name: 'moderators', type: 0, last: 11 * HOUR, permission_overwrites: secret }, { id: bindings.CH_LOG, name: 'mod-log', type: 0, last: 3 * HOUR, permission_overwrites: secret },
+  ...[['cases', 'CH_CASES', 15], ['training', 'CH_TRAINING', 0], ['admins', 'CH_ADMIN', 0]].map(([name, k, type]) => ({ id: bindings[k], name, type, permission_overwrites: secret }))
 ].map(({ last, ...c }, position) => ({ ...c, position, last_message_id: last ? idAt(now - last) : null }));
 const roles = [[bindings.ROLE_ADMIN, 'Admin', '32'], ['901', 'Pantheon', '0', true], [bindings.ROLE_MODERATOR, 'Moderator', '8192'], [bindings.ROLE_HELPER, 'Helper', '128'], [bindings.ROLE_NEWS, 'Release news', '0'], [bindings.GUILD_ID, '@everyone', '1024']]
   .map(([id, name, permissions, managed], i, all) => ({ id, name, permissions, managed, position: all.length - 1 - i, tags: managed ? { bot_id: bindings.APP_ID } : undefined }));

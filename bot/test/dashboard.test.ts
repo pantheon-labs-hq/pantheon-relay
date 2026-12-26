@@ -136,8 +136,9 @@ test('limits stay inside their bounds, when saved and when read', async () => {
 
 test('reports and mod-log can only go where players can\'t see them', async () => {
   const Cookie = await enter();
-  for (const k of ['CH_MODERATORS', 'CH_LOG']) for (const v of ['20', '24', '23', '25', '999']) expect((await post('setting', { k, v }, { Cookie })).status, `${k} ${v}`).toBe(400);
+  for (const k of ['CH_MODERATORS', 'CH_LOG', 'CH_CASES', 'CH_TRAINING', 'CH_ADMIN']) for (const v of ['20', '24', '23', '25', '999']) expect((await post('setting', { k, v }, { Cookie })).status, `${k} ${v}`).toBe(400);
   expect((await post('setting', { k: 'CH_NEWS', v: '21' }, { Cookie })).status).toBe(400);
+  expect((await post('setting', { k: 'CH_TRAINING', v: '21' }, { Cookie })).status).toBe(400);   // staff commands would stop working in moderators
   expect((await post('setting', { k: 'CH_MODERATORS', v: '26' }, { Cookie })).status).toBe(200);
   expect((await settings()).CH_MODERATORS).toBe('26');
 });

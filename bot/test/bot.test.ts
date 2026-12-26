@@ -16,6 +16,7 @@ import { ART } from '../src/art';
 const PLAYERS_A_DAY = LIMITS.PLAYERS_A_DAY.def, REMOVALS_A_DAY = LIMITS.REMOVALS_A_DAY.def, REPORTS_ALL = LIMITS.REPORTS_ALL.def;
 const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1], TEST_SIGN_KEY: string };
 interface Call { method: string; path: string; body: any; reason: string }
+let held: Map<string, string | null>;   // timeouts
 let calls: Call[], bans: Map<string, string>, refuse: (c: Call) => number | undefined, messages: object[];
 let guild: { premium_tier: number, features: string[], icon: string | null, splash: string | null, banner: string | null, roles: any[], stickers: { name: string }[] };
 let release: { tag: string, body: string }, apiOk: boolean, relayOk: boolean, noticeVersion: number;
@@ -28,8 +29,8 @@ const ids: Record<string, string> = { owner: '101', admin: '102', mod: '103', mo
 
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts']) await env.DB.exec(`DELETE FROM ${t}`);
-  calls = []; bans = new Map(); refuse = () => undefined; messages = []; relayOk = true;
+  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'staff_docs', 'open_cases', 'ban_asks']) await env.DB.exec(`DELETE FROM ${t}`);
+  calls = []; bans = new Map(); held = new Map(); refuse = () => undefined; messages = []; relayOk = true; where = { channel_id: '31', channel: { parent_id: '30' } };
   env.AI = undefined; env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();   // off unless a test plays them
   release = { tag: 'v0.1.9', body: 'x' }; apiOk = true; noticeVersion = 5;
   let next = 5000;
@@ -50,6 +51,11 @@ beforeEach(async () => {
     if (path.endsWith('/messages?limit=100')) return Response.json(messages);
     if (c.method === 'GET' && path === '/channels/31') return Response.json({ id: '31', type: 11, parent_id: '30', owner_id: ids.player, applied_tags: ['1', '9'] });
     if (c.method === 'GET' && path === '/channels/30') return Response.json({ id: '30', type: 15, available_tags: [{ id: '1', name: 'Planned' }, { id: '2', name: 'Released' }, { id: '9', name: 'Mods' }] });
+    if (c.method === 'GET' && path === '/channels/41') return Response.json({ id: '41', type: 15, available_tags: [{ id: '51', name: 'Open' }, { id: '52', name: 'Closed' }] });
+    const m = /^\/guilds\/1\/members\/(\d+)$/.exec(path)?.[1], known = Object.keys(ids).find((k) => ids[k] === m);
+    if (m && c.method === 'GET') return known && people[known] ? Response.json({ roles: people[known].roles, user: userOf(known), communication_disabled_until: held.get(m) ?? null }) : Response.json({ code: 10007 }, { status: 404 });
+    if (m && c.method === 'PATCH') held.set(m, c.body.communication_disabled_until);
+    if (path === `/users/${ids.gone}`) return Response.json(userOf('gone'));
     if (path === '/guilds/1' && c.method === 'PATCH') for (const k of Object.keys(c.body)) (guild as any)[k] = `h${next++}`;
     if (path === '/guilds/1') return Response.json(guild);
     if (path.startsWith('/guilds/1/roles/')) { const r = guild.roles.find((x) => path.endsWith(`/${x.id}`)); r.icon = `h${next++}`; return Response.json(r); }
@@ -74,7 +80,8 @@ async function send(body: object, o: { time?: number, spoil?: boolean } = {}): P
 }
 const userOf = (who: string) => ({ id: ids[who], username: who });
 const memberOf = (who: string) => ({ ...people[who], user: userOf(who) });
-const base = (who: string) => ({ id: '1', application_id: '900', guild_id: '1', channel_id: '31', token: 'tok', member: memberOf(who) });
+let where = { channel_id: '31', channel: { parent_id: '30' } };   // where a command is used: a help post, unless a test moves
+const base = (who: string) => ({ id: '1', application_id: '900', guild_id: '1', ...where, token: 'tok', member: memberOf(who) });
 
 /** Runs a command as someone and gives back the words they see. */
 async function run(who: string, name: string, options: Record<string, string | number> = {}, sub?: string): Promise<string> {
@@ -115,6 +122,12 @@ test('each staff command refuses everyone below its rung', async () => {
     expect(await run(who, name, { user: 'player', reason: why }), `${who} /${name}`).toContain('This is for the staff');
   }
   expect(calls).toEqual([]);
+});
+
+test('each staff command lets in its own rung and every one above', async () => {
+  for (const [name, needs] of Object.entries(NEEDS)) for (const [rung, who] of ['player', 'helper', 'mod', 'admin', 'owner'].entries()) if (rung >= needs) {
+    expect(await run(who, name, { user: 'player', reason: why, length: 10, count: 1, case: 1, as: 'Answered', role: 'helper', number: 1 }, ['role', 'known'].includes(name) ? name === 'role' ? 'give' : 'remove' : undefined), `${who} /${name}`).not.toContain('This is for the staff');
+  }
 });
 
 test('every staff command has a rung and is hidden from players; every other one is neither', () => {
@@ -559,4 +572,166 @@ test('the real list of boost art: every file is there, within Discord\'s limits'
     expect((await r.arrayBuffer()).byteLength, x.file).toBeLessThan(500_000);
   }
   for (const s of real.stickers) { expect(s.name).toMatch(/^.{2,30}$/); expect(s.description).toMatch(/^.{2,100}$/); }
+});
+
+// ---- For the staff (src/staff) ----
+const STAFF = { channel_id: '44', channel: { parent_id: '40' } }, TRAINING = { channel_id: '42', channel: { parent_id: '40' } };
+const doc = (id: string, kind: string, title: string, covers: string, text: string, choices = '[]') =>
+  env.DB.prepare('INSERT INTO staff_docs (id, kind, title, covers, text, choices) VALUES (?, ?, ?, ?, ?, ?)').bind(id, kind, title, covers, text, choices).run();
+/** Presses a button (or picks from a menu); gives back what came at once, and what the message became. */
+async function press(who: string, custom_id: string, values?: string[], more: object = {}): Promise<{ now: any, then?: any }> {
+  const from = calls.length;
+  const now = await (await send({ ...base(who), type: 3, message: { embeds: [{ title: 'kept' }] }, data: { custom_id, values }, ...more })).json();
+  return { now, then: calls.slice(from).find((c) => c.path.endsWith('/messages/@original'))?.body };
+}
+const live = async () => { noticeVersion = 8; await tick(); calls = []; };
+const asks = async () => (await env.DB.prepare('SELECT * FROM ban_asks ORDER BY id').all<any>()).results;
+
+test('the handbook answers the staff, only in staff channels, and asks no AI model', async () => {
+  let model = 0; env.AI = { run: async () => { model++; return {}; } }; await live();
+  await doc('ban', 'sop', 'When do I ban someone?', 'bans, how long, threats, scams', 'Threats go straight to a ban.');
+  await doc('appeal', 'sop', 'Someone appeals. What now?', 'appeals, unfair', 'Someone else decides.');
+  expect(await run('helper', 'sop', { question: 'when do I ban' })).toContain('one of the staff channels');
+  where = STAFF;
+  expect(await run('player', 'sop', { question: 'when do I ban' })).toContain('This is for the staff');
+  await run('helper', 'sop', { question: 'when do I ban' });
+  const last = () => calls.filter((c) => c.path.endsWith('/@original')).at(-1)!.body;
+  expect(last().embeds[0].description).toContain('straight to a ban');
+  await run('helper', 'sop'); expect(last().components[0].components[0].options).toHaveLength(2);
+  expect((await press('helper', 'sop', ['appeal'])).now.data.embeds[0].description).toContain('Someone else');
+  expect((await press('player', 'sop', ['appeal'])).now.data.content).toContain('Only the staff');
+  expect(model).toBe(0);
+});
+
+test('/rights lists every staff command under its rung, and fits a card', async () => {
+  const text = await run('helper', 'rights');
+  for (const name of Object.keys(NEEDS)) expect(text).toContain(`**/${name}:**`);
+  expect(text.indexOf('/kick')).toBeGreaterThan(text.indexOf('### Moderator'));
+  expect(text.length).toBeLessThan(4096);
+});
+
+test('in the training channel no command touches anyone, tells anyone or writes anything', async () => {
+  await live(); where = TRAINING;
+  for (const name of Object.keys(NEEDS).filter((n) => !['sop', 'rights', 'training', 'dashboard'].includes(n))) for (const user of ['player', 'gone', 'owner']) {
+    expect(await run('owner', name, { user, reason: why, length: 0, count: 3, case: 1, as: 'Fixed', role: 'helper' }, name === 'role' ? 'give' : name === 'known' ? 'add' : undefined), name).toContain('Training, nothing happened');
+  }
+  expect(calls).toEqual([]); expect(await cases()).toEqual([]); expect(await asks()).toEqual([]);
+  expect(await run('helper', 'warn', { user: 'mod', reason: why })).toContain('I would refuse');
+  expect(await run('helper', 'warn', { user: 'helper', reason: why })).toContain('I would warn helper');
+  expect(await run('helper', 'ban', { user: 'player', reason: why, length: 0 })).toContain('This is for the staff');
+  expect(await run('mod', 'ban', { user: 'player', reason: why, length: 0 })).toContain('second Moderator or Admin');
+});
+
+test('training cases: a wrong choice can be tried again, the right one leads on, and nothing is kept', async () => {
+  const c = JSON.stringify([{ label: 'Ban', right: false, why: 'Too hard.' }, { label: 'Warn', right: true, why: 'First time.' }]);
+  await doc('a', 'training', 'Spam', '', 'Someone posts spam.', c); await doc('b', 'training', 'Scam', '', 'Someone posts a scam.', c);
+  expect(await run('helper', 'training')).toContain('staff channels');
+  where = TRAINING; const before = (await env.DB.prepare("SELECT COUNT(*) AS n FROM uses WHERE k <> 'staff'").first<{ n: number }>())!.n;
+  expect(await run('helper', 'training')).toContain('Case 1 of 2');
+  const wrong = (await press('helper', 'train:a:0')).now.data; expect(wrong.embeds[0].title).toContain('Not quite'); expect(wrong.components[0].components[0].custom_id).toBe('train:a');
+  const right = (await press('helper', 'train:a:1')).now.data; expect(right.components[0].components[0].custom_id).toBe('train:b');
+  expect((await press('helper', 'train:b')).now.data.embeds[0].title).toContain('Case 2 of 2');
+  expect((await press('helper', 'train:b:1')).now.data.components).toEqual([]);
+  expect(calls).toEqual([]); expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM uses WHERE k <> 'staff'").first<{ n: number }>())!.n).toBe(before);
+});
+
+test('/case opens one post with the history, only once the privacy notice names it, and closes with an outcome', async () => {
+  await run('mod', 'warn', { user: 'player', reason: why });
+  expect(await run('helper', 'case', { user: 'player', reason: 'Not sure' })).toContain('privacy notice');
+  await live();
+  expect(await run('helper', 'case', { user: 'mod', reason: 'Not sure' })).toContain('write to an Admin');
+  expect(await run('helper', 'case', { user: 'player', reason: 'Not sure' })).toContain('Opened <#');
+  const t = did('POST', '/channels/41/threads')[0].body;
+  expect(t.applied_tags).toEqual(['51']); expect(JSON.stringify(t.message.embeds)).toContain(why); expect(t.message.allowed_mentions).toEqual({ parse: [] });
+  expect(await run('mod', 'case', { user: 'player', reason: 'Not sure' })).toContain('There is an open case');
+  const { thread_id } = (await env.DB.prepare('SELECT thread_id FROM open_cases').first<{ thread_id: string }>())!;
+  where = { channel_id: thread_id, channel: { parent_id: '41' } };
+  people.helper2 = { roles: ['11'], permissions: '0' }; ids.helper2 = '109';
+  expect((await press('helper2', 'case:close')).now.data.content).toContain('A Moderator closes this');
+  expect((await press('player', 'case:close')).now.data.content).toContain('Only the staff');
+  expect((await press('helper', 'case:close')).now.type).toBe(9);
+  await send({ ...base('mod'), type: 5, data: { custom_id: 'case:closed', components: [{ component: { custom_id: 'outcome', value: 'A warning is enough' } }] } });
+  expect(did('POST', `/channels/${thread_id}/messages`)[0].body.embeds[0].description).toContain('A warning is enough');
+  expect(did('PATCH', `/channels/${thread_id}`)[0].body).toEqual({ applied_tags: ['52'], archived: true, locked: true });
+  await tick(Date.now() + 366 * 864e5); expect(did('DELETE', `/channels/${thread_id}`)).toHaveLength(1);
+});
+
+test('a ban for good waits for a second person, and the one who asked cannot agree', async () => {
+  await live();
+  expect(await run('mod', 'ban', { user: 'player', length: 0, reason: why, delete: 3600 })).toMatch(/needs a second Moderator[\s\S]*Timed out/);
+  expect(did('PUT', '/bans/')).toEqual([]); expect(held.get('106')).toBeTruthy();
+  expect(await run('mod2', 'ban', { user: 'player', length: 0, reason: why })).toContain('already');
+  const id = (await asks())[0].id;
+  expect((await press('mod', `ban:yes:${id}`)).now.data.content).toContain('somebody else');
+  expect((await press('helper', `ban:yes:${id}`)).now.data.content).toContain('takes a Moderator');
+  expect((await press('player', `ban:yes:${id}`)).now.data.content).toContain('Only the staff');
+  expect(did('PUT', '/bans/')).toEqual([]);
+  const r = await press('mod2', `ban:yes:${id}`);
+  expect(r.now.type).toBe(6); expect(r.then.content).toContain('Banned for good'); expect(r.then.components).toEqual([]);
+  expect(did('PUT', '/bans/106')[0].body).toEqual({ delete_message_seconds: 3600 });
+  expect((await cases()).at(-1)).toMatchObject({ kind: 'ban', staff_id: '103', reason: why });
+  expect(did('POST', '/channels/22/messages').at(-1)!.body.embeds[0].description).toContain('**Agreed by:** <@104>');
+  expect((await press('admin', `ban:no:${id}`)).now.data.content).toContain('decided already');
+});
+
+test('two presses at once ban once', async () => {
+  await live(); await run('mod', 'ban', { user: 'gone', length: 0, reason: why });
+  const id = (await asks())[0].id;
+  await Promise.all([press('mod2', `ban:yes:${id}`), press('admin', `ban:yes:${id}`)]);
+  expect(did('PUT', '/bans/108')).toHaveLength(1);
+});
+
+test('a ban turned down ends its own timeout and no other', async () => {
+  await live(); await run('mod', 'ban', { user: 'player', length: 0, reason: why });
+  await press('mod2', `ban:no:${(await asks())[0].id}`);
+  expect(held.get('106')).toBeNull(); expect(bans.size).toBe(0);
+  await run('mod', 'ban', { user: 'player', length: 0, reason: why });
+  const longer = new Date(Date.now() + 9 * 864e5).toISOString(); held.set('106', longer);
+  await press('mod', `ban:no:${(await asks())[1].id}`);   // taking back your own request
+  expect(held.get('106')).toBe(longer);
+});
+
+test('when Discord refuses an agreed ban, the request stays open with its buttons', async () => {
+  await live(); await run('mod', 'ban', { user: 'player', length: 0, reason: why });
+  refuse = (c) => c.method === 'PUT' && c.path.includes('/bans/') ? 403 : undefined;
+  const r = await press('mod2', `ban:yes:${(await asks())[0].id}`);
+  expect(r.then.content).toContain("doesn't let me"); expect(r.then.components).toBeUndefined();
+  refuse = () => undefined;
+  expect((await press('mod2', `ban:yes:${(await asks())[0].id}`)).then.content).toContain('Banned for good');
+});
+
+test('an emergency bans at once and asks for a look by somebody else; the owner needs nobody; timed bans neither', async () => {
+  await live();
+  expect(await run('mod', 'ban', { user: 'player', length: 0, reason: why, emergency: true as any })).toContain('asked the others');
+  expect(bans.has('106')).toBe(true);
+  const id = (await asks())[0].id;
+  expect((await press('mod', `ban:seen:${id}`)).now.data.content).toContain('somebody else');
+  expect((await press('mod2', `ban:seen:${id}`)).then.content).toContain('it was right');
+  expect(await run('mod', 'ban', { user: 'player', length: 0, reason: why, emergency: true as any })).toContain('already banned');
+  bans.clear(); await run('owner', 'ban', { user: 'player', length: 0, reason: why }); expect(bans.has('106')).toBe(true);
+  bans.clear(); await run('mod', 'ban', { user: 'player', length: 7, reason: why }); expect(bans.has('106')).toBe(true);
+  expect(await asks()).toHaveLength(1);
+});
+
+test('a request nobody answers is told again once, and gone after three days', async () => {
+  await live(); await run('mod', 'ban', { user: 'player', length: 0, reason: why }); calls = [];
+  const at = Date.now(), said = (t: string) => did('POST', '/channels/21/messages').filter((c) => c.body.content?.includes(t)).length;
+  await tick(at + 6 * 36e5); expect(said('Still waiting')).toBe(0);
+  await tick(at + 13 * 36e5); await tick(at + 14 * 36e5); expect(said('Still waiting')).toBe(1);
+  await tick(at + 73 * 36e5); await tick(at + 74 * 36e5); expect(said('Nobody answered')).toBe(1);
+  expect((await asks())[0].state).toBe('done');
+});
+
+test('the Admin room gets the open cases on Mondays and the staff check on the 1st, once each', async () => {
+  await live(); await run('mod', 'warn', { user: 'player', reason: why }); await run('mod', 'case', { user: 'player', reason: 'Not sure' }); calls = [];
+  const said = (t: string) => did('POST', '/channels/43/messages').filter((c) => JSON.stringify(c.body).includes(t));
+  const first = new Date(); first.setUTCMonth(first.getUTCMonth() + 1, 1); first.setUTCHours(14, 0, 0, 0);
+  // Put the warning inside the month before it, whatever day the test runs.
+  await env.DB.exec(`UPDATE cases SET at = ${first.getTime() - 5 * 864e5}`);
+  await tick(first.getTime()); expect(said('monthly staff check')).toHaveLength(0);
+  await tick(first.getTime() + 36e5); await tick(first.getTime() + 2 * 36e5); await tick(first.getTime() + 25 * 36e5);
+  expect(said('monthly staff check')).toHaveLength(1); expect(JSON.stringify(said('monthly staff check')[0].body)).toContain('<@103>: 1 in all (warnings 1');
+  calls = []; const monday = new Date(Date.now() + 7 * 864e5); while (monday.getUTCDay() !== 1) monday.setUTCDate(monday.getUTCDate() + 1); monday.setUTCHours(15, 10, 0, 0);
+  await tick(monday.getTime()); await tick(monday.getTime() + 6e5); expect(said('Cases still open')).toHaveLength(1);
+  await tick(monday.getTime() + 864e5); expect(said('Cases still open')).toHaveLength(1);
 });
