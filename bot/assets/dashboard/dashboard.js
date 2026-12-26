@@ -219,15 +219,17 @@ async function answers() {
 
 // ---- The staff's handbook and training cases ----
 let openPage = null, kind = 'sop';
+const LEVELS = [[1, 'All staff'], [2, 'Moderators and Admins'], [3, 'Admins only']];
 async function handbook() {
   H ??= await api('handbook');
   const m = H.longest, list = H.list.filter((d) => d.kind === kind), training = kind === 'training';
   const pick = (id) => { openPage = id; draw(); };
   const editor = () => {
-    const d = openPage === 'new' ? { id: null, title: '', covers: '', text: '', choices: [{ label: '', right: true, why: '' }, { label: '', right: false, why: '' }] } : list.find((x) => x.id === openPage);
+    const d = openPage === 'new' ? { id: null, title: '', covers: '', text: '', level: '', choices: [{ label: '', right: true, why: '' }, { label: '', right: false, why: '' }] } : list.find((x) => x.id === openPage);
     if (!d) return empty(training ? 'Pick a case to read or change it.' : 'Pick a section to read or change it.');
     const title = h('input', { value: d.title, maxlength: m.title }), covers = h('input', { value: d.covers, maxlength: m.covers }), words = h('textarea', { value: d.text, maxlength: m.text, rows: 12 });
     const look = h('div', { class: 'field' }), show = () => look.replaceChildren(postCard(title.value, words.value)); title.oninput = words.oninput = show; show();
+    const level = h('select', {}, !d.level && h('option', { value: '' }, 'Pick one'), LEVELS.map(([v, name]) => h('option', { value: v }, name))); level.value = d.level;
     const rows = h('div');
     const row = (c) => {
       const label = h('input', { value: c.label, maxlength: m.label, placeholder: 'Words on the button', 'aria-label': 'Choice' }), why = h('input', { value: c.why, maxlength: m.why, placeholder: 'What they read after picking it', 'aria-label': 'Reason' });
@@ -240,16 +242,17 @@ async function handbook() {
     const send = (step, done, more = {}) => change('handbook', { id: d.id, kind, do: step, ...more }, done);
     return h('div', { class: 'card' }, field('Title', title), field('Words', words, '- makes a list, **bold**, -# small print, [words](address) a link.'), look,
       field('What it covers', covers, training ? 'For you only.' : 'Shown in the menu, and searched when staff ask with /sop.'),
+      field('Who may read it', level),
       training && h('div', { class: 'field' }, h('b', {}, 'Choices'), rows, h('button', { class: 'plain', onclick: () => { if (rows.children.length < 5) rows.append(row({ label: '', why: '', right: false })); else note('A case can have 5 choices.', true); } }, 'Add a choice')),
       h('div', { class: 'row' },
-        h('button', { onclick: press(async () => { if (await send('save', 'Saved', { title: title.value, covers: covers.value, text: words.value, choices: [...rows.children].map((r) => r.read()) }) && !d.id) pick(null); }) }, d.id ? 'Save' : 'Add'),
+        h('button', { onclick: press(async () => { if (await send('save', 'Saved', { title: title.value, covers: covers.value, text: words.value, level: Number(level.value), choices: [...rows.children].map((r) => r.read()) }) && !d.id) pick(null); }) }, d.id ? 'Save' : 'Add'),
         d.id && list[0].id !== d.id && h('button', { class: 'plain', onclick: press(() => send('up', 'Moved up')) }, 'Move up'),
         d.id && h('button', { class: 'danger', onclick: press(async () => { if (await confirmBox('Delete this page?', d.title, 'Delete', true)) { openPage = null; await send('delete', 'Deleted'); } }) }, 'Delete')));
   };
   const tab = (k, name) => h('button', { 'aria-pressed': String(k === kind), onclick: () => { kind = k; pick(null); } }, name);
   return [heading('Handbook', h('div', { class: 'tabs', role: 'group', 'aria-label': 'What to edit' }, tab('sop', 'Handbook'), tab('training', 'Training cases')), h('button', { disabled: list.length >= H.most, onclick: () => pick('new') }, training ? 'New case' : 'New section')),
-    h('p', { class: 'dim' }, training ? 'Made-up cases for /training, in this order.' : 'What the staff read with /sop. The cards in staff news follow within ten minutes.'),
-    h('div', { class: 'split' }, h('div', { class: 'card list' }, list.length ? list.map((d) => h('button', { class: 'item', 'aria-current': d.id === openPage ? 'true' : undefined, onclick: () => pick(d.id) }, d.title)) : empty('Nothing here yet.')), editor())];
+    h('p', { class: 'dim' }, training ? 'Made-up cases for /training, in this order.' : 'What the staff read with /sop. The cards in the guide channels follow within ten minutes.'),
+    h('div', { class: 'split' }, h('div', { class: 'card list' }, list.length ? list.map((d) => h('button', { class: 'item', 'aria-current': d.id === openPage ? 'true' : undefined, onclick: () => pick(d.id) }, d.title, d.level > 1 && h('span', { class: 'tag' }, LEVELS[d.level - 1][1]))) : empty('Nothing here yet.')), editor())];
 }
 
 // ---- News and known problems ----
