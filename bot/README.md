@@ -33,13 +33,14 @@ From top to bottom, as they must stand in Server Settings > Roles:
 
 | What | How it works |
 |---|---|
-| `/sop` | answers from the handbook with the bot's own word search (no AI model), in the staff's channels only |
+| `/sop` | answers from the handbook with the bot's own word search (no AI model), in the staff's channels only. A Helper gets only the sections for everyone, a Moderator also theirs, an Admin all |
 | `/rights` | what each role may do, made from the same list the bot checks |
 | `/training` | made-up cases with buttons; the answers are not kept |
 | staff commands in the training channel | only say what they would do: nobody is touched or told, nothing is written |
 | `/case` | opens a post in the cases forum with what the staff did about that person before; a button closes it with the outcome |
 | `/ban` "For good" | times the person out for a day and asks the moderators' channel. A second Moderator or an Admin agrees or not; never the one who asked. After three days without an answer the request is gone |
 | the same with "emergency" | bans at once, and asks somebody else to look at it afterwards |
+| the handbook on the server | a card for each section, in the channel for its level (`CH_GUIDE_...` in `wrangler.jsonc`); the bot changes a card when its section changes |
 | in the Admin room | each Monday the cases open for over three days; on the 1st what each staff member did, for the monthly check |
 
 The owner bans for good alone. The bot can't list who holds a role (Discord counts that as a sensitive right), so the
