@@ -115,5 +115,5 @@ details .scroll{max-height:260px;overflow-y:auto}
 dialog{max-width:480px;padding:20px 22px;border:1px solid var(--gold);border-radius:8px;background:var(--panel);color:var(--ivory)}
 dialog::backdrop{background:#0009}
 dialog .row{margin-top:18px}
-@media(max-width:760px){#open table{min-width:640px}#write{grid-template-columns:1fr}.group{grid-template-columns:1fr}.tiles{grid-template-columns:1fr 1fr}header,nav,main{padding-inline:14px}.split{grid-template-columns:1fr}.list{max-height:40vh}.set.wide{flex-direction:column;align-items:stretch}.set select{width:100%}.set.wide .act{flex:auto}}
+@media(max-width:760px){#open table{min-width:560px}#write{grid-template-columns:1fr}.group{grid-template-columns:1fr}.tiles{grid-template-columns:1fr 1fr}header,nav,main{padding-inline:14px}.split{grid-template-columns:1fr}.list{max-height:40vh}.set.wide{flex-direction:column;align-items:stretch}.set select{width:100%}.set.wide .act{flex:auto}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

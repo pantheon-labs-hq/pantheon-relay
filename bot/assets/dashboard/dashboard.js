@@ -412,7 +412,7 @@ async function tickets() {
       tile('Usual time until taken', t.month.claimed === null ? '–' : lasting(t.month.claimed), 'Half were faster. In 30 days'),
       tile('Usual time until closed', t.month.closed === null ? '–' : lasting(t.month.closed), 'Half were faster. In 30 days')),
     h('section', { class: 'card', id: 'open' }, h('h3', {}, 'Open tickets'), h('small', {}, 'The longest open first, complaints about staff included.'),
-      t.open.length ? table(['Ticket', 'About', 'Who', 'Taken by', 'Open for', ''], t.open.map((x) => [String(x.id), t.kinds[x.kind], who(x.user_id), x.staff_id ? who(x.staff_id) : h('span', { class: 'wait' }, 'nobody yet'), lasting(t.now - x.at),
+      t.open.length ? table(['No.', 'About', 'Open for', 'Taken by', 'Who', ''], t.open.map((x) => [String(x.id), t.kinds[x.kind], lasting(t.now - x.at), x.staff_id ? who(x.staff_id) : h('span', { class: 'wait' }, 'nobody yet'), who(x.user_id),
         x.room ? outside(`https://discord.com/channels/${t.guild}/${x.room}`, 'Open in Discord') : 'room is being made'])) : empty('No open tickets.')),
     h('section', { class: 'grid' },
       cardOf('What they were about', 'Opened in the last 30 days', bars(t.month.kinds.filter(([, n]) => n).map(([k, n]) => [t.kinds[k], n]).sort((a, b) => b[1] - a[1]), 'No tickets in this time.')),
