@@ -41,7 +41,7 @@ export function rights(mine: number): object {
   const rung = (r: number) => Object.keys(NEEDS).filter((n) => NEEDS[n] === r).map((n) => `- **/${n}:** ${about(n)}`).join('\n');
   return show(card(`${FIGURE.scales} What the staff may do`, [
     `You are ${mine === OWNER ? 'the Owner' : `${mine === ADMIN ? 'an' : 'a'} ${RANK_NAMES[mine]}`}. Each role can also do everything above its own part of this list.`,
-    ...[HELPER, MODERATOR, ADMIN].map((r) => `### ${RANK_NAMES[r]}\n${rung(r)}`),
+    ...[HELPER, MODERATOR, ADMIN, OWNER].map((r) => `### ${RANK_NAMES[r]}\n${rung(r)}`),
     '-# Nobody can act on someone with their own role or a higher one. Every action needs a reason and is written in mod-log.'
   ].join('\n')));
 }

@@ -3,11 +3,12 @@
 import type { Env } from '../env';
 import { BAN_DAYS, TIMEOUTS } from '../commands';
 import type { Ask } from '../moderation';
+import { limit } from '../settings';
 import { HELPER, OWNER, refusal } from '../roles';
 
 const label = (list: Record<string, number>, n: number) => (Object.keys(list).find((k) => list[k] === n) ?? String(n)).toLowerCase();
 /** Commands that read or teach work as usual there. */
-export const AS_USUAL = new Set(['sop', 'rights', 'training']);
+export const AS_USUAL = new Set(['sop', 'rights', 'training', 'dashboard']);
 
 export function practice(env: Env, name: string, a: Ask): string {
   const them = a.target?.name ?? 'them', reason = a.get<string>('reason'), length = a.get<number>('length') ?? 0;
@@ -17,7 +18,7 @@ export function practice(env: Env, name: string, a: Ask): string {
     if (no) return `I would refuse: ${no}`;
     switch (name) {
       case 'warn': return `I would warn ${them}, tell them why by direct message, and write a case.`;
-      case 'timeout': return a.rank === HELPER && length > 60 ? 'I would refuse: a Helper can time someone out for up to 1 hour.' : `${them} could not write for ${label(TIMEOUTS, length)}. I would tell them why and write a case.`;
+      case 'timeout': return a.rank === HELPER && length > limit(env, 'HELPER_TIMEOUT') ? `I would refuse: a Helper can time someone out for up to ${limit(env, 'HELPER_TIMEOUT')} minutes.` : `${them} could not write for ${label(TIMEOUTS, length)}. I would tell them why and write a case.`;
       case 'untimeout': return `${them} could write again. I would tell them and write a case.`;
       case 'kick': return `I would remove ${them} from the server. They could come back with an invite.`;
       case 'ban':

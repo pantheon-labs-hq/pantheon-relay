@@ -7,11 +7,13 @@ import type { Env } from '../src/env';
 import { COMMANDS } from '../src/commands';
 import { NEEDS } from '../src/roles';
 import { HELP } from '../src/text';
-import { PLAYERS_A_DAY, REMOVALS_A_DAY, REPORTS_ALL, reopen } from '../src/limits';
+import { reopen } from '../src/limits';
+import { LIMITS } from '../src/settings';
 import { ANSWERS } from '../src/answers';
 import { releasePost } from '../src/look';
 import { ART } from '../src/art';
 
+const PLAYERS_A_DAY = LIMITS.PLAYERS_A_DAY.def, REMOVALS_A_DAY = LIMITS.REMOVALS_A_DAY.def, REPORTS_ALL = LIMITS.REPORTS_ALL.def;
 const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1], TEST_SIGN_KEY: string };
 interface Call { method: string; path: string; body: any; reason: string }
 let held: Map<string, string | null>;   // timeouts
@@ -610,7 +612,7 @@ test('/rights lists every staff command under its rung, and fits a card', async 
 
 test('in the training channel no command touches anyone, tells anyone or writes anything', async () => {
   await live(); where = TRAINING;
-  for (const name of Object.keys(NEEDS).filter((n) => !['sop', 'rights', 'training'].includes(n))) for (const user of ['player', 'gone', 'owner']) {
+  for (const name of Object.keys(NEEDS).filter((n) => !['sop', 'rights', 'training', 'dashboard'].includes(n))) for (const user of ['player', 'gone', 'owner']) {
     expect(await run('owner', name, { user, reason: why, length: 0, count: 3, case: 1, as: 'Fixed', role: 'helper' }, name === 'role' ? 'give' : name === 'known' ? 'add' : undefined), name).toContain('Training, nothing happened');
   }
   expect(calls).toEqual([]); expect(await cases()).toEqual([]); expect(await asks()).toEqual([]);

@@ -1,5 +1,6 @@
 // What the staff are reminded of, in the Admin room: every Monday the cases that have been open for over three days, and on
 // the 1st of each month the check of the staff itself. Also deletes what is a year old.
+import { failed } from '../metrics';
 import { DAY, YEAR, type Env } from '../env';
 import { call, DiscordError, staffPost } from '../discord';
 import { card, FIGURE } from '../look';
@@ -52,7 +53,7 @@ export async function forget(env: Env, now: number): Promise<void> {
   await env.DB.prepare("DELETE FROM state WHERE k LIKE 'ban_ask:%' AND CAST(v AS INTEGER) < ?").bind(now - 7 * DAY).run();
   const { results } = await env.DB.prepare('SELECT id, thread_id FROM open_cases WHERE at < ? ORDER BY at LIMIT 5').bind(now - YEAR).all<{ id: number, thread_id: string }>();
   for (const c of results) {
-    try { await call(env, 'DELETE', `/channels/${c.thread_id}`); } catch (e) { if (!gone(e)) { console.error('old case post:', String(e)); continue; } }
+    try { await call(env, 'DELETE', `/channels/${c.thread_id}`); } catch (e) { if (!gone(e)) { await failed(env, 'old case post', e); continue; } }
     await env.DB.prepare('DELETE FROM open_cases WHERE id = ?').bind(c.id).run();
   }
 }
