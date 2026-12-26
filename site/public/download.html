@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Pantheon</title>
+<meta name="description" content="Get the newest Pantheon for Windows 10 or 11, and set it up in four steps.">
+<meta name="theme-color" content="#16132a">
+<meta property="og:title" content="Download Pantheon">
+<meta property="og:description" content="Get the newest Pantheon for Windows 10 or 11, and set it up in four steps.">
+<meta property="og:image" content="https://pantheon-labs-hq.com/art/card.jpg">
+<meta property="og:url" content="https://pantheon-labs-hq.com/download">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/art/temple.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<nav class="bar" aria-label="Site"><a class="home" href="/"><img src="/art/temple.svg" alt="">Pantheon</a><a href="/download" aria-current="page">Download</a><a href="/help">Help</a><a href="/discord">Discord</a><a href="/report">Report a problem</a><a href="/idea">Share an idea</a></nav>
+<header>
+<div class="key"></div>
+<div class="top">
+<img class="seal" src="/art/hermes.svg" alt="">
+<div><h1>Download</h1><p class="line">Hermes runs fast. This is always the newest version.</p></div>
+</div>
+<div class="key"></div>
+</header>
+<main id="main">
+<p class="first"><a class="get" data-newest href="https://github.com/pantheon-labs-hq/pantheon/releases/latest">Download Pantheon</a></p>
+<p class="said" role="status">A zip of about 39 MB, from GitHub. For Windows 10 or 11.</p>
+<h2>Set it up</h2>
+<ol class="steps">
+<li><b>Unblock the zip.</b> Right-click it, choose <b>Properties</b>, tick <b>Unblock</b> if it is there, then <b>OK</b>. This stops Windows asking about every file in it.</li>
+<li><b>Extract it.</b> Right-click it, <b>Extract All…</b>, and pick a folder you will keep, for example <code>Documents\Pantheon</code>.</li>
+<li><b>Start it.</b> In that folder, double-click <b>Start-Pantheon.cmd</b>. The first start downloads the game data, which takes a few seconds.</li>
+<li><b>Load your account.</b> Open <b>All pages</b>, then <b>Muninn</b>. If you use AlecaFrame, Pantheon finds its inventory file by itself. Without it, you can still plan any build. <a href="/help#account">More ways to load it</a></li>
+</ol>
+<div class="note"><h2>Windows will warn you once</h2>
+<p>Pantheon is plain, readable scripts, not a signed program, so SmartScreen does not know it. Choose <b>More info</b>, then <b>Run anyway</b>. All of the code is <a href="https://github.com/pantheon-labs-hq/pantheon">on GitHub</a> to read.</p></div>
+<h2>Check that your copy is the real one</h2>
+<p>Beside the zip, <a href="https://github.com/pantheon-labs-hq/pantheon/releases/latest">the release page</a> has a file ending in <code>.sha256.txt</code>. Open PowerShell in the folder with your zip and run:</p>
+<pre><code>Get-FileHash .\Pantheon-*.zip -Algorithm SHA256</code></pre>
+<p>The code it prints must match the one in that file. If it doesn't, don't use the zip.</p>
+<h2>Later</h2>
+<p><b>Updating:</b> Pantheon looks for new versions by itself, and you install them from <b>Settings</b>. Your builds and settings are kept. <a href="/help#update">How updating works</a></p>
+<p><b>Removing it:</b> close Pantheon and delete its folder. <a href="/help#uninstall">Remove your data too</a></p>
+<p>Something in the way? <a href="/help#nostart">Pantheon won't start</a> · <a href="/help">All answers</a></p>
+</main>
+<footer>
+<p><a href="https://relay.pantheon-labs-hq.com/privacy">Privacy notice</a> · <a href="https://github.com/pantheon-labs-hq/pantheon">Code on GitHub</a> · <a href="mailto:contact@pantheon-labs-hq.com">contact@pantheon-labs-hq.com</a></p>
+<p>This website keeps nothing about you and sets no cookies.</p>
+<p>Pantheon is a free, fan-made companion for Warframe. Warframe and its art belong to Digital Extremes Ltd. Pantheon is not affiliated with or endorsed by them.</p>
+</footer>
+<script src="/download.js"></script>
+</body>
+</html>

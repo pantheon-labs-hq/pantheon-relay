@@ -3,32 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pantheon</title>
-<meta name="description" content="A free, fan-made build and loadout planner for Warframe.">
+<title>Pantheon: a free Warframe companion for Windows</title>
+<meta name="description" content="Try builds against real enemies, plan your goals, and keep track of your missions and to-dos. Free, for Windows 10 and 11.">
 <meta name="theme-color" content="#16132a">
+<meta property="og:title" content="Pantheon: a free Warframe companion for Windows">
+<meta property="og:description" content="Try builds against real enemies, plan your goals, and keep track of your missions and to-dos. Free, for Windows 10 and 11.">
+<meta property="og:image" content="https://pantheon-labs-hq.com/art/card.jpg">
+<meta property="og:url" content="https://pantheon-labs-hq.com/">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/art/temple.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/site.css">
 </head>
-<body>
-<header>
-<div class="key"></div>
-<div class="top">
-<img class="seal" src="/art/temple.svg" alt="">
-<div><h1>Pantheon</h1><p class="line">A free build and loadout planner for Warframe</p></div>
+<body class="front">
+<a class="skip" href="#main">Skip to the page</a>
+<nav class="bar" aria-label="Site"><a class="home" href="/" aria-current="page"><img src="/art/temple.svg" alt="">Pantheon</a><a href="/download">Download</a><a href="/help">Help</a><a href="/discord">Discord</a><a href="/report">Report a problem</a><a href="/idea">Share an idea</a></nav>
+<header class="hero">
+<div class="scene">
+<div class="words"><h1>Pantheon</h1>
+<p class="lead">A free companion for Warframe. See what a build really does, what a goal still takes, and what is worth doing today.</p>
+<p><a class="get" href="/download">Download for Windows</a></p>
+<p class="small">Windows 10 or 11. No installer, no administrator rights.</p></div>
+<img class="temple" src="/art/temple-scene.svg" alt="" width="1120" height="545">
 </div>
 <div class="key"></div>
 </header>
-<main>
-<p>Something broke, or something is missing? Both forms are short, and only the first question is required.</p>
+<main id="main" class="wide">
+<section class="show">
+<div class="say"><h2>Know what each mod is worth</h2>
+<p>Drag mods onto the slots as you would in the Arsenal. Under every one you see how much damage it adds, in the Arsenal and against the enemy you picked.</p></div>
+<a href="/art/build.webp"><picture><source media="(max-width:620px)" srcset="/art/build-phone.webp" width="760" height="428"><img src="/art/build.webp" width="1600" height="629" alt="Pantheon showing a Braton Prime build: its stats before and after modding, eight mods, and bars for how much damage each one adds"></picture></a>
+</section>
+<section class="show">
+<div class="say"><h2>Test it on an enemy</h2>
+<p>Set the enemy, its level and the length of the fight. Pantheon says how fast it dies, and which effects each number does and does not count.</p></div>
+<a href="/art/damage.webp"><picture><source media="(max-width:620px)" srcset="/art/damage-phone.webp" width="760" height="631"><img src="/art/damage.webp" width="1600" height="459" loading="lazy" alt="Three results for the same build: Arsenal damage, damage on a level 50 Heavy Gunner, and damage after 30 seconds of firing"></picture></a>
+</section>
+<section class="figures"><h2>Each page has its keeper</h2>
+<p class="intro">Pantheon's pages are named after figures from myth, and each does one job. These are the ones you will meet first.</p>
+<div class="houses">
+<div class="house"><h3>Build</h3><ul><li><img src="/art/anvil.svg" alt=""><p><b>Hephaestus</b>Try a weapon or Warframe build, laid out like the Arsenal, and see its damage and time to kill.</p></li><li><img src="/art/owl.svg" alt=""><p><b>Athena</b>See which of your builds handles each enemy faction, and where you have a gap.</p></li><li><img src="/art/scales.svg" alt=""><p><b>Thoth</b>Have every build you own checked at once for wasted mods and empty slots.</p></li></ul></div>
+<div class="house"><h3>Goals</h3><ul><li><img src="/art/laurel.svg" alt=""><p><b>Ganesha</b>Set a goal and see everything it still takes, and where to get it.</p></li><li><img src="/art/amphora.svg" alt=""><p><b>Seshat</b>See what your goals cost, what is free to spend, and what your spare parts sell for.</p></li></ul></div>
+<div class="house"><h3>Now</h3><ul><li><img src="/art/hourglass.svg" alt=""><p><b>Kairos</b>What is on in the game, what ends soon, and your daily and weekly to-dos.</p></li><li><img src="/art/horn.svg" alt=""><p><b>Heimdall</b>The mission you are playing, live, with small alerts over the game if you want them.</p></li></ul></div>
+<div class="house"><h3>Your account</h3><ul><li><img src="/art/raven.svg" alt=""><p><b>Muninn</b>What you own, your mods and Rivens included.</p></li><li><img src="/art/spindle.svg" alt=""><p><b>Lachesis</b>Every mission you played: how long it took and what you earned.</p></li></ul></div>
+<div class="house"><h3>Look things up</h3><ul><li><img src="/art/well.svg" alt=""><p><b>Mímir</b>Any item: which missions, relics, enemies and vendors give it, and the chance.</p></li></ul></div>
+</div>
+<p class="intro">Others find you the best build, follow syndicates and shops, sort the patch notes, or let you share what you choose with friends. The <a href="https://github.com/pantheon-labs-hq/pantheon/blob/master/docs/user-guide.md">user guide</a> goes through all of them.</p>
+</section>
+<section class="oath"><img src="/art/torch.svg" alt=""><div><h2>It watches. You play.</h2>
+<p>Pantheon never clicks, never types and never reads the game's memory. It reads files on your PC: your inventory file, and the game's log once you switch mission tracking on. It can also look at the game's own window, and you can switch that off.</p>
+<p>Your account, builds and missions stay on your PC, unless you switch on a feature that says it shares them. <a href="/help#privacy">What Pantheon sends</a> · <a href="/help#ban">Is it allowed?</a></p></div></section>
+<section class="fire"><h2>Come by the fire</h2>
 <ul class="ways">
+<li><a href="/discord"><img src="/art/amphora.svg" alt=""><span><b>Join the Discord</b><span>News, help and other players</span></span></a></li>
+<li><a href="/help"><img src="/art/well.svg" alt=""><span><b>Find an answer</b><span>Installing, using, fixing</span></span></a></li>
 <li><a href="/report"><img src="/art/anvil.svg" alt=""><span><b>Report a problem</b><span>Broken, wrong or confusing</span></span></a></li>
 <li><a href="/idea"><img src="/art/owl.svg" alt=""><span><b>Share an idea</b><span>Something new, or a change</span></span></a></li>
-</ul>
-<p>Pantheon itself is <a href="https://github.com/pantheon-labs-hq/pantheon">on GitHub</a>, with the download and the guide.</p>
+</ul></section>
 </main>
 <footer>
-<p><a href="https://relay.pantheon-labs-hq.com/privacy">Privacy notice</a></p>
-<p>Pantheon is a free, fan-made build and loadout planner for Warframe. Not affiliated with Digital Extremes.</p>
+<p><a href="https://relay.pantheon-labs-hq.com/privacy">Privacy notice</a> · <a href="https://github.com/pantheon-labs-hq/pantheon">Code on GitHub</a> · <a href="mailto:contact@pantheon-labs-hq.com">contact@pantheon-labs-hq.com</a></p>
+<p>This website keeps nothing about you and sets no cookies.</p>
+<p>Pantheon is a free, fan-made companion for Warframe. Warframe and its art belong to Digital Extremes Ltd. Pantheon is not affiliated with or endorsed by them.</p>
 </footer>
 </body>
 </html>

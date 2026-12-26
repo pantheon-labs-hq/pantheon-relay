@@ -16,6 +16,7 @@ h1{margin:0;font:700 clamp(1.55rem,6vw,2.5rem)/1.15 Cinzel,Georgia,serif;letter-
 main{flex:1;width:100%;max-width:760px;margin:auto;padding:26px 24px 34px}
 /* The form's own background, set at Tally, is this same night blue. */
 .sheet{padding:18px 20px;border:2px solid var(--gold);border-radius:10px;background:var(--night)}
+main:not(.wide) h2{margin:2.2rem 0 .5rem}
 iframe{display:block;width:100%;height:1250px;border:0;color-scheme:auto}
 .alone{margin:18px 0 0;color:var(--dim);font-size:.92rem}
 .ways{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin:24px 0;padding:0;list-style:none}
@@ -27,3 +28,77 @@ iframe{display:block;width:100%;height:1250px;border:0;color-scheme:auto}
 footer{padding:18px 24px 26px;color:var(--dim);font-size:.86rem;text-align:center}
 footer p{max-width:710px;margin:.3rem auto}
 @media(max-width:520px){.top{gap:16px;padding:20px 16px}.seal{width:78px;height:78px;padding:13px;border-width:3px}main{padding:18px 12px 26px}.sheet{padding:12px 10px}.key{height:26px;background-size:29px 20px}}
+
+/* The bar on every page. */
+.skip{position:absolute;left:-999px}
+.skip:focus{left:12px;top:8px;z-index:2;padding:8px 14px;background:var(--gold);color:var(--night)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;padding:10px 24px;background:var(--deep);font-size:.97rem}
+.bar a{padding:6px 0;color:var(--pale);text-decoration:none;border-bottom:2px solid transparent}
+.bar a:hover,.bar a[aria-current]{border-color:var(--gold)}
+.bar .home{display:flex;align-items:center;gap:10px;margin-right:auto;font:700 1.12rem/1 Cinzel,Georgia,serif;border:0}
+.bar .home img{width:28px;height:28px}
+h2{margin:0 0 .5rem;font:700 clamp(1.3rem,3.4vw,1.75rem)/1.2 Cinzel,Georgia,serif;text-wrap:balance}
+code{font:.92em ui-monospace,Consolas,monospace;color:#e8c775;overflow-wrap:anywhere}
+pre{margin:1rem 0;padding:14px 16px;overflow-x:auto;border-left:3px solid var(--gold);background:var(--night)}
+pre code{overflow-wrap:normal}
+.get{display:inline-block;padding:14px 28px;border:0;border-radius:6px;background:var(--gold);color:var(--night);font:700 1.15rem/1.2 Cinzel,Georgia,serif;text-decoration:none;cursor:pointer}
+a.get:hover{background:#e8c775}
+.first{margin:.6rem 0 .8rem}
+.said{margin:0;color:var(--dim)}
+/* The front page. */
+.hero{background:linear-gradient(90deg,#16132ab3,transparent 55%),url(/art/sky.svg) center bottom/cover no-repeat var(--night)}
+.scene{display:grid;grid-template-columns:minmax(300px,5fr) 7fr;align-items:end;gap:24px;max-width:1240px;min-height:min(600px,70vh);margin:auto;padding:40px 24px 26px}
+.words{align-self:center}
+.words h1{font-size:clamp(2.7rem,6.4vw,4.6rem);line-height:1}
+.lead{margin:1rem 0 1.6rem;max-width:30em;font-size:1.2rem;line-height:1.5}
+.words p{text-shadow:0 1px 10px #16132a}
+.words .get{text-shadow:none}
+.small{margin:.8rem 0 0;font-size:.95rem}
+.temple{display:block;width:100%;height:auto}
+main.wide{max-width:1240px;padding-top:64px}
+.wide section{margin-bottom:84px}
+.wide section:last-child{margin-bottom:20px}
+.say{display:grid;grid-template-columns:2fr 3fr;gap:8px 40px;align-items:baseline;margin-bottom:18px}
+.say p{margin:0;max-width:62ch}
+.show a{display:block}
+.show img{display:block;width:100%;height:auto;border:2px solid var(--gold);border-radius:8px}
+.intro{max-width:66ch}
+.houses{columns:2;column-gap:56px;margin:30px 0}
+.house{break-inside:avoid;margin-bottom:26px}
+h3{margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid #c9a24a66;color:#e0bb63;font:600 1rem/1.3 system-ui,-apple-system,"Segoe UI",sans-serif}
+.house ul,.rooms{margin:0;padding:0;list-style:none}
+.house li,.rooms li{display:flex;gap:18px;align-items:center;padding:10px 0}
+.house img,.rooms img{flex:none;width:50px;height:50px}
+.house p,.rooms p{margin:0}
+.house b,.rooms b{display:block;font:700 1.12rem/1.3 Cinzel,Georgia,serif}
+.oath{display:flex;gap:34px;align-items:center}
+.oath img{flex:none;width:120px}
+.oath p{max-width:66ch;margin:.5rem 0}
+.wide .ways{grid-template-columns:repeat(auto-fit,minmax(255px,1fr))}
+/* Download. */
+.steps{padding-left:1.5rem}
+.steps li{padding:.45rem 0 .45rem .4rem}
+.steps li::marker{color:#e8c775;font:700 1.15rem Cinzel,Georgia,serif}
+.note{margin:2rem 0;padding:16px 20px;border:2px solid var(--gold);border-radius:10px;background:var(--night)}
+main .note h2{margin:0}
+.note p{margin:.4rem 0 0}
+/* Discord. */
+input:focus-visible,summary:focus-visible{outline:3px solid #e8c775;outline-offset:3px}
+.rooms b{font:600 1.05rem/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+/* Help. */
+[hidden]{display:none!important}
+.find label{display:block;margin-bottom:6px}
+.find input{width:100%;padding:12px 14px;border:2px solid var(--gold);border-radius:6px;background:var(--night);color:var(--pale);font:inherit}
+.find input::placeholder{color:var(--dim);opacity:1}
+.count{min-height:1.55em;margin:.5rem 0 0;color:var(--dim)}
+.jump{display:flex;flex-wrap:wrap;gap:4px 18px;margin:.4rem 0 0}
+details{border-bottom:1px solid #c9a24a55;scroll-margin-top:12px}
+summary{padding:12px 0;font-weight:600;cursor:pointer}
+summary::marker{color:var(--gold)}
+summary:hover{color:#e8c775}
+.answer{padding:0 0 14px 18px;max-width:68ch}
+.answer p,.answer ul,.answer ol{margin:0 0 .6rem}
+.answer ul,.answer ol{padding-left:1.4rem}
+.answer .from{color:var(--dim);font-size:.9rem}
+@media(max-width:860px){.scene{grid-template-columns:1fr;min-height:0;gap:30px}.say{grid-template-columns:1fr}.houses{columns:1}.wide section{margin-bottom:60px}main.wide{padding-top:40px}}
+@media(max-width:520px){.bar{gap:0 16px;padding:6px 16px;font-size:.93rem}.scene{padding:28px 16px 18px}.lead{font-size:1.08rem}.oath{align-items:flex-start;gap:18px}.oath img{width:58px}}
