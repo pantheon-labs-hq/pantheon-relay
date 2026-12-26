@@ -59,6 +59,7 @@ beforeEach(async () => {
     if (path === '/guilds/1' && c.method === 'PATCH') for (const k of Object.keys(c.body)) (guild as any)[k] = `h${next++}`;
     if (path === '/guilds/1') return Response.json(guild);
     if (path.startsWith('/guilds/1/roles/')) { const r = guild.roles.find((x) => path.endsWith(`/${x.id}`)); r.icon = `h${next++}`; return Response.json(r); }
+    if (path.endsWith('/invites')) return Response.json({ code: 'made-up' });
     if (path === '/guilds/1/stickers') { guild.stickers.push({ name: c.body.name }); return Response.json({ id: String(next++) }); }
     if (c.method === 'DELETE') return new Response(null, { status: 204 });
     return Response.json({ id: String(next++) });
@@ -767,4 +768,13 @@ test('/sop and the button in staff news never show or name a section above the r
     for (const [id, n] of [['moderators', 2], ['admins', 3]] as const) expect(JSON.stringify((await press(who, 'sop', [id])).now).includes(`Words for ${id}`), `${who} ${id}`).toBe(n <= may);
     const opened = (await press(who, 'guide')).now; expect(opened.data.flags).toBe(64); expect(opened.data.components[0].components[0].options).toHaveLength(may);
   }
+});
+
+test('the invite and the widget wait until they are wanted, and are made once', async () => {
+  const doors = () => calls.filter((c) => /\/invites$|\/widget$/.test(c.path)).map((c) => [c.method, c.path, c.body]);
+  await tick(); expect(doors()).toEqual([]);
+  const want = (k: string) => env.DB.prepare("INSERT INTO state (k, v) VALUES (?, 'wanted')").bind(k).run();
+  await want('invite'); refuse = (c) => c.path.endsWith('/invites') ? 403 : undefined; await tick(); refuse = () => undefined; calls = [];
+  await tick(); await tick(); expect(doors()).toEqual([['POST', '/channels/19/invites', { max_age: 0, max_uses: 0, unique: true }]]);
+  calls = []; await want('widget'); await tick(); await tick(); expect(doors()).toEqual([['PATCH', '/guilds/1/widget', { enabled: true, channel_id: null }]]);
 });
