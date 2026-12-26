@@ -88,7 +88,7 @@ export function helpPage() {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Help with Pantheon</title>
 <meta name="description" content="Answers about installing and using Pantheon, the free Warframe companion for Windows.">
-<meta name="theme-color" content="#16132a">
+<meta name="theme-color" content="#0B1022">
 <link rel="icon" href="/art/temple.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/site.css">
 </head>
