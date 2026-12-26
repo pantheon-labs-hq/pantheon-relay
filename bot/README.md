@@ -65,9 +65,12 @@ the bot say anything else. When the model is off, over its limit or in trouble, 
 (`src/search.ts`), and offers up to three answers when it isn't sure.
 
 - **Cost: none.** Cloudflare's free plan stops at its daily allowance and never bills. The bot also stops asking the model
-  at 500 questions a day (30 a person), about half that allowance.
+  at 500 questions a day (30 a person), about four fifths of that allowance.
 - **Privacy:** the model gets the question, without a name or id. It is used only while the live privacy notice is
   version 7 or newer. The bot stores no question.
+- **How well it does:** on 2026-12-26, of 128 questions written by another AI model and not used to improve the bot, 120 got the
+  right answer or a right "I don't know", 6 a choice of two with the right one in it, and 2 a wrong answer. After changing
+  the topics' "covers" lines or the model's rules, measure again with new questions.
 - **After a Pantheon release,** check that the answers still match the guide, and change them here.
 
 ## Limits
