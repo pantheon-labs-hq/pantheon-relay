@@ -52,6 +52,7 @@ const total = (k) => sum(perDay((x) => x === k));
 const isUse = (k) => k.startsWith('use:');
 const tile = (name, value, more) => h('div', { class: 'card tile' }, name, h('b', {}, value), h('div', { class: 'dim' }, more));
 const cardOf = (title, about, ...kids) => h('div', { class: 'card' }, h('h3', {}, title), about && h('small', {}, about), ...kids);
+const state = (ok, title, text) => h('div', { class: `state ${ok ? 'good' : 'bad'}` }, h('i', { 'aria-hidden': 'true' }, ok ? '✓' : '!'), h('div', {}, h('b', {}, title), h('div', { class: 'dim' }, text)));
 const signed = (n) => (n > 0 ? `+${num(n)}` : num(n));
 const part = (n, all) => (all ? `${Math.round(100 * n / all)}%` : 'none yet');
 const LEVEL = ['No boost level yet', 'Boost level 1', 'Boost level 2', 'Boost level 3'];
@@ -69,12 +70,11 @@ function health() {
   const ran = Number(N.state.ran ?? 0), misses = Number(N.state.relay ?? 0), today = Math.floor(N.now / 864e5);
   const errors = sum(N.errors.filter((e) => e.day >= today - 1).map((e) => e.n));
   const up = total('relay:up'), down = total('relay:down');
-  const line = (ok, title, text) => h('div', { class: `state ${ok ? 'good' : 'bad'}` }, h('i', { 'aria-hidden': 'true' }, ok ? '✓' : '!'), h('div', {}, h('b', {}, title), h('div', { class: 'dim' }, text)));
   return h('div', { class: 'card' }, h('h3', {}, 'Is everything working?'), h('div', {},
-    line(N.now - ran < 25 * 6e4, N.now - ran < 25 * 6e4 ? 'The bot is running' : 'The bot has not woken up on time', ran ? `It last woke up by itself ${ago(ran, N.now)}. It does so every 10 minutes.` : 'It has not run since the dashboard was added.'),
-    line(!misses, misses ? "Pantheon's server isn't answering" : "Pantheon's server is up", up + down ? `It answered ${(100 * up / (up + down)).toFixed(up && down ? 1 : 0)}% of checks in ${N.days} days.` : 'No checks counted yet.'),
-    line(!errors, errors ? `${num(errors)} error${errors === 1 ? '' : 's'} since yesterday` : 'No errors since yesterday', errors ? h('a', { href: '#bot' }, 'See what failed') : 'Nothing the bot tried has failed.'),
-    line(true, N.state.release ?? 'No release seen yet', 'The newest version the bot knows.')));
+    state(N.now - ran < 25 * 6e4, N.now - ran < 25 * 6e4 ? 'The bot is running' : 'The bot has not woken up on time', ran ? `It last woke up by itself ${ago(ran, N.now)}. It does so every 10 minutes.` : 'It has not run since the dashboard was added.'),
+    state(!misses, misses ? "Pantheon's server isn't answering" : "Pantheon's server is up", up + down ? `It answered ${(100 * up / (up + down)).toFixed(up && down ? 1 : 0)}% of checks in ${N.days} days.` : 'No checks counted yet.'),
+    state(!errors, errors ? `${num(errors)} error${errors === 1 ? '' : 's'} since yesterday` : 'No errors since yesterday', errors ? h('a', { href: '#bot' }, 'See what failed') : 'Nothing the bot tried has failed.'),
+    state(true, N.state.release ?? 'No release seen yet', 'The newest version the bot knows.')));
 }
 function waiting() {
   if (!S) return empty(serverProblem);
@@ -421,6 +421,50 @@ async function tickets() {
   ].filter(Boolean);
 }
 
+// ---- The voice bot ----
+let newKey = null;   // shown once, until the page is left
+const STRICT = { calm: ['Calm', 'One insult is not told, only when it adds up'], normal: ['Normal', 'A single insult is told too, and heated talk gets a reminder'], strict: ['Strict', 'Reminds and tells after fewer heated lines, with more false alarms'] };
+async function voice() {
+  const v = await api('voice'), c = v.controls, s = v.status, key = newKey; newKey = null;
+  const send = (k, value, done) => change('voice', { k, v: value }, done);
+  const flip = (k, name, about) => { const box = h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: c[k], 'aria-label': name, onchange: async () => { box.disabled = true; if (!(await send(k, box.checked, `${name} is ${box.checked ? 'on' : 'off'}`))) { box.checked = c[k]; box.disabled = false; } } }); return setting({ name, about }, box); };
+  const strict = h('select', { 'aria-label': 'Strictness', onchange: async () => { if (!(await send('strictness', strict.value, `Strictness: ${STRICT[strict.value][0]}`))) strict.value = c.strictness; } }, v.strictness.map((k) => h('option', { value: k }, STRICT[k][0])));
+  strict.value = c.strictness;
+  const [from, to] = (c.quiet_hours ?? '23:00-07:00').split('-').map((value, i) => h('input', { type: 'time', class: 'clock', value, 'aria-label': i ? 'Quiet hours end' : 'Quiet hours begin', oninput: () => { hours.hidden = false; } }));
+  const hours = h('button', { hidden: !!c.quiet_hours, onclick: press(() => send('quiet_hours', `${from.value}-${to.value}`, `Quiet from ${from.value} to ${to.value}`)) }, c.quiet_hours ? 'Save' : 'Switch on');
+  const words = h('textarea', { class: 'mono', spellcheck: 'false', 'aria-label': 'Own words', oninput: () => { keep.hidden = false; } }), keep = h('button', { hidden: true, onclick: press(() => send('own_words', words.value.split('\n'), 'Own words saved')) }, 'Save');
+  words.value = c.own_words.join('\n');
+  const make = press(async () => {
+    if (v.key && !(await confirmBox('Make a new key?', 'The voice bot stops being connected until the new key is on the PC.', 'Make a new key', true))) return;
+    try { newKey = (await api('voice', { do: 'key' })).key; await draw(); } catch (e) { note(e.message, true); }
+  });
+  const count = (what, k) => total(`voice:${what}:${k}`), kinds = Object.keys(v.kinds).map((k) => [k, count('alert', k), count('dismissed', k)]).filter(([, a, d]) => a || d).sort((a, b) => b[1] - a[1]);
+  const place = (r) => S?.channels.find((x) => x.id === r.channel)?.name ?? 'a voice channel', listening = s?.there && s.ready && s.rooms.length > 0;
+  return [
+    heading('Voice', h('button', { class: 'plain', onclick: press(draw) }, 'Load again')),
+    !v.covered && h('p', { class: 'wait' }, 'Public voice channels on this server are not listened to yet: the privacy notice does not cover it. Calls that both sides agreed to in a ticket work already.'),
+    h('section', { class: 'grid' },
+      cardOf('Now', null, h('div', {},
+        state(s?.there, !s ? 'The voice bot has never connected' : s.there ? 'The voice bot is connected' : `Not connected since ${time(s.at)}`, s && !s.here ? 'It runs on another server, for trying it out.' : 'It runs on your PC and reports once a minute.'),
+        state(listening, listening ? `Listening in ${s.rooms.map((r) => (r.call ? 'a private call' : place(r))).join(' and ')}` : 'Nobody is listening', listening ? `${num(sum(s.rooms.map((r) => r.people)))} people there` : 'It joins when somebody is in a channel it looks after.')),
+        h('div', { class: 'row' }, h('button', { class: 'plain', onclick: press(async () => { try { await api('voice', { do: 'practice' }); note('Sent to the moderators\' channel'); } catch (e) { note(e.message, true); } }) }, 'Send a practice alert'))),
+      cardOf('Key for the PC', v.key ? 'There is one. It is never shown again; a new one ends the old one.' : 'The voice bot needs a key to reach this bot. It opens nothing else.',
+        key && h('div', { class: 'blanks' }, h('p', {}, 'Copy it now, it is shown only this once. On the PC, put it into config\\secrets.env after STAFF_KEY= and start the voice bot again. Never send it to anybody.'),
+          h('p', { class: 'row' }, h('input', { readonly: true, value: key, 'aria-label': 'The new key', onclick: (e) => e.target.select() }), h('button', { class: 'plain', onclick: async () => { try { await navigator.clipboard.writeText(key); note('Copied'); } catch { note('Copying did not work. Mark it and copy it yourself.', true); } } }, 'Copy'))),
+        h('div', { class: 'row' }, h('button', { onclick: make }, v.key ? 'Make a new key' : 'Make a key'),
+          v.key && h('button', { class: 'danger', onclick: press(async () => { if (await confirmBox('Sign the PC out?', 'The voice bot can send no alerts here until you make a new key.', 'Sign it out', true)) await change('voice', { do: 'nokey' }, 'The PC is signed out'); }) }, 'Sign the PC out')))),
+    h('section', { class: 'card' }, h('h3', {}, 'How it behaves'), h('small', {}, 'The voice bot takes a change over within a minute. It only ever tells or reminds: a warning or a timeout is always given by a person.'),
+      setting({ name: 'Strictness', about: `${STRICT[c.strictness][1]}. Threats, hate speech and danger to somebody are always told.` }, strict, true),
+      flip('speak', 'May speak aloud', 'Off: its reminders are written into the channel\'s text chat.'),
+      flip('reminders', 'Reminders', 'A calm word when talk gets heated or a microphone is noisy.'),
+      setting({ name: 'Quiet hours', about: 'It listens, but does not speak. By the clock of the PC.' }, [from, to, hours, c.quiet_hours && h('button', { class: 'plain', onclick: press(() => send('quiet_hours', null, 'Quiet hours are off')) }, 'Switch off')], true)),
+    h('section', { class: 'grid' },
+      h('div', { class: 'card' }, h('h3', {}, 'Own words'), h('small', {}, `Tell the staff when somebody says one of these. One word or phrase a line, at most ${v.most}, 2 to ${v.longest} characters.`), words, h('div', { class: 'row end' }, keep)),
+      cardOf('Alerts', `In the last ${N.days} days. Many dismissed ones of a kind mean that it is too strict there. The alerts are deleted after ${v.kept} days.`,
+        kinds.length ? table(['About', 'Alerts', 'Dismissed'], kinds.map(([k, a, d]) => [v.kinds[k], num(a), num(d)])) : empty('No alerts in this time.')))
+  ].filter(Boolean);
+}
+
 function log() {
   return [heading('Change log', h('button', { class: 'plain', onclick: press(() => signOut(true)) }, `Sign out everywhere (${N.signins})`)),
     h('p', { class: 'dim' }, 'Everything done here in the last year, newest first. Each line also stands in mod-log. If you see a sign-in that was not you, sign out everywhere.'),
@@ -430,7 +474,7 @@ function log() {
 const readable = (s) => s.replace(/<(#|@&)(\d+)>/g, (_, kind, id) => (kind === '#' ? S?.channels.find((c) => c.id === id) && `#${S.channels.find((c) => c.id === id).name}` : S?.roles.find((r) => r.id === id)?.name) || 'one that is gone');
 
 // ---- Pages ----
-const PAGES = { overview: ['Overview', overview], server: ['Server', server], bot: ['Bot', bot], settings: ['Settings', settings], answers: ['Answers', answers], news: ['News', news], tickets: ['Tickets', tickets], handbook: ['Handbook', handbook], log: ['Change log', log] };
+const PAGES = { overview: ['Overview', overview], server: ['Server', server], bot: ['Bot', bot], settings: ['Settings', settings], answers: ['Answers', answers], news: ['News', news], tickets: ['Tickets', tickets], voice: ['Voice', voice], handbook: ['Handbook', handbook], log: ['Change log', log] };
 const here = () => (Object.hasOwn(PAGES, location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
 async function draw() {
   const k = here();

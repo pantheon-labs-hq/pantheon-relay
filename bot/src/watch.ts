@@ -19,6 +19,7 @@ import { writeEverywhere } from './rights';
 import { weeklyCopy } from './backup';
 import { serverPosts } from './posts';
 import { care, desk } from './tickets/index';
+import { voiceCare } from './voice';
 import { callsOver } from './tickets/calls';
 
 export async function registerCommands(env: Env): Promise<void> {
@@ -123,7 +124,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 // Their names as the dashboard shows them: a function's own name does not survive the build.
 const JOBS = new Map<(env: Env, now: number) => Promise<void>, string>([
   [registerCommands, 'commands list'], [setPicture, 'own picture'], [writeEverywhere, 'rights in channels'], [serverPosts, "server's posts"], [endBans, 'timed bans'], [newRelease, 'new release'],
-  [relayUp, 'relay check'], [boostArt, 'boost art'], [waiting, 'ban requests'], [desk, 'talk-to-staff'], [callsOver, 'voice rooms'], [care, 'tickets'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [measure, 'server size'], [cleanUp, 'clean-up'], [weeklyCopy, 'weekly copy']
+  [relayUp, 'relay check'], [boostArt, 'boost art'], [waiting, 'ban requests'], [desk, 'talk-to-staff'], [callsOver, 'voice rooms'], [care, 'tickets'], [voiceCare, 'voice alerts'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [measure, 'server size'], [cleanUp, 'clean-up'], [weeklyCopy, 'weekly copy']
 ]);
 export async function everyTenMinutes(plain: Env, now: number): Promise<void> {
   if (!plain.APP_ID || !plain.GUILD_ID || !plain.DISCORD_TOKEN) return;   // not set up yet
