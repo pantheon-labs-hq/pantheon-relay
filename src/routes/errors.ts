@@ -35,6 +35,7 @@ export function cleanText(s: string, max: number): string {
     .replace(/[^\s'"<>@]+@[^\s'"<>@]+/g, '<email>')
     .replace(/(\b(?:property|term|method|parameter|named|name|command|function|cmdlet|variable|type|reading|setting)s? \(?)(["'])([A-Za-z_$][A-Za-z0-9_$.-]{0,60})\2/gi, '$1`$3`')
     .replace(/"[^"]*"|(?<![A-Za-z0-9])'.*?'(?![A-Za-z0-9])|\u201c[^\u201d]*\u201d/g, '<value>')
+    .replace(/(?<![A-Za-z0-9])['"\u201c][^'"]*$/g, '<value>')   // a quotation without its end: the text was cut inside it
     .replace(/\b[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\b/g, '<ip>')
     .replace(/\b(?:[0-9a-f]{0,4}:){3,}[0-9a-f]{0,4}/gi, '<ip>')
     .replace(/\b[0-9a-f]{16,}\b/gi, '<id>')
