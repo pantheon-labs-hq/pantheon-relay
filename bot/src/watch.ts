@@ -12,6 +12,7 @@ import { on, withSettings } from './settings';
 import { failed, KEPT, measure, tally } from './metrics';
 import { forget, reminders } from './staff/reminders';
 import { waiting } from './staff/second';
+import { guides } from './staff/news';
 
 export async function registerCommands(env: Env): Promise<void> {
   const body = JSON.stringify(COMMANDS);
@@ -114,7 +115,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 // Their names as the dashboard shows them: a function's own name does not survive the build.
 const JOBS = new Map<(env: Env, now: number) => Promise<void>, string>([
   [registerCommands, 'commands list'], [setPicture, 'own picture'], [endBans, 'timed bans'], [newRelease, 'new release'],
-  [relayUp, 'relay check'], [boostArt, 'boost art'], [waiting, 'ban requests'], [reminders, 'case reminders'], [forget, 'old cases'], [measure, 'server size'], [cleanUp, 'clean-up']
+  [relayUp, 'relay check'], [boostArt, 'boost art'], [waiting, 'ban requests'], [reminders, 'case reminders'], [guides, 'staff handbook'], [forget, 'old cases'], [measure, 'server size'], [cleanUp, 'clean-up']
 ]);
 export async function everyTenMinutes(plain: Env, now: number): Promise<void> {
   if (!plain.APP_ID || !plain.GUILD_ID || !plain.DISCORD_TOKEN) return;   // not set up yet
