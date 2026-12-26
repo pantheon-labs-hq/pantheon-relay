@@ -62,7 +62,7 @@ export async function boostArt(env: Env, now: number): Promise<void> {
   let free = g.premium_tier > 0 ? (STICKER_SLOTS[g.premium_tier] ?? 0) - (g.stickers ?? []).length : 0;
   for (const s of ART.stickers) {
     const key = `sticker ${s.name}`;
-    if (free <= 0 || mem.put[key] !== undefined || have.has(s.name)) continue;
+    if (free <= 0 || s.level > g.premium_tier || mem.put[key] !== undefined || have.has(s.name)) continue;
     free--;
     todo.push({ key, what: `the sticker "${s.name}"`, go: async () => {
       const form = new FormData();
