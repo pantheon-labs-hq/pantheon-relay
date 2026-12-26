@@ -27,6 +27,9 @@ From top to bottom, as they must stand in Server Settings > Roles:
 - View Audit Log is what makes the staff commands show up in the menu for staff only. It is one switch for all of them, so
   a Helper sees the Moderators' commands too, and is refused when using one.
 
+When the owner opens the server, the bot makes one permanent invite to the welcome channel for the website and switches on
+the server's widget (`src/doors.ts`). Each starts only when its row in the `state` table (`invite`, `widget`) says `wanted`.
+
 ## Help for the staff
 
 `src/staff` holds it. The handbook and the training cases are internal: they live in the table `staff_docs`, never here.
