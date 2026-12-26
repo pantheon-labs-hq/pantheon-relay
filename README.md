@@ -49,6 +49,7 @@ The tests use made-up players and the published RFC 8032 test keys. No real play
 | `src/routes/feed.ts` | publishing scope envelopes, slots, the ACL, friends' feeds, deleting, R2 bodies by hash |
 | `src/routes/link.ts` | the pairing box for linking a second PC |
 | `src/routes/reports.ts` | reports with the send log's record, and moderators' actions (warn, limit, ban) |
+| `src/routes/errors.ts` | error reports: cleaning, counting by kind, and the admin's list |
 | `src/hub.ts` | the push mailbox: a Durable Object with hibernating WebSockets and the version tags behind cheap 304s |
 | `src/klog.ts` | the transparency log: a hash chain, heads signed every 10 minutes |
 | `src/cron.ts` | every 10 minutes: sign the log head; on the hour: delete what has expired |
@@ -86,6 +87,8 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `GET /v1/log/head`, `GET /v1/log?after=` | none | the transparency log |
 | `POST /v1/tiles` | a tag | `{ v: 1, tag, set, tiles }`: a PC's best version of each map tile of one tileset, in place of its last one; no identity. Refused (403) while the privacy page is not published or `tiles_day` is 0; `{ kept: 0, full: true }` when the tileset has enough |
 | `POST /v1/tiles/forget` | a tag | `{ list: [{ set, tag }] }`: the PC's own tiles go |
+| `POST /v1/errors` | none | `{ v: 1, app, win, errors }`: what went wrong in a Pantheon, up to 20 kinds; no identity and no tag. Cleaned of names, paths and ids again here, then only counted by kind. Refused (403) while the privacy page is not published or `errors_day` is 0 |
+| `POST /v1/admin/errors` | admin key | `{ state?, skip? }`: the kinds of error with their counts by version, 50 at a time; `{ set, to, version? }` marks some fixed, ignored or open. A fixed one reported by that version or a later one opens again |
 | `POST /v1/admin/tilesets` | admin key | `{ open?, close? }`: the tilesets taken, with how many PCs sent each |
 | `POST /v1/admin/tiles` | admin key | `{ set, after? }`: the tiles kept for a tileset, 20 PCs at a time, for building a release's library |
 | `POST /v1/admin/{reports,actions,warn,limit,ban,unban,resolve,limits,erase}` | admin or moderator key | moderation; only an admin changes the limits or erases an identity. `reports` gives 100 at a time with the `total`; `{ skip }` gives the next ones |

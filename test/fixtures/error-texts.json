@@ -1,0 +1,23 @@
+[
+  ["The property 'maxHealth' cannot be found on this object. Verify that the property exists.", "The property `maxHealth` cannot be found on this object. Verify that the property exists."],
+  ["Cannot read properties of undefined (reading 'mods')", "Cannot read properties of undefined (reading `mods`)"],
+  ["Could not find file 'C:\\Users\\Ana Lind\\AppData\\Local\\Pantheon\\cache\\x.json'.", "Could not find file <value>."],
+  ["Could not find file 'C:\\Users\\Ana O'Neil Lind\\x.json'.", "Could not find file <value>."],
+  ["Access to the path C:\\Users\\Ana Lind\\x.json is denied", "Access to the path <path>"],
+  ["D:/Games/Ana/x failed", "<path>"],
+  ["\\\\ANAS-PC\\share\\x is gone", "<path>"],
+  ["read /home/ana/x.json: denied", "read <path>"],
+  ["Cannot convert value \"Ana Lind\" to type \"System.Int32\".", "Cannot convert value <value> to type `System.Int32`."],
+  ["Unexpected token 'A', \"Ana said hi\" is not valid JSON", "Unexpected token <value>, <value> is not valid JSON"],
+  ["GET https://api.warframe.com/cdn/getProfileViewingData.php?playerId=0123456789abcdef01234567 answered 500", "GET <api.warframe.com> answered 500"],
+  ["GET https://anas-forum.example/warframe.com/x failed", "GET <address> failed"],
+  ["https://warframe.com.anas-forum.example/ failed", "<address> failed"],
+  ["mail ana.lind@example.com now", "mail <email> now"],
+  ["no answer from 192.168.1.20:47811 or fe80:0:0:1:2:3:4:5", "no answer from <ip>:47811 or <ip>"],
+  ["account 0123456789abcdef01234567 and key Mx6QLwvQUsmB18WVt0kutAUgNTrO1wIxVxoi3GazHLU", "account <id> and key <id>"],
+  ["Update-PantheonTileShareWatch at 12:30:05 took 1200 ms", "Update-PantheonTileShareWatch at 12:30:05 took 1200 ms"],
+  ["line one\r\nline\ttwo", "line one line two"],
+  ["Cannot convert value \"Ana Li", "Cannot convert value <value>"],
+  ["the players' list is empty", "the players' list is empty"],
+  ["Index was outside the bounds of the array.", "Index was outside the bounds of the array."]
+]
