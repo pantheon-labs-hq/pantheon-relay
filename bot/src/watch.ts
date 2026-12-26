@@ -8,6 +8,7 @@ import { card, FIGURE, linkButtons, releasePost, GOLD } from './look';
 import { getState, setState } from './state';
 import { endBans } from './moderation';
 import { boostArt } from './boost';
+import { SITE } from './text';
 import { on, withSettings } from './settings';
 import { failed, KEPT, measure, tally } from './metrics';
 import { forget, reminders } from './staff/reminders';
@@ -70,7 +71,7 @@ export async function newRelease(env: Env): Promise<void> {
       embeds: [card(`${FIGURE.hermes} ${name} is out`, `## What's new\n${notes.text}\n-# Hermes ran all the way. To update: Settings > Update in Pantheon.`, {
         url, timestamp: rel.published_at, ...(notes.image ? { image: { url: notes.image } } : {})
       })],
-      components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', url])
+      components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', url], ['Website', SITE])
     });
   }
   await setState(env, 'release', name);

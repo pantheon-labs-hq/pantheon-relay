@@ -56,7 +56,7 @@ for good works at once.
 | Command | Does |
 |---|---|
 | `/ask` | answers a question in plain words with one of the written answers, or says it doesn't know |
-| `/help` | common questions: installing, updating, what is stored, what to do when something doesn't work |
+| `/help` | common questions: installing, updating, what is stored, what to do when something doesn't work, with buttons to the website |
 | `/report`, `/idea` | the two private forms |
 | `/status` | the newest version, whether the relay is up, known problems (staff keep that list with `/known`) |
 | `/notify` | be mentioned for new versions, or stop |

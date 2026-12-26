@@ -268,6 +268,9 @@ test('mark sets the tag, keeps the others and tells the author', async () => {
 test('players: forms, help, status with known problems, and release news on and off', async () => {
   expect(await run('player', 'report')).toContain('private');
   expect(await run('player', 'help', { about: 'install' })).toContain('Unblock');
+  const urls = async (about: string) => (await (await send({ ...base('player'), type: 2, data: { name: 'help', type: 1, options: [{ name: 'about', type: 3, value: about }] } })).json<any>()).data.components[0].components.map((b: any) => b.url);
+  expect(await urls('install')).toEqual(['https://pantheon-labs-hq.com/download', 'https://pantheon-labs-hq.com']);
+  expect(await urls('data')).toEqual(['https://pantheon-labs-hq.com']);
   await run('mod', 'known', { text: 'The map is late' }, 'add');
   await tick();
   const s = await run('player', 'status');
@@ -311,6 +314,7 @@ test('a new release is posted once; the one that was there first is not', async 
   const news = did('POST', '/channels/20/');
   expect(news).toHaveLength(1);
   expect(news[0].body).toMatchObject({ content: '<@&10>', allowed_mentions: { roles: ['10'] }, embeds: [{ title: expect.stringMatching(/Pantheon 0\.1\.10 is out$/), color: 0xC9A24A, description: expect.stringContaining('- Faster\n') }] });
+  expect(news[0].body.components[0].components.at(-1)).toMatchObject({ label: 'Website', url: 'https://pantheon-labs-hq.com' });
   expect(JSON.stringify(news[0].body)).not.toContain('SHA-256');
 });
 
@@ -397,6 +401,7 @@ const titleOf = (id: string) => ANSWERS.find((x) => x.id === id)!.title;
 test('the bot finds the answer to plainly worded questions by itself', async () => {
   for (const [id, q] of ASKED) {
     const r = await asked(q);
+    expect(r.text, q).toContain('https://pantheon-labs-hq.com/help');
     if (id === '-') expect(r, q).toMatchObject({ title: "I don't know that one", offers: [] });
     else expect(r.title, q).toBe(titleOf(id));
   }
