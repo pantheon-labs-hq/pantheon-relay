@@ -64,6 +64,10 @@ describe('terms and privacy pages', () => {
     expect((await get({ ...E, TERMS_DATE: 'soon' } as Env, '/terms')).status).toBe(404);
   });
 
+  it('a line of no known kind is still a paragraph, and the page ends', () => {
+    expect(renderMarkdown('- a\n\n    b\n### c')).toBe('<ul><li>a</li></ul>\n<p>b</p>\n<p>### c</p>');
+  });
+
   it('escape anything that looks like HTML in the text', () => {
     expect(renderMarkdown('a <b>x</b> & "y"')).toBe('<p>a &lt;b&gt;x&lt;/b&gt; &amp; &quot;y&quot;</p>');
     expect(TERMS + PRIVACY).not.toMatch(/<[a-z]/);
