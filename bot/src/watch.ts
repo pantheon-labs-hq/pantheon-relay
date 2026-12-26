@@ -3,6 +3,7 @@
 import { DAY, YEAR, type Env } from './env';
 import { call, DiscordError, post } from './discord';
 import { COMMANDS } from './commands';
+import { card, linkButtons, releasePost, GOLD } from './look';
 import { getState, setState } from './state';
 import { endBans } from './moderation';
 
@@ -15,7 +16,7 @@ export async function registerCommands(env: Env): Promise<void> {
   await setState(env, 'commands', hash);
 }
 
-interface Release { name: string | null; tag_name: string; body: string | null; html_url: string; published_at: string }
+interface Release { name: string | null; tag_name: string; body: string | null; html_url: string; published_at: string; assets?: { name: string, browser_download_url: string }[] }
 export async function newRelease(env: Env): Promise<void> {
   const r = await fetch(`https://api.github.com/repos/${env.RELEASES_REPO}/releases/latest`, { headers: { 'User-Agent': 'pantheon-bot', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) return;   // GitHub's hourly limit is shared with others here; the next run asks again
@@ -24,10 +25,14 @@ export async function newRelease(env: Env): Promise<void> {
   if (seen !== null && rel.published_at <= seen) return;
   // The first run only learns which release is the newest: it is old news.
   if (seen !== null && env.CH_NEWS) {
-    const notes = (rel.body ?? '').split('\n').filter((l) => !l.startsWith('SHA-256 of')).join('\n').trim();
+    const notes = releasePost(rel.body ?? ''), zip = rel.assets?.find((a) => a.name.endsWith('.zip'))?.browser_download_url;
     await post(env, env.CH_NEWS, {
-      content: env.ROLE_NEWS ? `<@&${env.ROLE_NEWS}>` : undefined, roles: env.ROLE_NEWS ? [env.ROLE_NEWS] : [],
-      embeds: [{ title: `${name} is out`.slice(0, 256), url: rel.html_url, description: notes.length > 3500 ? `${notes.slice(0, 3500)}...` : notes }]
+      // A clip plays only as a plain link in the message itself.
+      content: [env.ROLE_NEWS ? `<@&${env.ROLE_NEWS}>` : '', notes.clip ?? ''].filter(Boolean).join('\n') || undefined, roles: env.ROLE_NEWS ? [env.ROLE_NEWS] : [],
+      embeds: [card(`${name} is out`.slice(0, 256), `## What's new\n${notes.text}\n-# To update: Settings > Update in Pantheon.`, {
+        url: rel.html_url, timestamp: rel.published_at, ...(notes.image ? { image: { url: notes.image } } : {})
+      })],
+      components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', rel.html_url])
     });
   }
   await setState(env, 'release', name);
@@ -38,8 +43,8 @@ export async function newRelease(env: Env): Promise<void> {
 export async function relayUp(env: Env): Promise<void> {
   const ok = await fetch(env.RELAY_INFO, { headers: { 'User-Agent': 'pantheon-bot' }, signal: AbortSignal.timeout(8000) }).then((r) => r.ok, () => false);
   const failed = Number((await getState(env, 'relay')) ?? 0);
-  if (env.CH_NEWS && ok && failed >= 3) await post(env, env.CH_NEWS, { content: "Pantheon's server is back. Friends features work again." });
-  if (env.CH_NEWS && !ok && failed === 2) await post(env, env.CH_NEWS, { content: "Pantheon's server isn't answering. Friends features may not work until it is back; the rest of Pantheon does." });
+  if (env.CH_NEWS && ok && failed >= 3) await post(env, env.CH_NEWS, { embeds: [{ title: "Pantheon's server is back", description: 'Friends features work again.', color: GOLD }] });
+  if (env.CH_NEWS && !ok && failed === 2) await post(env, env.CH_NEWS, { embeds: [{ title: "Pantheon's server isn't answering", description: '- **Affected:** friends features (Mitra)\n- **Not affected:** the rest of Pantheon\n-# A message comes here when it is back.', color: GOLD }] });
   await setState(env, 'relay', String(ok ? 0 : failed + 1));
 }
 

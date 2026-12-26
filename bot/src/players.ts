@@ -1,17 +1,17 @@
 // What everyone in the server can use: help, the two private forms, status, release news, and reporting to the staff.
 import { DAY, type Env, type Interaction, type User } from './env';
-import { call, say, staffPost } from './discord';
+import { call, say, show, staffPost } from './discord';
+import { card, GOLD, linkButtons } from './look';
 import { FORMS, HELP } from './text';
 import { getState } from './state';
 import { HELPER, rank } from './roles';
 import { why } from './moderation';
 
 const REPORTS_A_DAY = 10;
-const link = (label: string, url: string) => [{ type: 1, components: [{ type: 2, style: 5, label, url }] }];
 
-export const help = (about: string): object => say(HELP[about]?.text ?? 'I have no answer for that yet.');
-export const report = (): object => say('This form is private: only the Pantheon team reads it.\nTo report a **person** instead, right-click them or their message, then **Apps > Report to moderators**.', { components: link('Report a problem in Pantheon', FORMS.report) });
-export const idea = (): object => say('This form is private. To talk about an idea with others, post it in the ideas channel.', { components: link('Share an idea', FORMS.idea) });
+export const help = (about: string): object => HELP[about] ? show(card(HELP[about].name, HELP[about].text)) : say('I have no answer for that yet.');
+export const report = (): object => show(card('Report a problem in Pantheon', 'This form is private: only the Pantheon team reads it.\n-# To report a person instead, right-click them or their message, then **Apps > Report to moderators**.'), linkButtons(['Open the form', FORMS.report]));
+export const idea = (): object => show(card('Share an idea for Pantheon', 'This form is private.\n-# To talk about an idea with others, post it in the ideas channel.'), linkButtons(['Open the form', FORMS.idea]));
 
 export async function status(env: Env): Promise<object> {
   const [version, relay, known] = await Promise.all([
@@ -19,12 +19,13 @@ export async function status(env: Env): Promise<object> {
     env.DB.prepare('SELECT id, text FROM known ORDER BY id LIMIT 8').all<{ id: number, text: string }>()
   ]);
   const up = relay === null ? 'not checked yet' : relay === '0' ? 'up' : 'not answering. Friends features may not work; the rest of Pantheon does';
-  return say([
-    `**Newest version:** ${version ?? 'not checked yet'}`,
-    `**Pantheon's server:** ${up}`,
-    `**Known problems:**${known.results.length ? '' : ' none written down'}`,
-    ...known.results.map((k) => `${k.id}. ${k.text}`)
-  ].join('\n'));
+  return show(card("Pantheon's status", [
+    `- **Newest version:** ${version ?? 'not checked yet'}`,
+    `- **Pantheon's server:** ${up}`,
+    '### Known problems',
+    // The number is written out: as a Markdown list Discord would count from 1 by itself, and /known needs the real one.
+    ...(known.results.length ? known.results.map((k) => `- **No. ${k.id}:** ${k.text}`) : ['None written down.'])
+  ].join('\n')));
 }
 
 export async function notify(env: Env, i: Interaction): Promise<string> {
@@ -46,7 +47,7 @@ const HANDLED = [{ type: 1, components: [{ type: 2, style: 3, label: 'Mark as ha
 async function toStaff(env: Env, now: number, me: User, title: string, lines: string[], words: string): Promise<string> {
   if (!(await mayReport(env, me.id, now))) return `You have sent ${REPORTS_A_DAY} reports today. For anything urgent, write to ${env.CONTACT}.`;
   const sent = await staffPost(env, env.CH_MODERATORS, {
-    embeds: [{ title, description: [...lines, `**Reported by:** <@${me.id}> (${me.username})`, `>>> ${[...words].slice(0, 1500).join('')}`].join('\n'), timestamp: new Date(now).toISOString() }], components: HANDLED
+    embeds: [{ title, color: GOLD, description: [...lines, `**Reported by:** <@${me.id}> (${me.username})`, `>>> ${[...words].slice(0, 1500).join('')}`].join('\n'), timestamp: new Date(now).toISOString() }], components: HANDLED
   }, now);
   return sent ? 'Thank you. The moderators have it. The person is not told.' : `That didn't work. Please write to ${env.CONTACT}.`;
 }

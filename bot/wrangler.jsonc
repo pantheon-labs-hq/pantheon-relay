@@ -11,6 +11,8 @@
   "routes": [ { "pattern": "bot.pantheon-labs-hq.com", "custom_domain": true } ],
   // The bot's own error lines only, kept 7 days by Cloudflare. No request is logged.
   "observability": { "logs": { "enabled": true, "invocation_logs": false } },
+  // The bot's icon, for its posts: /icon.png.
+  "assets": { "directory": "./assets" },
   "d1_databases": [
     { "binding": "DB", "database_name": "pantheon-bot", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],

@@ -4,6 +4,7 @@ import { YEAR, DAY, MINUTE, type Env, type Member, type User } from './env';
 import { call, dm, DiscordError, staffPost } from './discord';
 import { HELPER, refusal } from './roles';
 import { MARKS } from './commands';
+import { GOLD, RED } from './look';
 import { getState } from './state';
 
 export interface Ask {
@@ -33,7 +34,7 @@ async function newCase(env: Env, a: Ask, kind: string, reason: string, until: nu
 }
 
 export function log(env: Env, now: number, title: string, lines: string[]): Promise<boolean> {
-  return staffPost(env, env.CH_LOG, { embeds: [{ title, description: lines.join('\n'), timestamp: new Date(now).toISOString() }] }, now);
+  return staffPost(env, env.CH_LOG, { embeds: [{ title, color: /: (ban|kick)\b(?! (ended|lifted))/.test(title) ? RED : GOLD, description: lines.join('\n'), timestamp: new Date(now).toISOString() }] }, now);
 }
 const whom = (a: Ask) => `**Who:** <@${a.target!.id}> (${a.target!.name}, ${a.target!.id})`;
 const by = (a: Ask) => `**By:** <@${a.me.id}>`;
