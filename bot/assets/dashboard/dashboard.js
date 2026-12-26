@@ -3,7 +3,7 @@ import { ago, bars, columnChart, dayName, empty, h, lineChart, meter, num, outsi
 
 const $ = (id) => document.getElementById(id);
 const page = $('page');
-let N, S, A, days = 30, serverProblem = '';   // the bot's numbers, the server as it is now, the answers
+let N, S, A, H, days = 30, serverProblem = '';   // the bot's numbers, the server as it is now, the answers
 
 // ---- Talking to the bot ----
 class Problem extends Error {}
@@ -24,6 +24,7 @@ async function change(path, body, done = 'Saved') {
   try {
     await api(path, body);
     if (path === 'answer') A = undefined;
+    if (path === 'handbook') H = undefined;
     N = await api(`numbers?days=${days}`);
     note(done); await draw(); return true;
   } catch (e) { note(e.message, true); return false; }
@@ -216,6 +217,41 @@ async function answers() {
     h('div', { class: 'split' }, h('div', {}, h('label', { class: 'field' }, h('span', {}, 'Find an answer'), h('input', { type: 'search', value: looked, oninput: (e) => { looked = e.target.value; fill(); } })), list), right)];
 }
 
+// ---- The staff's handbook and training cases ----
+let openPage = null, kind = 'sop';
+async function handbook() {
+  H ??= await api('handbook');
+  const m = H.longest, list = H.list.filter((d) => d.kind === kind), training = kind === 'training';
+  const pick = (id) => { openPage = id; draw(); };
+  const editor = () => {
+    const d = openPage === 'new' ? { id: null, title: '', covers: '', text: '', choices: [{ label: '', right: true, why: '' }, { label: '', right: false, why: '' }] } : list.find((x) => x.id === openPage);
+    if (!d) return empty(training ? 'Pick a case to read or change it.' : 'Pick a section to read or change it.');
+    const title = h('input', { value: d.title, maxlength: m.title }), covers = h('input', { value: d.covers, maxlength: m.covers }), words = h('textarea', { value: d.text, maxlength: m.text, rows: 12 });
+    const look = h('div', { class: 'field' }), show = () => look.replaceChildren(postCard(title.value, words.value)); title.oninput = words.oninput = show; show();
+    const rows = h('div');
+    const row = (c) => {
+      const label = h('input', { value: c.label, maxlength: m.label, placeholder: 'Words on the button', 'aria-label': 'Choice' }), why = h('input', { value: c.why, maxlength: m.why, placeholder: 'What they read after picking it', 'aria-label': 'Reason' });
+      const right = h('input', { type: 'checkbox', checked: c.right }), box = h('div', { class: 'choice' }, label, why, h('div', { class: 'row apart' }, h('label', { class: 'check' }, right, 'Right choice'),
+        h('button', { class: 'plain', onclick: () => { box.remove(); } }, 'Remove')));
+      box.read = () => ({ label: label.value, why: why.value, right: right.checked });
+      return box;
+    };
+    rows.append(...d.choices.map(row));
+    const send = (step, done, more = {}) => change('handbook', { id: d.id, kind, do: step, ...more }, done);
+    return h('div', { class: 'card' }, field('Title', title), field('Words', words, '- makes a list, **bold**, -# small print, [words](address) a link.'), look,
+      field('What it covers', covers, training ? 'For you only.' : 'Shown in the menu, and searched when staff ask with /sop.'),
+      training && h('div', { class: 'field' }, h('b', {}, 'Choices'), rows, h('button', { class: 'plain', onclick: () => { if (rows.children.length < 5) rows.append(row({ label: '', why: '', right: false })); else note('A case can have 5 choices.', true); } }, 'Add a choice')),
+      h('div', { class: 'row' },
+        h('button', { onclick: press(async () => { if (await send('save', 'Saved', { title: title.value, covers: covers.value, text: words.value, choices: [...rows.children].map((r) => r.read()) }) && !d.id) pick(null); }) }, d.id ? 'Save' : 'Add'),
+        d.id && list[0].id !== d.id && h('button', { class: 'plain', onclick: press(() => send('up', 'Moved up')) }, 'Move up'),
+        d.id && h('button', { class: 'danger', onclick: press(async () => { if (await confirmBox('Delete this page?', d.title, 'Delete', true)) { openPage = null; await send('delete', 'Deleted'); } }) }, 'Delete')));
+  };
+  const tab = (k, name) => h('button', { 'aria-pressed': String(k === kind), onclick: () => { kind = k; pick(null); } }, name);
+  return [heading('Handbook', h('div', { class: 'tabs', role: 'group', 'aria-label': 'What to edit' }, tab('sop', 'Handbook'), tab('training', 'Training cases')), h('button', { disabled: list.length >= H.most, onclick: () => pick('new') }, training ? 'New case' : 'New section')),
+    h('p', { class: 'dim' }, training ? 'Made-up cases for /training, in this order.' : 'What the staff read with /sop. The cards in staff news follow within ten minutes.'),
+    h('div', { class: 'split' }, h('div', { class: 'card list' }, list.length ? list.map((d) => h('button', { class: 'item', 'aria-current': d.id === openPage ? 'true' : undefined, onclick: () => pick(d.id) }, d.title)) : empty('Nothing here yet.')), editor())];
+}
+
 // ---- News and known problems ----
 let draft = null;
 function news() {
@@ -261,7 +297,7 @@ function log() {
 const readable = (s) => s.replace(/<(#|@&)(\d+)>/g, (_, kind, id) => (kind === '#' ? S?.channels.find((c) => c.id === id) && `#${S.channels.find((c) => c.id === id).name}` : S?.roles.find((r) => r.id === id)?.name) || 'one that is gone');
 
 // ---- Pages ----
-const PAGES = { overview: ['Overview', overview], server: ['Server', server], bot: ['Bot', bot], settings: ['Settings', settings], answers: ['Answers', answers], news: ['News', news], log: ['Change log', log] };
+const PAGES = { overview: ['Overview', overview], server: ['Server', server], bot: ['Bot', bot], settings: ['Settings', settings], answers: ['Answers', answers], news: ['News', news], handbook: ['Handbook', handbook], log: ['Change log', log] };
 const here = () => (Object.hasOwn(PAGES, location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
 async function draw() {
   const k = here();
@@ -274,7 +310,7 @@ async function draw() {
 }
 async function signOut(all) { try { await api('signout', { all }); } catch { /* signed out already */ } signInPage(); }
 function signInPage(problem) {
-  $('nav').hidden = $('out').hidden = true; N = S = A = undefined;
+  $('nav').hidden = $('out').hidden = true; N = S = A = H = undefined;
   page.replaceChildren(h('div', { class: 'card signin' }, h('h2', {}, 'Sign in from Discord'), problem && h('p', { class: 'bad mark' }, problem),
     h('p', {}, 'On the Pantheon server, use ', h('b', {}, '/dashboard'), '. Only the server\'s owner gets a link. It works once, for 5 minutes, and signs you in for 12 hours.')));
 }

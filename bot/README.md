@@ -87,7 +87,7 @@ owner can change without a deploy. The page is in `assets/dashboard`, the server
   that works once, for 5 minutes. It opens a sign-in of 12 hours (`src/signin.ts`). There is no password, and the database
   holds only hashes. "Sign out everywhere" is on the Change log page.
 - **What can be changed** (`src/settings.ts`): switches, limits, channels and roles, `/ask` answers, known problems, news
-  posts. Every value is checked by the bot, whatever the page sends: limits keep to bounds that fit the free plan, staff
+  posts, and the staff's handbook and training cases (`src/handbook.ts`). Every value is checked by the bot, whatever the page sends: limits keep to bounds that fit the free plan, staff
   channels must be hidden from players, and no role with rights can become Release news. The ids in `wrangler.jsonc` and the
   answers in `src/answers.ts` are the defaults; a change stands over them and can be undone.
 - **Every change** and every sign-in is a line in its change log and in mod-log.

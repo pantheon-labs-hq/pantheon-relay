@@ -8,6 +8,7 @@ import { addKnown, log, oneLine, why } from './moderation';
 import { CHANNELS, check, defaultOf, hidden, LIMITS, limit, nameOf, on, ROLES, SWITCHES, withSettings, type Channel, type LimitName, type Role, type SwitchName } from './settings';
 import { ANSWERS } from './answers';
 import { edits, isLink, isOriginal, LONGEST, merge, MOST, print, readAnswer, saveEdit, type Edit } from './replies';
+import * as handbook from './handbook';
 import { NO_COOKIE, open, signedIn, signOut } from './signin';
 import { getState } from './state';
 import { failed } from './metrics';
@@ -219,8 +220,16 @@ async function setNews(a: Ask): Promise<Response> {
   return reply({ ok: true });
 }
 
-const READ: Record<string, (a: Ask) => Promise<Response>> = { numbers, server, answers: replies };
-const CHANGE: Record<string, (a: Ask) => Promise<Response>> = { setting: setSetting, known: setKnown, answer: setAnswer, news: setNews };
+const showHandbook = async ({ env }: Ask): Promise<Response> => reply({ most: handbook.MOST, longest: handbook.LONGEST, list: await handbook.pages(env) });
+async function setHandbook(a: Ask): Promise<Response> {
+  const r = await handbook.change(a.env, a.body);
+  if (r.problem) return no(r.problem);
+  if (r.what) await changed(a, r.what, r.old, r.next);
+  return reply({ ok: true, id: r.id });
+}
+
+const READ: Record<string, (a: Ask) => Promise<Response>> = { numbers, server, answers: replies, handbook: showHandbook };
+const CHANGE: Record<string, (a: Ask) => Promise<Response>> = { setting: setSetting, known: setKnown, answer: setAnswer, news: setNews, handbook: setHandbook };
 const LARGEST = 20_000;
 
 /** The body of a request the dashboard's own page sent, or undefined. Another site can neither set this type nor hide its origin. */
