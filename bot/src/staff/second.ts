@@ -36,7 +36,7 @@ export async function askSecond(env: Env, a: Ask): Promise<string> {
     if (!ask) return 'Someone asked for this ban already. A second Moderator or Admin can agree in the moderators\' channel.';
     const sent = await staffPost(env, env.CH_MODERATORS, {
       embeds: [card(`${FIGURE.scales} Ban for good? A second person decides`, `${about(a)}\n-# Another Moderator or an Admin, not the one who asked. After three days without an answer the request is gone.`)],
-      components: row(['Ban for good', `ban:yes:${ask.id}`, 4], ['No ban', `ban:no:${ask.id}`, 2])
+      components: row(['Approve the ban', `ban:yes:${ask.id}`, 4], ['Decline', `ban:no:${ask.id}`, 2])
     }, a.now);
     if (!sent) { await env.DB.prepare('DELETE FROM ban_asks WHERE id = ?').bind(ask.id).run(); return "I can't write in the moderators' channel, so nobody could agree. Check my permissions there, or use the emergency option."; }
     let held = '';
@@ -60,7 +60,7 @@ const memberNow = async (env: Env, id: string): Promise<Fetched | undefined> => 
   }
 };
 
-/** A press on "Ban for good", "No ban" or "It was right". */
+/** A press on "Approve the ban", "Decline" or "It was right". */
 export async function decided(env: Env, ctx: ExecutionContext, i: Interaction, now: number): Promise<object> {
   const [, what, id] = i.data!.custom_id!.split(':');
   const me = i.member!.user, mine = rank(env, i.member);
