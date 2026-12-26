@@ -30,6 +30,6 @@ export interface Interaction {
   data?: {
     name?: string; type?: number; custom_id?: string; target_id?: string; options?: Option[]; values?: string[];
     resolved?: { users?: Record<string, User>; members?: Record<string, Member>; messages?: Record<string, Message> };
-    components?: { component?: { custom_id: string; value?: string } }[];
+    components?: { component?: { custom_id: string; value?: string; values?: string[] } }[];
   };
 }

@@ -5,12 +5,13 @@
 // version 7 names Gmail and reCAPTCHA for the two forms, and the bot's AI model (only the privacy notice; 6 was never published),
 // version 8 adds the staff's case posts, ban requests and monthly count on the Discord server (only the privacy notice),
 // version 9 the website's box that shows who is online there (only the privacy notice).
+// version 11 the private rooms with the staff on the Discord server, and written-down calls in them (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 10;
+export const TERMS_VERSION = 11;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -302,6 +303,12 @@ identity on the relay.
 - **When the staff talk over a difficult case**, the bot opens a post in a private channel, with that person's Discord
   name and id, what it is about, and what the staff did about them in the last year.
 - **Each month**, the bot tells the server's admins how many actions each staff member took.
+- **If you ask to talk to the staff**, the bot opens a private room on Discord for you and the staff who handle it, and
+  deletes it a day after it is closed. The bot does not read it. For a year, it keeps your Discord id, what kind of
+  request it was, who handled it, when, and the outcome the staff write.
+- **If you and a staff member agree to a voice call there**, a voice room opens for you two. If you were both asked and
+  agreed, our voice bot joins and turns what you say into text on the maintainer's computer. No sound is kept. The text
+  goes to a private staff channel and is deleted after 30 days.
 - **Our website's Discord page** shows a box made by Discord, with who is online on the server: the name and picture
   they use there. Discord gets your IP address when you open that page, as any website does.
 - **If you ask the bot a question**, an AI model at Cloudflare picks which of our written answers fits. It gets your

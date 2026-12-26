@@ -10,6 +10,8 @@ import { COMMANDS, REPORT } from './commands';
 import type { Ask } from './moderation';
 import * as staff from './staff/index';
 import * as players from './players';
+import * as tickets from './tickets/index';
+import * as calls from './tickets/calls';
 import * as answers from './ask';
 import { everyTenMinutes } from './watch';
 import { on, withSettings, type SwitchName } from './settings';
@@ -48,6 +50,8 @@ function command(env: Env, ctx: ExecutionContext, i: Interaction, now: number, o
   // Only names from the bot's own list are counted.
   if (COMMANDS.some((c) => c.name === name)) ctx.waitUntil(tally(env, `use:${name}`, now));
   if (name === REPORT) return i.data!.type === 3 ? later(env, ctx, i, players.reportMessage(env, i, now)) : players.reportPerson(i);
+  // Like the reports, tickets work while the other commands for players rest.
+  if (name === 'ticket') return tickets.form(env, i, now);
   const needs = NEEDS[name];
   if (needs !== undefined) {
     const a = ask(env, i, now);
@@ -79,6 +83,9 @@ async function answer(plain: Env, ctx: ExecutionContext, i: Interaction, now: nu
   if (i.type === 3 && i.data.custom_id === 'handled') return players.handled(env, i);
   if (i.type === 3 && i.data.custom_id?.startsWith('answer:')) return answers.chosen(env, i);
   if (i.type === 3 && staff.isStaffs(i.data.custom_id)) return staff.pressed(env, ctx, i, now);
+  if (i.type === 3 && i.data.custom_id?.startsWith('ticket:call:')) return calls.offer(env, i, now);
+  if (i.type === 3 && i.data.custom_id?.startsWith('call:')) return later(env, ctx, i, calls.pressed(env, i, now));
+  if (i.data.custom_id?.startsWith('ticket:')) { const p = tickets.pressed(env, i, now); return 'now' in p ? p.now : later(env, ctx, i, p.later); }
   if (i.type === 5 && i.data.custom_id === 'case:closed') return later(env, ctx, i, staff.outcome(env, i, now));
   if (i.type === 5) return later(env, ctx, i, players.personReported(env, i, now));
   return say("I don't know that button.");
