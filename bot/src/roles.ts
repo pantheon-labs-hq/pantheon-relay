@@ -16,7 +16,7 @@ export function rank(env: Env, m: Member | undefined): number {
 
 /** The lowest rung for each staff command. A command that is not here is for everyone. */
 export const NEEDS: Record<string, number> = {
-  warn: HELPER, timeout: HELPER, history: HELPER, mark: HELPER,
+  warn: HELPER, timeout: HELPER, history: HELPER, mark: HELPER, sop: HELPER, rights: HELPER, training: HELPER, case: HELPER,
   untimeout: MODERATOR, kick: MODERATOR, ban: MODERATOR, unban: MODERATOR, clear: MODERATOR, pardon: MODERATOR, known: MODERATOR,
   role: ADMIN
 };
