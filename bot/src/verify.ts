@@ -6,13 +6,19 @@ function fromHex(s: string, bytes: number): Uint8Array | null {
   if (s.length !== bytes * 2 || !/^[0-9a-f]+$/i.test(s)) return null;
   return Uint8Array.from(s.match(/../g)!, (b) => parseInt(b, 16));
 }
+const LARGEST = 100_000;   // Discord's own requests are a few KB
+/** The cheap checks, from the headers alone. */
+export function looksSigned(req: Request, now: number): boolean {
+  const time = req.headers.get('X-Signature-Timestamp') ?? '';
+  return /^[0-9a-f]{128}$/i.test(req.headers.get('X-Signature-Ed25519') ?? '') && /^\d{1,12}$/.test(time)
+    // An old request with a good signature is a repeat: a command must not run twice.
+    && Math.abs(now - Number(time) * 1000) <= 5 * MINUTE && Number(req.headers.get('Content-Length') ?? 0) <= LARGEST;
+}
 export async function fromDiscord(publicKey: string, req: Request, body: string, now: number): Promise<boolean> {
   const key = fromHex(publicKey, 32);
   const sig = fromHex(req.headers.get('X-Signature-Ed25519') ?? '', 64);
   const time = req.headers.get('X-Signature-Timestamp') ?? '';
-  if (!key || !sig || !/^\d{1,12}$/.test(time)) return false;
-  // An old request with a good signature is a repeat: a command must not run twice.
-  if (Math.abs(now - Number(time) * 1000) > 5 * MINUTE) return false;
+  if (!key || !sig || body.length > LARGEST || !looksSigned(req, now)) return false;
   try {
     const k = await crypto.subtle.importKey('raw', key, { name: 'Ed25519' }, false, ['verify']);
     return await crypto.subtle.verify({ name: 'Ed25519' }, k, sig, new TextEncoder().encode(time + body));
