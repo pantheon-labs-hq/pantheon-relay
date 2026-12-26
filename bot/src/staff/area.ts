@@ -13,4 +13,4 @@ export const ELSEWHERE = 'Use this in one of the staff channels.';
 
 /** Case posts and ban requests hold more about a person than notice 7 says: they start with the notice that names them. */
 export const NOTICE_WITH_STAFF = 8;
-export const noticed = async (env: Env): Promise<boolean> => Number((await getState(env, 'notice')) ?? 0) >= NOTICE_WITH_STAFF;
+export const noticed = async (env: Env, version = NOTICE_WITH_STAFF): Promise<boolean> => Number((await getState(env, 'notice')) ?? 0) >= version;

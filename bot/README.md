@@ -61,6 +61,7 @@ Case posts and the second opinion need version 8 of the privacy notice or a newe
 | `/report`, `/idea` | the two private forms |
 | `/status` | the newest version, whether the relay is up, known problems (staff keep that list with `/known`) |
 | `/notify` | be mentioned for new versions, or stop |
+| `/ticket`, or the button in talk-to-staff | a private room with the staff |
 | right-click a message or a person > Apps > **Report to moderators** | sends it to the moderators' channel |
 
 The banner posts at the top of the channels, and "Read me first" in the forums, are the bot's own (`src/posts.ts`). Their
@@ -113,6 +114,31 @@ owner can change without a deploy. The page is in `assets/dashboard`, the server
   or leaves, or how much is written: that needs a constant connection and more rights than it has.
 - **To try it** with example numbers and a made-up Discord: `npm run dashboard`.
 
+## Tickets
+
+Somebody who wants to talk to the staff presses **Talk to staff** in the channel talk-to-staff, or uses `/ticket`, and says
+what it is about. The bot opens a private room (`src/tickets`).
+
+| About | Who sees the room | Where the staff hear of it |
+|---|---|---|
+| reporting someone | Helpers and up | moderators' channel |
+| appealing a decision | Moderators and up; not taken by a Moderator who acted on that person | moderators' channel |
+| something private | Moderators and up | moderators' channel; the outcome only in `/history`, for Moderators and up |
+| a complaint about staff | Admins | admin room, and nowhere else |
+
+- **Claim:** one of the staff takes care of it. Pressing again gives it back, and a Moderator can take it over. A ticket nobody
+  claims is told again after 30 minutes, and to the Admins after 3 hours.
+- **Closing** asks for an outcome, which is kept for a year, and whether the person may open another one. The room and
+  everything in it is deleted a day later. The bot never reads what is written there.
+- **Voice calls:** in a claimed ticket, one of the two asks and the other agrees. A voice room opens for them alone, and goes
+  when nobody is in it (looked at every ten minutes) or somebody ends the call.
+- **Written calls:** while Pantheon's voice bot is there, both are told that it writes the call down before they say yes, and
+  without both yeses there is no call. The text is a file in the moderators' channel, or in the admin room for private
+  matters and complaints about staff. It is deleted after 30 days. The voice bot leaves its last sign of life in the state
+  `voice_pulse` and its Discord ids in `voice_bots`; without them calls are not written down, and the bot says so.
+- **It starts by itself** once the live privacy notice is version 11 or newer and the bot has the right Manage Channels: then the
+  bot makes talk-to-staff, beside welcome. The switch "Tickets" in the dashboard stops new ones.
+
 ## Answers
 
 `/ask` never makes up words. `src/answers.ts` holds about 80 answers, written by hand from Pantheon's public guide, each with
@@ -141,6 +167,7 @@ The owner can change the daily ones in the dashboard; `src/settings.ts` holds th
 | the same, all players together | 150 a minute, 3,000 a day |
 | the same, one of the staff | 40 a minute; all staff 1,000 a day |
 | reports | 10 a day each, 100 a day in all; the moderators are told once when that is reached |
+| tickets | one open at a time, 3 a day each, 10 minutes between two, 40 rooms in all |
 | `/kick` and `/ban` | 25 in 24 hours for each staff member |
 | `/case` | 20 in 24 hours for each staff member |
 | questions to the AI model | 30 a day each, 500 a day in all; after that the word search answers |
@@ -153,8 +180,9 @@ limits and does not bill.
 
 The database holds what the staff did (who, about whom, why, when), the timed bans, the known problems and how many reports
 and questions someone sent today. It also holds which case
-posts are open, and the bans for good that wait for a second person. It holds no messages. Reports and mod-log lines are messages in the two staff channels. Cases, case
-posts, ban requests, reports and mod-log lines are deleted after a year.
+posts are open, the bans for good that wait for a second person, and the tickets: who, what kind, who took care of it, when,
+and the outcome. It holds no messages, and no transcript of a call. Reports and mod-log lines are messages in the two staff channels. Cases, case
+posts, tickets, ban requests, reports and mod-log lines are deleted after a year.
 
 For the dashboard it also holds the owner's settings and changed answers, daily totals and the server's size each hour (400
 days), open sign-ins as hashes with the owner's Discord id (12 hours), and the change log, news posts and drafts written there (a year)
@@ -175,7 +203,8 @@ and the owner's news templates (until deleted).
 5. Portal > General Information > **Interactions Endpoint URL**: `https://bot.pantheon-labs-hq.com/discord`. Discord
    tests it when you save.
 6. Add the bot to the server, with the Application ID in place of APP_ID:
-   `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=10187930954790`
+   `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=291662908714038`
+   With the same link the owner gives a bot that is on the server already the rights it lacks.
 7. In Server Settings > Roles, drag the bot's role under Admin and over Moderator. Let its role see and write in the
    moderators and mod-log channels, and in every other private one; in news also allow it "Mention @everyone, @here and All Roles",
    which Discord asks for before a bot may mention Release news.

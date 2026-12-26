@@ -14,9 +14,9 @@ const WEEK = 7 * DAY, LATE = 9 * DAY;
 const A_YEAR = 'at > ?';
 /** Each table that is copied, with which of its rows. A new table belongs here or in LEFT_OUT: a test asks for it. */
 export const COPIED: Record<string, string> = {
-  cases: A_YEAR, open_cases: A_YEAR, ban_asks: A_YEAR, posts: A_YEAR, changes: A_YEAR, news: A_YEAR,
+  cases: A_YEAR, open_cases: A_YEAR, ban_asks: A_YEAR, tickets: A_YEAR, ticket_calls: A_YEAR, posts: A_YEAR, changes: A_YEAR, news: A_YEAR,
   news_kept: `kind <> 'draft' OR ${A_YEAR}`,
-  bans: '', known: '', state: '', settings: '', answers: '', staff_docs: '', server_posts: ''
+  bans: '', known: '', state: '', settings: '', answers: '', staff_docs: '', server_posts: '', ticket_blocks: ''
 };
 /** Sign-ins must not outlive their hours, the daily counters start again by themselves, and the numbers are only statistics. */
 export const LEFT_OUT = ['signins', 'uses', 'counts', 'sizes'];

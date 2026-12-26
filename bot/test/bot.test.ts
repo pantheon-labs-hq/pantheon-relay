@@ -30,7 +30,7 @@ const ids: Record<string, string> = { owner: '101', admin: '102', mod: '103', mo
 
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'staff_docs', 'open_cases', 'ban_asks', 'server_posts']) await env.DB.exec(`DELETE FROM ${t}`);
+  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'staff_docs', 'open_cases', 'ban_asks', 'server_posts', 'tickets', 'ticket_blocks', 'ticket_calls']) await env.DB.exec(`DELETE FROM ${t}`);
   calls = []; bans = new Map(); held = new Map(); refuse = () => undefined; fullPin = false; messages = []; relayOk = true; where = { channel_id: '31', channel: { parent_id: '30' } };
   env.AI = undefined; env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();   // off unless a test plays them
   release = { tag: 'v0.1.9', body: 'x' }; apiOk = true; noticeVersion = 5;
