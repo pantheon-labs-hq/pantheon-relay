@@ -45,6 +45,10 @@
     "CH_CASES": "1586409669159821403",
     "CH_TRAINING": "1586409619633217566",
     "CH_ADMIN": "1586409821794730174",
+    // Where the bot keeps each level's part of the handbook. Each must be hidden from the levels below it.
+    "CH_GUIDE_HELPER": "1586409569540772073",
+    "CH_GUIDE_MODERATOR": "",
+    "CH_GUIDE_ADMIN": "",
     "RELEASES_REPO": "pantheon-labs-hq/pantheon",
     "RELAY_INFO": "https://relay.pantheon-labs-hq.com/v1/info",
     "CONTACT": "contact@pantheon-labs-hq.com"

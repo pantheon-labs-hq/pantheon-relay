@@ -19,7 +19,7 @@ export function quick(env: Env, i: Interaction, name: string, a: Ask): object | 
 }
 /** The commands that take a moment. */
 export async function staff(env: Env, i: Interaction, name: string, a: Ask): Promise<string | Out> {
-  if (name === 'sop') return staffArea(env, placeOf(i)) ? sop(env, a.get<string>('question') ?? '') : ELSEWHERE;
+  if (name === 'sop') return staffArea(env, placeOf(i)) ? sop(env, a.get<string>('question') ?? '', a.rank) : ELSEWHERE;
   if (name === 'case') { try { return await openCase(env, a); } catch (e) { await failed(env, '/case', e); return why(e); } }
   return await needsSecond(env, name, a) ? askSecond(env, a) : moderate(env, name, a);
 }

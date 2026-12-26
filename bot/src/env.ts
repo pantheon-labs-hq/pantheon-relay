@@ -9,7 +9,7 @@ export interface Env {
   APP_ID: string; PUBLIC_KEY: string; GUILD_ID: string;
   ROLE_ADMIN: string; ROLE_MODERATOR: string; ROLE_HELPER: string; ROLE_NEWS: string;
   CH_NEWS: string; CH_HELP: string; CH_MODERATORS: string; CH_LOG: string;
-  CAT_STAFF: string; CH_CASES: string; CH_TRAINING: string; CH_ADMIN: string;
+  CAT_STAFF: string; CH_CASES: string; CH_TRAINING: string; CH_ADMIN: string; CH_GUIDE_HELPER: string; CH_GUIDE_MODERATOR: string; CH_GUIDE_ADMIN: string;
   RELEASES_REPO: string; RELAY_INFO: string; CONTACT: string;
   DISCORD_TOKEN?: string;
   /** What the owner changed in the dashboard (src/settings.ts). Without it everything has its default. */
