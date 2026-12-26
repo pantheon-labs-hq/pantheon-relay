@@ -4,7 +4,7 @@
 import { HELP } from './text';
 
 const VIEW_AUDIT_LOG = String(1 << 7);
-const STRING = 3, INTEGER = 4, USER = 6, SUB = 1;
+const STRING = 3, INTEGER = 4, BOOLEAN = 5, USER = 6, SUB = 1;
 const pick = (o: Record<string, string | number>) => Object.entries(o).map(([name, value]) => ({ name, value }));
 const user = (description = 'Who') => ({ type: USER, name: 'user', description, required: true });
 const reason = { type: STRING, name: 'reason', description: 'Why. The person sees this.', required: true, min_length: 3, max_length: 400 };
@@ -30,13 +30,18 @@ export const COMMANDS = [
   staff('timeout', 'Stop someone from writing for a while (Helpers: up to 1 hour)', [user(), { type: INTEGER, name: 'length', description: 'For how long', required: true, choices: pick(TIMEOUTS) }, reason]),
   staff('untimeout', 'End a timeout early', [user(), reason]),
   staff('kick', 'Remove someone; they can come back with an invite', [user(), reason]),
-  staff('ban', 'Ban someone', [user('Who (an id works for someone who already left)'), { type: INTEGER, name: 'length', description: 'For how long', required: true, choices: pick(BAN_DAYS) }, reason,
-    { type: INTEGER, name: 'delete', description: 'Also delete what they wrote in the last...', choices: pick({ 'Hour': 3600, 'Day': 86400, 'Week': 604800 }) }]),
+  staff('ban', 'Ban someone; for good takes a second Moderator or Admin', [user('Who (an id works for someone who already left)'), { type: INTEGER, name: 'length', description: 'For how long', required: true, choices: pick(BAN_DAYS) }, reason,
+    { type: INTEGER, name: 'delete', description: 'Also delete what they wrote in the last...', choices: pick({ 'Hour': 3600, 'Day': 86400, 'Week': 604800 }) },
+    { type: BOOLEAN, name: 'emergency', description: 'For good, at once; the others look at it afterwards' }]),
   staff('unban', 'Lift a ban', [user("The person's id"), reason]),
   staff('clear', 'Delete recent messages in this channel', [{ type: INTEGER, name: 'count', description: 'How many of the last 100 messages', required: true, min_value: 1, max_value: 100 }, { type: USER, name: 'user', description: 'Only messages of this person' }]),
   staff('history', 'What the staff did about someone in the last year', [user()]),
   staff('pardon', 'Strike out a warning given by mistake', [{ type: INTEGER, name: 'case', description: 'The case number', required: true, min_value: 1 }, reason]),
   staff('mark', 'Mark this help or idea post and tell its author', [{ type: STRING, name: 'as', description: 'What it is now', required: true, choices: MARKS.map((m) => ({ name: m, value: m })) }]),
+  staff('case', 'Open a post about a difficult case, to decide together', [user(), { type: STRING, name: 'reason', description: 'What it is about. Only the staff see this.', required: true, min_length: 3, max_length: 1000 }]),
+  staff('sop', "The staff's handbook: ask it something, or pick a section", [{ type: STRING, name: 'question', description: 'Your question; leave it out to see all sections', max_length: 200 }]),
+  staff('rights', 'What each staff role may do', []),
+  staff('training', 'Practise with made-up cases', []),
   staff('known', 'The known problems /status shows', [
     { type: SUB, name: 'add', description: 'Add one', options: [{ type: STRING, name: 'text', description: 'In one line', required: true, min_length: 5, max_length: 200 }] },
     { type: SUB, name: 'remove', description: 'Remove one', options: [{ type: INTEGER, name: 'number', description: 'Its number in /status', required: true, min_value: 1 }] }]),

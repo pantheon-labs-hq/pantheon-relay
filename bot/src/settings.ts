@@ -36,7 +36,10 @@ export const CHANNELS = {
   CH_NEWS: { name: 'News', about: 'Releases, relay messages and your own posts.' },
   CH_HELP: { name: 'Help', about: 'Where /ask sends people it has no answer for.' },
   CH_MODERATORS: { name: 'Moderators', about: 'Reports arrive here. Must be hidden from everyone else.' },
-  CH_LOG: { name: 'Mod-log', about: 'Every staff action and every change made here. Must be hidden from everyone else.' }
+  CH_LOG: { name: 'Mod-log', about: 'Every staff action and every change made here. Must be hidden from everyone else.' },
+  CH_CASES: { name: 'Cases', about: 'A forum with a post for each open case. Must be hidden from everyone else.' },
+  CH_TRAINING: { name: 'Training', about: 'Staff commands only practise here: nothing really happens. Must be hidden from everyone else.' },
+  CH_ADMIN: { name: 'Admins', about: 'The monthly check. Must be hidden from everyone else.' }
 } satisfies Record<string, Place>;
 export const ROLES = {
   ROLE_ADMIN: { name: 'Admin', about: 'Everything the bot can do, except this dashboard.' },
@@ -78,8 +81,11 @@ export const hidden = (env: Env, c: Channel): boolean =>
 export function channelProblem(env: Env, k: keyof typeof CHANNELS, id: string, channels: Channel[]): string | null {
   const c = channels.find((x) => x.id === id);
   if (!c) return 'That channel is not on the server.';
-  if (k === 'CH_HELP' ? ![TEXT, FORUM].includes(c.type) : ![TEXT, NEWS].includes(c.type)) return 'The bot cannot write in that kind of channel.';
-  const staff = k === 'CH_MODERATORS' || k === 'CH_LOG';
+  if (k === 'CH_CASES' ? c.type !== FORUM : k === 'CH_HELP' ? ![TEXT, FORUM].includes(c.type) : ![TEXT, NEWS].includes(c.type)) return 'The bot cannot write in that kind of channel.';
+  const staff = k !== 'CH_NEWS' && k !== 'CH_HELP';
+  // Commands only practise in the training channel, so it can't be one where they have to work.
+  const twin = Object.keys(CHANNELS).find((o) => o !== k && env[o as keyof typeof CHANNELS] === id);
+  if (staff && twin) return `The bot already uses #${c.name} for something else.`;
   if (staff && !hidden(env, c)) return `Everyone can see #${c.name}. Reports and staff actions would be public there.`;
   if (!staff && hidden(env, c)) return `Players cannot see #${c.name}.`;
   return null;

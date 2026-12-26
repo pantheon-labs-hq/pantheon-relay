@@ -7,7 +7,8 @@ import { tooMany } from './limits';
 import { finish, say, type Out } from './discord';
 import { NEEDS, RANK_NAMES, rank } from './roles';
 import { COMMANDS, REPORT } from './commands';
-import { moderate, type Ask } from './moderation';
+import type { Ask } from './moderation';
+import * as staff from './staff/index';
 import * as players from './players';
 import * as answers from './ask';
 import { everyTenMinutes } from './watch';
@@ -33,7 +34,7 @@ function ask(env: Env, i: Interaction, now: number): Ask {
   const top = i.data!.options ?? [];
   const sub = top.find((o) => o.type === 1);
   const options: Option[] = sub?.options ?? top;
-  const get = <T extends string | number>(name: string) => options.find((o) => o.name === name)?.value as T | undefined;
+  const get = <T extends string | number | boolean>(name: string) => options.find((o) => o.name === name)?.value as T | undefined;
   const id = get<string>('user');
   const { users, members } = i.data!.resolved ?? {};
   return {
@@ -52,7 +53,7 @@ function command(env: Env, ctx: ExecutionContext, i: Interaction, now: number, o
     const a = ask(env, i, now);
     if (a.rank < needs) return say(`This is for the staff (${RANK_NAMES[needs]} and up).`);
     if (name === 'dashboard') return later(env, ctx, i, link(env, a.me.id, origin, now));
-    return later(env, ctx, i, moderate(env, name, a));
+    return staff.quick(env, i, name, a) ?? later(env, ctx, i, staff.staff(env, i, name, a));
   }
   if (!on(env, 'PLAYERS')) return say(`I am resting for a while. To report someone, right-click them or their message, then **Apps > ${REPORT}**. For anything urgent, write to ${env.CONTACT}.`);
   if (SWITCHED[name] && !on(env, SWITCHED[name])) return say('That command is switched off for now.');
@@ -77,6 +78,8 @@ async function answer(plain: Env, ctx: ExecutionContext, i: Interaction, now: nu
   if (i.type === 2) return command(env, ctx, i, now, origin);
   if (i.type === 3 && i.data.custom_id === 'handled') return players.handled(env, i);
   if (i.type === 3 && i.data.custom_id?.startsWith('answer:')) return answers.chosen(env, i);
+  if (i.type === 3 && staff.isStaffs(i.data.custom_id)) return staff.pressed(env, ctx, i, now);
+  if (i.type === 5 && i.data.custom_id === 'case:closed') return later(env, ctx, i, staff.outcome(env, i, now));
   if (i.type === 5) return later(env, ctx, i, players.personReported(env, i, now));
   return say("I don't know that button.");
 }

@@ -17,14 +17,35 @@ From top to bottom, as they must stand in Server Settings > Roles:
 | **Admin** | everything below, and `/role` (gives and takes Helper and Moderator, never Admin) | Manage Server, Roles, Channels; Kick, Ban, Time out; Manage Messages and Threads; View Audit Log |
 | *the bot's own role* | | the permissions in the invite link below |
 | **Moderator** | `/kick` `/ban` `/unban` `/untimeout` `/clear` `/pardon` `/known`, and timeouts up to 4 weeks | Manage Messages, Manage Threads, View Audit Log |
-| **Helper** | `/warn`, `/timeout` up to 1 hour, `/history`, `/mark` | View Audit Log |
+| **Helper** | `/warn`, `/timeout` up to 1 hour, `/history`, `/mark`, `/case`, and `/sop`, `/rights`, `/training` | View Audit Log |
 | **Release news** | none; players switch it with `/notify` | none |
 
 - Nobody can act on someone on their own rung or above. The bot checks this on every use (`src/roles.ts`).
 - Discord itself stops the bot from touching anyone above its role, so it can never act on an Admin.
 - Moderators and Helpers don't get Discord's own kick, ban and timeout. That way each one has a reason and a line in
   mod-log. If the bot is down, an Admin can still act in Discord.
-- View Audit Log is what makes the staff commands show up in the menu for staff only.
+- View Audit Log is what makes the staff commands show up in the menu for staff only. It is one switch for all of them, so
+  a Helper sees the Moderators' commands too, and is refused when using one.
+
+## Help for the staff
+
+`src/staff` holds it. The handbook and the training cases are internal: they live in the table `staff_docs`, never here.
+
+| What | How it works |
+|---|---|
+| `/sop` | answers from the handbook with the bot's own word search (no AI model), in the staff's channels only |
+| `/rights` | what each role may do, made from the same list the bot checks |
+| `/training` | made-up cases with buttons; the answers are not kept |
+| staff commands in the training channel | only say what they would do: nobody is touched or told, nothing is written |
+| `/case` | opens a post in the cases forum with what the staff did about that person before; a button closes it with the outcome |
+| `/ban` "For good" | times the person out for a day and asks the moderators' channel. A second Moderator or an Admin agrees or not; never the one who asked. After three days without an answer the request is gone |
+| the same with "emergency" | bans at once, and asks somebody else to look at it afterwards |
+| in the Admin room | each Monday the cases open for over three days; on the 1st what each staff member did, for the monthly check |
+
+The owner bans for good alone. The bot can't list who holds a role (Discord counts that as a sensitive right), so the
+monthly check names only people who did something. An Admin can still ban in Discord itself, without a second person.
+Case posts and the second opinion start by themselves once version 8 of the privacy notice is live; until then a ban
+for good works at once.
 
 ## Commands for everyone
 
@@ -101,6 +122,7 @@ The owner can change the daily ones in the dashboard; `src/settings.ts` holds th
 | the same, one of the staff | 40 a minute; all staff 1,000 a day |
 | reports | 10 a day each, 100 a day in all; the moderators are told once when that is reached |
 | `/kick` and `/ban` | 25 in 24 hours for each staff member |
+| `/case` | 20 in 24 hours for each staff member |
 | questions to the AI model | 30 a day each, 500 a day in all; after that the word search answers |
 
 The limits by the minute are approximate. A flood of players does not use up the staff's share. A request without
@@ -110,8 +132,9 @@ limits and does not bill.
 ## What it keeps
 
 The database holds what the staff did (who, about whom, why, when), the timed bans, the known problems and how many reports
-and questions someone sent today. It holds no messages. Reports and mod-log lines are messages in the two staff channels. Cases, reports
-and mod-log lines are deleted after a year.
+and questions someone sent today. It also holds which case
+posts are open, and the bans for good that wait for a second person. It holds no messages. Reports and mod-log lines are messages in the two staff channels. Cases, case
+posts, ban requests, reports and mod-log lines are deleted after a year.
 
 For the dashboard it also holds the owner's settings and changed answers, daily totals and the server's size each hour (400
 days), open sign-ins as hashes with the owner's Discord id (12 hours), and the change log and news posts written there (a year).
