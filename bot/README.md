@@ -40,6 +40,13 @@ From top to bottom, as they must stand in Server Settings > Roles:
 By itself, the bot posts each new public release in the news channel, says there when the relay has been down for
 about 30 minutes and when it is back, and lifts timed bans.
 
+When the server reaches a boost level, the bot puts up the art that level unlocks within about ten minutes, a few pieces
+at a time, and tells the moderators (`src/boost.ts`). The pieces are listed in `src/art.ts`, their files are in
+`assets/boost`. It fills empty places only, and never touches what someone set, changed or removed by hand; the one
+picture it replaces is the exact server icon named in the list. When a level is lost, Discord switches the art off by itself and
+the bot removes nothing. Icons for Owner and Admin, which stand above the bot, are set by hand. This is the only use of
+its Manage Server right, and no command leads to it.
+
 Release posts are short: up to six notes, a line each, with buttons for the download and the full notes. The first picture and
 clip (.mp4 or .webm) in the notes come along, when GitHub hosts them. To write the post yourself, put its words in the release's
 notes, where GitHub does not show them:
@@ -100,7 +107,7 @@ and mod-log lines are deleted after a year.
 5. Portal > General Information > **Interactions Endpoint URL**: `https://bot.pantheon-labs-hq.com/discord`. Discord
    tests it when you save.
 6. Add the bot to the server, with the Application ID in place of APP_ID:
-   `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=1391837932550`
+   `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=10187930954790`
 7. In Server Settings > Roles, drag the bot's role under Admin and over Moderator. Let its role see and write in the
    moderators and mod-log channels, and write in news; in news also allow it "Mention @everyone, @here and All Roles",
    which Discord asks for before a bot may mention Release news.
