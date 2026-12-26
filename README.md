@@ -4,6 +4,14 @@ The relay server for Pantheon's friends features (Mitra), a Cloudflare Worker in
 
 Pantheon is a Warframe build planner for Windows. Players can add friends and share parts of their account with them. Everything a player shares is sealed on their own PC before it leaves. The relay only moves and keeps those sealed envelopes. It cannot read them.
 
+This repository also holds two smaller programs. Each of the three has its own deploy, and one can stop or change without the others:
+
+| Folder | What it is | Address | Deploy workflow |
+|---|---|---|---|
+| `src/` | the relay | `relay.pantheon-labs-hq.com` | `deploy` |
+| `bot/` | the Discord bot and its dashboard (`bot/README.md`) | `bot.pantheon-labs-hq.com` | `deploy-bot` |
+| `site/` | the website: download, help, Discord, player forms (`site/README.md`) | `pantheon-labs-hq.com` | `deploy-site` |
+
 ## What the relay holds, and what it can't see
 
 | It holds | It never sees |
@@ -15,7 +23,7 @@ Pantheon is a Warframe build planner for Windows. Players can add friends and sh
 | a send log: each envelope's hash with the session it came over, kept 30 days (a year if it's reported) | |
 | a transparency log of key and name changes, as hashes only | |
 
-The relay is friends-only for now. It has no public posts, no public feed and no public routes.
+The relay is friends-only for now: it has no public posts and no public feed. Without a key anyone can read only its status (`/v1/info`), the transparency log, and the terms and the privacy notice (`/terms`, `/privacy`).
 
 ## Running it on your PC
 
@@ -23,8 +31,8 @@ Needs Node 22 or newer. Nothing here goes online.
 
 ```
 npm ci
-npm test            # every test, in the Workers runtime on this PC (Miniflare: local D1, R2, Durable Objects)
-npm run typecheck
+npm test            # the relay's tests, in the Workers runtime on this PC (Miniflare: local D1, R2, Durable Objects)
+npm run check       # everything a pull request must pass: types, and the tests of the relay, the bot and the website
 npm run dev         # wrangler dev: the relay at http://localhost:8787, with local storage in .wrangler/
 ```
 
@@ -51,6 +59,7 @@ The tests use made-up players and the published RFC 8032 test keys. No real play
 | `src/routes/reports.ts` | reports with the send log's record, and moderators' actions (warn, limit, ban) |
 | `src/routes/errors.ts` | error reports: cleaning, counting by kind, and the admin's list |
 | `src/hub.ts` | the push mailbox: a Durable Object with hibernating WebSockets and the version tags behind cheap 304s |
+| `src/pages/` | the public pages `/terms` and `/privacy`: the words in `text.ts`, the page around them in `render.ts` |
 | `src/klog.ts` | the transparency log: a hash chain, heads signed every 10 minutes |
 | `src/cron.ts` | every 10 minutes: sign the log head; on the hour: delete what has expired |
 | `migrations/` | the D1 schema |
@@ -63,6 +72,7 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 
 | Route | Auth | Does |
 |---|---|---|
+| `GET /terms`, `GET /privacy` | none | the terms and the privacy notice, as web pages; 404 while `TERMS_DATE` is empty |
 | `GET /v1/info` | none | name, versions, limits, load, admin and moderator keys, report key, log key and head, `moved` |
 | `POST /v1/session` | device | a 24-hour session `{ token, exp }`; `{ "all": true }` ends every session |
 | `POST /v1/devices` | device | `{ dl }` a newer device list; starts the 72-hour cooling-off |
@@ -100,6 +110,26 @@ The signed bytes for each header are in `src/auth.ts`. The formats are in `src/f
 ## Deploying
 
 Deploying is the owner's step. It always happens by hand, from `main`, through the `deploy` workflow. Every change reaches `main` only by pull request.
+
+### Publishing a change
+
+Merging publishes nothing. Actions > the workflow from the table at the top > Run workflow, on `main`. The run then waits for the owner: Review deployments > tick `production` > Approve and deploy. The tests run first, then database migrations where there are any, then the deploy.
+
+### Undoing a change
+
+- **The program:** Cloudflare dashboard > Workers & Pages > the Worker > Deployments > the three dots beside an earlier version > Rollback. It takes effect at once and brings back the code only, not the data. It can't go back past a change to the Durable Object classes.
+- **For good:** revert the change on `main` as well, or the next deploy brings it back.
+- **The data:** D1 can return a database to any minute of the last 7 days on the free plan. Everything written after that minute is lost, so look first:
+  `npx wrangler d1 time-travel info <database> --timestamp=<time> --cwd ..`, then the same with `restore` in place of `info`. The time is written like `2026-12-26T10:00:00Z`.
+  `--cwd ..` matters for every `--remote` or time-travel command here: `wrangler.jsonc` holds a stand-in for the database's id, and outside this folder Wrangler finds the database by its name.
+  Migrations only go forward. A rolled-back program must still work with the newer tables.
+
+### A new version of the terms or the privacy notice
+
+1. Change the words in `src/pages/text.ts` and raise `TERMS_VERSION` there; set the new date in `TERMS_DATE` in `wrangler.jsonc`.
+2. The owner approves the exact words before the merge.
+3. Run `deploy`, and read `/privacy` on the live site.
+4. Only then switch on or deploy what the new words describe. The bot reads the live version number by itself and holds back what needs a newer one.
 
 ### Once, before the first deploy (the owner, in the Cloudflare dashboard or with Wrangler signed in)
 
@@ -148,14 +178,14 @@ Both public keys go into `ADMIN_KEYS`, comma-separated. If the PC is lost or sto
 A mailbox key belongs to the identity that published it first. Migration `0009` gives back any mailbox another identity had taken before that rule. If two cards still name one mailbox key, a person has to decide. This lists them (it only reads, and answers with nothing when all is well):
 
 ```
-npx wrangler d1 execute pantheon-relay --remote --command "SELECT k.box_pub, k.fp, k.made, b.fp AS mail_goes_to FROM keys k LEFT JOIN boxes b ON b.box_pub = k.box_pub WHERE b.fp IS NOT k.fp OR k.box_pub IN (SELECT box_pub FROM keys GROUP BY box_pub HAVING COUNT(*) > 1)"
+npx wrangler d1 execute pantheon-relay --remote --cwd .. --command "SELECT k.box_pub, k.fp, k.made, b.fp AS mail_goes_to FROM keys k LEFT JOIN boxes b ON b.box_pub = k.box_pub WHERE b.fp IS NOT k.fp OR k.box_pub IN (SELECT box_pub FROM keys GROUP BY box_pub HAVING COUNT(*) > 1)"
 ```
 
 Erase the identity that took it (the Moderation tab, or `POST /v1/admin/erase`). The owner gets the mailbox back the next time they press Connect.
 
 ### Moving the relay
 
-Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, and every other route answers `308` for 90 days. `wrangler d1 export` and an R2 copy move the data.
+Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, and every other route answers `308` for 90 days. `npx wrangler d1 export pantheon-relay --remote --cwd .. --output <file>` and an R2 copy move the data.
 
 ## The Discord bot
 
@@ -163,7 +193,7 @@ Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, an
 
 ## The website
 
-`site/` holds the pages that Pantheon's player forms stand on: plain files, with their own deploy (`deploy-site`). See `site/README.md`.
+`site/` holds pantheon-labs-hq.com: the front page, the download, the help, the Discord page and the two player forms. Plain files, with their own deploy (`deploy-site`). See `site/README.md`.
 
 ## Licence
 

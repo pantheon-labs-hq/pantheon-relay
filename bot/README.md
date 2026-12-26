@@ -27,8 +27,9 @@ From top to bottom, as they must stand in Server Settings > Roles:
 - View Audit Log is what makes the staff commands show up in the menu for staff only. It is one switch for all of them, so
   a Helper sees the Moderators' commands too, and is refused when using one.
 
-When the owner opens the server, the bot makes one permanent invite to the welcome channel for the website and switches on
-the server's widget (`src/doors.ts`). Each starts only when its row in the `state` table (`invite`, `widget`) says `wanted`.
+The bot made the server's permanent invite to the welcome channel, which the website shows, and switched on the server's
+widget (`src/doors.ts`), both on 2026-12-26. Each is made once, when its row in the `state` table (`invite`, `widget`) says
+`wanted`.
 
 ## Help for the staff
 
@@ -48,8 +49,8 @@ the server's widget (`src/doors.ts`). Each starts only when its row in the `stat
 
 The owner bans for good alone. The bot can't list who holds a role (Discord counts that as a sensitive right), so the
 monthly check names only people who did something. An Admin can still ban in Discord itself, without a second person.
-Case posts and the second opinion start by themselves once version 8 of the privacy notice is live; until then a ban
-for good works at once.
+Case posts and the second opinion need version 8 of the privacy notice or a newer one to be live, which it is since
+2026-12-26. With an older notice both would stop, and a ban for good would work at once.
 
 ## Commands for everyone
 
@@ -113,7 +114,9 @@ the bot say anything else. When the model is off, over its limit or in trouble, 
 - **How well it does:** on 2026-12-26, of 128 questions written by another AI model and not used to improve the bot, 120 got the
   right answer or a right "I don't know", 6 a choice of two with the right one in it, and 2 a wrong answer. After changing
   the topics' "covers" lines or the model's rules, measure again with new questions.
-- **After a Pantheon release,** check that the answers still match the guide, and change them here.
+- **After a Pantheon release,** check that the answers still match the public guide, and change them here. The website's
+  `/help` is made from the same answers, so a change needs both `deploy-bot` and `deploy-site`. An answer changed in the
+  dashboard stands over the one here, and never reaches the website: look at those too.
 
 ## Limits
 
@@ -164,6 +167,26 @@ days), open sign-ins as hashes with the owner's Discord id (12 hours), and the c
 8. Its commands appear within 10 minutes.
 
 If the server requires two-factor sign-in for moderation, the Discord account that owns the application needs it too.
+
+## When something is wrong
+
+| What you see | What to look at |
+|---|---|
+| no command answers | Cloudflare > Workers & Pages > pantheon-bot > Logs. After a token reset, the new token must be in the secret `DISCORD_TOKEN` |
+| a new command is missing | commands are registered on the bot's next run, within 10 minutes of a deploy |
+| an action failed, or says it is not confirmed | the bot's role must stand above the person's role, and above Moderator; mod-log says what to check by hand |
+| `/ask` answers less well than usual | the model is off, or over its daily limit; the word search answers until midnight UTC |
+| handbook cards are old | the bot changes a few at a time, on its run every 10 minutes |
+| the bot stopped after a deploy | roll it back (README of the relay, "Undoing a change") |
+
+If the bot is down, the owner and the Admins can still act in Discord itself. Timed bans that end meanwhile are lifted
+when it is back.
+
+The handbook, the training cases, the owner's settings and the moderation record exist only in the D1 database
+`pantheon-bot`, not in this repository. A deploy doesn't touch them. Cloudflare can return the database to any minute of the
+last 7 days on the free plan. For a copy that lasts longer, the owner can run
+`npx wrangler d1 export pantheon-bot --remote --cwd .. --output <full path of a private folder>/pantheon-bot.sql`. The file holds the moderation
+record: keep it private, never in a repository, and delete it within the time the privacy notice gives for that record.
 
 ## Changing it
 
