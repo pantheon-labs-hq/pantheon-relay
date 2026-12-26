@@ -161,6 +161,10 @@ Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, an
 
 `bot/` holds Pantheon's Discord bot: a separate Worker with its own database, settings and deploy (`deploy-bot`). See `bot/README.md`.
 
+## The website
+
+`site/` holds the pages that Pantheon's player forms stand on: plain files, with their own deploy (`deploy-site`). See `site/README.md`.
+
 ## Licence
 
 MIT. See `LICENSE`.

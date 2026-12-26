@@ -1,0 +1,29 @@
+/* Pantheon's look: gold figures on night blue, like the Discord server. The form inside the frame has its colours set at Tally. */
+@font-face{font-family:Cinzel;font-weight:700;font-display:swap;src:url(/art/cinzel-700.woff2) format('woff2')}
+:root{--night:#16132a;--deep:#0d0c17;--gold:#c9a24a;--pale:#f3ead2;--dim:#b3a98f;--glow:#3b5fa0;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:linear-gradient(#211c39,var(--deep) 60rem) var(--deep);color:var(--pale);font:17px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+body.forge{--glow:#b0522a}
+a{color:#e8c775}
+a:focus-visible{outline:3px solid #e8c775;outline-offset:3px}
+/* The meander: one tile drawn in SVG, repeated. */
+.key{height:34px;border-block:3px solid var(--gold);background:url(/art/key.svg) center/40px 28px repeat-x}
+header{background:radial-gradient(circle at 18% 50%,color-mix(in srgb,var(--glow) 62%,transparent),transparent 60%)}
+.top{display:flex;align-items:center;gap:26px;max-width:760px;margin:auto;padding:30px 24px}
+.seal{flex:none;width:116px;height:116px;padding:20px;border:4px solid var(--gold);border-radius:50%;background:var(--night);box-shadow:inset 0 0 0 5px var(--night),inset 0 0 0 6px var(--gold)}
+h1{margin:0;font:700 clamp(1.55rem,6vw,2.5rem)/1.15 Cinzel,Georgia,serif;letter-spacing:.02em;text-wrap:balance}
+.line{margin:.35rem 0 0;color:#e0bb63;font-size:1.05rem}
+main{flex:1;width:100%;max-width:760px;margin:auto;padding:26px 24px 34px}
+/* The form's own background, set at Tally, is this same night blue. */
+.sheet{padding:18px 20px;border:2px solid var(--gold);border-radius:10px;background:var(--night)}
+iframe{display:block;width:100%;height:1250px;border:0;color-scheme:auto}
+.alone{margin:18px 0 0;color:var(--dim);font-size:.92rem}
+.ways{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin:24px 0;padding:0;list-style:none}
+.ways a{display:flex;align-items:center;gap:16px;height:100%;padding:18px;border:2px solid var(--gold);border-radius:10px;background:var(--night);color:var(--pale);text-decoration:none}
+.ways a:hover{background:#231e40}
+.ways img{width:54px;height:54px;flex:none}
+.ways b{display:block;font:700 1.12rem/1.25 Cinzel,Georgia,serif}
+.ways span span{color:var(--dim);font-size:.94rem}
+footer{padding:18px 24px 26px;color:var(--dim);font-size:.86rem;text-align:center}
+footer p{max-width:710px;margin:.3rem auto}
+@media(max-width:520px){.top{gap:16px;padding:20px 16px}.seal{width:78px;height:78px;padding:13px;border-width:3px}main{padding:18px 12px 26px}.sheet{padding:12px 10px}.key{height:26px;background-size:29px 20px}}
