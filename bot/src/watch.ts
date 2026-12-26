@@ -8,12 +8,14 @@ import { card, FIGURE, linkButtons, releasePost, GOLD } from './look';
 import { getState, setState } from './state';
 import { endBans } from './moderation';
 import { boostArt } from './boost';
+import { SITE } from './text';
 import { on, withSettings } from './settings';
 import { failed, KEPT, measure, tally } from './metrics';
 import { forget, reminders } from './staff/reminders';
 import { waiting } from './staff/second';
 import { guides } from './staff/news';
 import { openDoors } from './doors';
+import { writeEverywhere } from './rights';
 
 export async function registerCommands(env: Env): Promise<void> {
   const body = JSON.stringify(COMMANDS);
@@ -70,7 +72,7 @@ export async function newRelease(env: Env): Promise<void> {
       embeds: [card(`${FIGURE.hermes} ${name} is out`, `## What's new\n${notes.text}\n-# Hermes ran all the way. To update: Settings > Update in Pantheon.`, {
         url, timestamp: rel.published_at, ...(notes.image ? { image: { url: notes.image } } : {})
       })],
-      components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', url])
+      components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', url], ['Website', SITE])
     });
   }
   await setState(env, 'release', name);
@@ -115,7 +117,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 
 // Their names as the dashboard shows them: a function's own name does not survive the build.
 const JOBS = new Map<(env: Env, now: number) => Promise<void>, string>([
-  [registerCommands, 'commands list'], [setPicture, 'own picture'], [endBans, 'timed bans'], [newRelease, 'new release'],
+  [registerCommands, 'commands list'], [setPicture, 'own picture'], [writeEverywhere, 'rights in channels'], [endBans, 'timed bans'], [newRelease, 'new release'],
   [relayUp, 'relay check'], [boostArt, 'boost art'], [waiting, 'ban requests'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [measure, 'server size'], [cleanUp, 'clean-up']
 ]);
 export async function everyTenMinutes(plain: Env, now: number): Promise<void> {

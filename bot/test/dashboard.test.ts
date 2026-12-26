@@ -32,6 +32,7 @@ beforeEach(async () => {
     if (status(path, method) !== 200) return Response.json({ code: 1 }, { status: status(path, method) });
     if (path.startsWith('/guilds/1?') || path === '/guilds/1') return Response.json({ name: 'Pantheon', owner_id: owner, premium_tier: 0, features: [], roles: [], approximate_member_count: 40, approximate_presence_count: 9, premium_subscription_count: 1 });
     if (path === '/guilds/1/channels') return Response.json(channels);
+    if (path === '/guilds/1/members/900') return Response.json({ roles: ['16'] });
     if (path === '/guilds/1/roles') return Response.json(roles);
     if (path === '/guilds/1/roles/member-counts') return Response.json({ 10: 12 });
     if (path === '/guilds/1/threads/active') return Response.json({ threads: [{ id: '1586388111116730378', name: 'A SECRET TITLE', parent_id: '23', message_count: 0, applied_tags: ['7'] }, { id: '1586388111116730379', parent_id: '23', message_count: 3 }] });
