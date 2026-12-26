@@ -17,7 +17,7 @@ const PLAYERS_A_DAY = LIMITS.PLAYERS_A_DAY.def, REMOVALS_A_DAY = LIMITS.REMOVALS
 const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1], TEST_SIGN_KEY: string };
 interface Call { method: string; path: string; body: any; reason: string }
 let held: Map<string, string | null>;   // timeouts
-let calls: Call[], bans: Map<string, string>, refuse: (c: Call) => number | undefined, messages: object[];
+let calls: Call[], bans: Map<string, string>, refuse: (c: Call) => number | undefined, fullPin = false, messages: object[];
 let channels: { id: string, name: string, type: number, parent_id?: string, permission_overwrites?: { id: string, type: number, allow: string, deny: string }[], last_message_id?: string }[], everyone: string;
 let guild: { premium_tier: number, features: string[], icon: string | null, splash: string | null, banner: string | null, roles: any[], stickers: { name: string }[] };
 let release: { tag: string, body: string }, apiOk: boolean, relayOk: boolean, noticeVersion: number;
@@ -30,8 +30,8 @@ const ids: Record<string, string> = { owner: '101', admin: '102', mod: '103', mo
 
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'staff_docs', 'open_cases', 'ban_asks']) await env.DB.exec(`DELETE FROM ${t}`);
-  calls = []; bans = new Map(); held = new Map(); refuse = () => undefined; messages = []; relayOk = true; where = { channel_id: '31', channel: { parent_id: '30' } };
+  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'staff_docs', 'open_cases', 'ban_asks', 'server_posts']) await env.DB.exec(`DELETE FROM ${t}`);
+  calls = []; bans = new Map(); held = new Map(); refuse = () => undefined; fullPin = false; messages = []; relayOk = true; where = { channel_id: '31', channel: { parent_id: '30' } };
   env.AI = undefined; env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();   // off unless a test plays them
   release = { tag: 'v0.1.9', body: 'x' }; apiOk = true; noticeVersion = 5;
   let next = 5000; channels = []; everyone = String((1n << 38n) | 0x1CC00n);   // see, write, embed, attach, history
@@ -45,7 +45,7 @@ beforeEach(async () => {
     const c: Call = { method: init.method!, path, body: init.body instanceof FormData ? Object.fromEntries(init.body) : init.body ? JSON.parse(init.body as string) : undefined, reason: decodeURIComponent(h.get('X-Audit-Log-Reason') ?? '') };
     calls.push(c);
     const no = refuse(c);
-    if (no) return Response.json({ code: 1 }, { status: no });
+    if (no) return Response.json({ code: fullPin && c.body?.flags === 2 ? 30047 : 1 }, { status: no });
     const ban = /\/bans\/(\d+)$/.exec(path)?.[1];
     if (ban && c.method === 'GET') return bans.has(ban) ? Response.json({ reason: bans.get(ban) }) : Response.json({ code: 10026 }, { status: 404 });
     if (ban) { if (c.method === 'PUT') bans.set(ban, c.reason); else bans.delete(ban); return new Response(null, { status: 204 }); }
@@ -66,6 +66,8 @@ beforeEach(async () => {
     const put = /^\/channels\/(\w+)\/permissions\/900r$/.exec(path)?.[1];
     if (put) { const at = channels.find((x) => x.id === put)!; at.permission_overwrites = [...(at.permission_overwrites ?? []).filter((o) => o.id !== '900r'), { id: '900r', ...c.body }]; return new Response(null, { status: 204 }); }
     if (path.startsWith('/guilds/1/roles/')) { const r = guild.roles.find((x) => path.endsWith(`/${x.id}`)); r.icon = `h${next++}`; return Response.json(r); }
+    if (path === '/guilds/1/emojis') return Response.json([{ id: '71', name: 'owl' }]);
+    if (path === '/channels/88') return c.method === 'GET' ? Response.json({ id: '88', type: 11 }) : new Response(null, { status: 204 });
     if (path.endsWith('/invites')) return Response.json({ code: 'made-up' });
     if (path === '/guilds/1/stickers') { guild.stickers.push({ name: c.body.name }); return Response.json({ id: String(next++) }); }
     if (c.method === 'DELETE') return new Response(null, { status: 204 });
@@ -352,7 +354,7 @@ test('release notes become a short post: bold lead-ins, first sentences, one pic
 test('bans and kicks are red in mod-log, everything else gold', async () => {
   await run('mod', 'ban', { user: 'gone', length: 0, reason: why });
   await run('mod', 'unban', { user: 'gone', reason: why });
-  expect(did('POST', '/channels/22/').map((c) => c.body.embeds[0].color)).toEqual([0xC0392B, 0xC9A24A]);
+  expect(did('POST', '/channels/22/').map((c) => c.body.embeds[0].color)).toEqual([0xF58A78, 0xC9A24A]);
 });
 
 test('a release whose notes GitHub does not give waits, then is posted with its link; an older one never is', async () => {
@@ -804,6 +806,49 @@ test('the bot lets its own role write in every channel it can see, and names the
   calls = []; await tick(); expect(told()[0].body.embeds[0].description).toContain('<#80>');
   refuse = () => undefined; everyone = String(BigInt(everyone) & ~32768n); calls = []; await tick();
   expect(puts()).toEqual([['80', '900r', allow(SEND)]]); expect(told()[0].body.embeds[0].description).toContain('<#30>');
+});
+
+const row = (id: string, position: number, channel: string, text: string, picture: string | null = null, title: string | null = null) =>
+  env.DB.prepare('INSERT INTO server_posts (id, position, channel, title, picture, text) VALUES (?, ?, ?, ?, ?, ?)').bind(id, position, channel, title, picture, text).run();
+const sent = (c: Call) => c.body.payload_json ? { ...JSON.parse(c.body.payload_json), file: c.body['files[0]']?.name } : c.body;
+
+test("the server's own posts go up once, in order, change in place, and mention nobody", async () => {
+  const mine = () => calls.filter((c) => c.method !== 'GET' && /^\/channels\/(19|24|500\d|50\d\d)\b/.test(c.path));
+  await row('w1', 0, '19', '', 'welcome.png'); await row('w2', 1, '19', '{emoji:owl} Hello @everyone');
+  await tick();
+  expect(mine().map((c) => [c.method, c.path])).toEqual([['POST', '/channels/19/messages'], ['POST', '/channels/19/messages']]);
+  expect(sent(mine()[0])).toMatchObject({ content: '', flags: 4096, file: 'welcome.png', allowed_mentions: { users: [], roles: [] } });
+  expect(sent(mine()[1])).toMatchObject({ content: '<:owl:71> Hello @everyone', flags: 4096, allowed_mentions: { users: [], roles: [] } });
+  calls = []; await tick(); expect(mine()).toEqual([]);
+  const { message_id: at } = (await env.DB.prepare("SELECT message_id FROM server_posts WHERE id = 'w2'").first<any>())!;
+  await env.DB.exec("UPDATE server_posts SET text = 'Hi' WHERE id = 'w2'"); await tick();
+  expect(mine().map((c) => [c.method, c.path, sent(c).content])).toEqual([['PATCH', `/channels/19/messages/${at}`, 'Hi']]);
+  // Deleted by hand: it comes back only when its words change.
+  calls = []; refuse = (c) => c.method === 'PATCH' && c.path.endsWith(`/messages/${at}`) ? 404 : undefined; await tick(); expect(mine()).toEqual([]);
+  await env.DB.exec("UPDATE server_posts SET text = 'Again' WHERE id = 'w2'"); await tick(); expect(mine().map((c) => c.method)).toEqual(['PATCH', 'POST']);
+});
+
+test('a forum post is locked, and pinned once the place is free', async () => {
+  await row('help', 0, '23', 'One problem per post', 'help.png', 'Read me first');
+  refuse = (c) => c.body?.flags === 2 ? 400 : undefined; fullPin = true; await tick();
+  const made = did('POST', '/channels/23/threads'); expect(made).toHaveLength(1);
+  expect(sent(made[0])).toMatchObject({ name: 'Read me first', message: { content: 'One problem per post', flags: 4096 }, file: 'help.png' });
+  const { message_id: at } = (await env.DB.prepare('SELECT message_id FROM server_posts').first<any>())!, pins = () => did('PATCH', `/channels/${at}`).map((c) => c.body);
+  expect(pins()).toEqual([{ locked: true }, { flags: 2 }]);
+  refuse = () => undefined; calls = []; await tick(); expect(pins()).toEqual([{ locked: true }, { flags: 2 }]); expect(did('POST', '/threads')).toEqual([]);
+  calls = []; await tick(); expect(pins()).toEqual([]);
+  await env.DB.exec("UPDATE server_posts SET title = 'Start here'"); await tick();
+  expect(pins()[0]).toEqual({ archived: false, name: 'Start here' }); expect(did('PATCH', `/channels/${at}/messages/${at}`)).toHaveLength(1);
+});
+
+test("old posts go only when the state table names them, and only the owner's are listed", async () => {
+  const want = (k: string) => env.DB.prepare("INSERT INTO state (k, v) VALUES (?, 'wanted')").bind(k).run(), at = (k: string) => env.DB.prepare('SELECT v FROM state WHERE k = ?').bind(k).first<{ v: string }>();
+  (guild as any).owner_id = '101'; messages = [{ id: '9000000', type: 0, author: { id: '101' }, content: 'secret', attachments: [{}] }, { id: '9000001', type: 0, author: { id: '106' }, content: 'not mine' }];
+  await want('list:19'); await tick();
+  const found = (await at('list:19'))!.v; expect(JSON.parse(found)).toMatchObject([{ id: '9000000', type: 0, files: 1 }]); expect(found).not.toMatch(/secret|9000001|106/);
+  await want('remove:19/9000000'); await want('remove:88'); await want('remove:30'); calls = []; await tick();
+  expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual(['/channels/19/messages/9000000', '/channels/88']);   // 30 is a forum, not a post
+  expect(await at('remove:88')).toBeNull(); expect(await at('remove:30')).toEqual({ v: 'failed' });
 });
 
 test('the line in welcome is written once, and not when somebody wrote there meanwhile', async () => {

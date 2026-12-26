@@ -62,6 +62,10 @@ for good works at once.
 | `/notify` | be mentioned for new versions, or stop |
 | right-click a message or a person > Apps > **Report to moderators** | sends it to the moderators' channel |
 
+The banner posts at the top of the channels, and "Read me first" in the forums, are the bot's own (`src/posts.ts`). Their
+words are in the table `server_posts`, their pictures in `assets/posts`. Change a row, and the bot changes the post in place
+within ten minutes. New art needs a new file name, which Discord's copy and the bot both go by.
+
 The bot may write in every channel (`src/rights.ts`). Every ten minutes it looks for channels that keep its role out, new
 ones too, and adds an allow for its own role alone: see, write, embed, attach and read history. A private channel it can't
 see has to be opened by hand; the bot names those once in the admin room. No command takes a channel to write in, so

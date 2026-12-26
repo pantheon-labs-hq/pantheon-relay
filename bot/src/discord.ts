@@ -32,7 +32,7 @@ export async function call<T = unknown>(env: Env, method: string, path: string, 
 export const madeAt = (id: string): number => Number(BigInt(id) >> 22n) + 1420070400000;
 
 export interface Out { content?: string; embeds?: object[]; components?: object[]; users?: string[]; roles?: string[]; everyone?: boolean }
-const shape = ({ users = [], roles = [], everyone, ...m }: Out) => ({ ...m, allowed_mentions: { ...(everyone && { parse: ['everyone'] }), users, roles } });
+export const shape = ({ users = [], roles = [], everyone, ...m }: Out) => ({ ...m, allowed_mentions: { ...(everyone && { parse: ['everyone'] }), users, roles } });
 
 export interface Picture { name: string; about: string; file: Blob }
 /** A picture comes along as a file; an embed shows it as attachment://its-name. */
