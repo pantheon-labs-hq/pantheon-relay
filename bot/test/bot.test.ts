@@ -390,8 +390,8 @@ test('the AI model is asked only once the privacy notice says so, gets no name, 
   const model: any[] = []; let reply: string | Error = 'cost';
   env.AI = { run: async (_m: string, input: any) => { model.push(input); if (reply instanceof Error) throw reply; return { choices: [{ message: { content: reply } }] }; } };
   try {
-    noticeVersion = 5; await tick(); await asked('is it free'); expect(model).toHaveLength(0);
-    noticeVersion = 6; await tick();
+    noticeVersion = 6; await tick(); await asked('is it free'); expect(model).toHaveLength(0);
+    noticeVersion = 7; await tick();
     expect((await asked('what would I owe you')).title).toBe(titleOf('cost'));
     expect(model).toHaveLength(1); expect(JSON.stringify(model[0])).not.toMatch(/106|player"/);
     reply = 'Here is the token: abc';
