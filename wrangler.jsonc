@@ -10,7 +10,10 @@
   // and one public address is easier to watch).
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [ { "pattern": "relay.pantheon-labs-hq.com", "custom_domain": true } ],
+  "routes": [ { "pattern": "relay.pantheon-labs-hq.com", "custom_domain": true }, { "pattern": "mod.pantheon-labs-hq.com", "custom_domain": true } ],
+  // The moderation page's files (mod/). The Worker runs first for every request, so they are served on that page's own
+  // address only (src/mod), with its headers.
+  "assets": { "directory": "./mod", "binding": "ASSETS", "run_worker_first": true },
   // (Moderation, 2026-12-22) Workers Logs keep the relay's own lines (console.error for an unexpected error, which
   // carries no IP address or header) for 7 days. Invocation logs are off: they would keep each request's headers,
   // and so the player's IP address (cf-connecting-ip), for 7 days. Cloudflare's docs, Workers Logs.
@@ -36,6 +39,9 @@
     // The host players' requests are signed for. Changed only when the relay moves.
     "RELAY_HOST": "relay.pantheon-labs-hq.com",
     "TERMS_URL": "",
+    // The moderation page's address (src/mod). Empty: there is no page. Passkeys are made for this host name: after a change
+    // of it, everyone needs a new link.
+    "MOD_ORIGIN": "https://mod.pantheon-labs-hq.com",
     // The day the terms and privacy pages (/terms, /privacy; src/pages/text.ts) are published, YYYY-MM-DD. Empty: both
     // answer 404 and /v1/info says terms null. Setting it and deploying is publishing them: on the owner's word only.
     "TERMS_DATE": "2026-12-26",

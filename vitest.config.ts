@@ -20,6 +20,7 @@ export default defineConfig(async () => ({
         ADMIN_KEYS: pubOf(seeds.admin),
         IP_SALT: 'test-salt',
         RELAY_HOST: 'relay.test',
+        MOD_ORIGIN: 'https://mod.test',
         TERMS_DATE: ''   // the tests that need the pages published set their own date
       }
     }

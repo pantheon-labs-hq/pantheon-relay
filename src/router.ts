@@ -10,6 +10,7 @@ import { getLink, postLink, postLinkMsg } from './routes/link';
 import { postAdmin, postReport } from './routes/reports';
 import { MAX_TILES_BODY, postAdminTiles, postAdminTilesets, postTiles, postTilesForget } from './routes/tiles';
 import { MAX_ERRORS_BODY, postAdminErrors, postErrors } from './routes/errors';
+import { isModHost, modSite } from './mod';
 import { getInfo, getLog, getLogHead, getLive, getPrivacy, getTerms } from './routes/info';
 
 export interface Ctx {
@@ -63,6 +64,8 @@ const ROUTES: [string, RegExp, Handler, number][] = [
 export async function route(env: Env, req: Request, ctx: ExecutionContext, now = Date.now()): Promise<Response> {
   const url = new URL(req.url);
   countRequest(env, ctx, now);
+  // The moderation page has an address of its own, with its own routes (src/mod) and none of these.
+  if (isModHost(env, url)) return modSite(env, req, url, ctx, now);
   // A relay that has moved answers 308 to its new address (for 90 days), except /v1/info, which says where.
   if (env.MOVED_TO && url.pathname !== '/v1/info') {
     return new Response(null, { status: 308, headers: { location: env.MOVED_TO.replace(/\/$/, '') + url.pathname + url.search } });
