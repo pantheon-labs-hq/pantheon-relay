@@ -11,6 +11,7 @@ import { find } from './search';
 import { count, within } from './limits';
 import { card, FIGURE } from './look';
 import { getState } from './state';
+import { SITE } from './text';
 
 /**
  * The model is used only once the live privacy notice says so (the relay reports its version, src/watch.ts).
@@ -46,7 +47,7 @@ async function pick(env: Env, list: Answer[], user: string, question: string, no
 // No light touch where someone is worried or it is about a person.
 const PLAIN = new Set(['ban', 'crash', 'forget', 'password', 'privacy', 'relayprivacy', 'reportplayer', 'security', 'smartscreen', 'bot']);
 const shown = (env: Env, x: Answer): object => card(`${FIGURE.well} ${x.title}`,
-  `${x.text}\n-# ${PLAIN.has(x.id) ? 'Source' : "Drawn from Mímir's well"}: [${x.source.name}](${x.source.url}). Not what you meant? Ask in <#${env.CH_HELP}>.`);
+  `${x.text}\n-# ${PLAIN.has(x.id) ? 'Source' : "Drawn from Mímir's well"}: [${x.source.name}](${x.source.url}). Not what you meant? See [all answers](${SITE}/help), or ask in <#${env.CH_HELP}>.`);
 const choices = (list: Answer[]): object[] => list.length
   ? [{ type: 1, components: list.map((x) => ({ type: 2, style: 2, label: x.title.slice(0, 80), custom_id: `answer:${x.id}` })) }] : [];
 
@@ -67,8 +68,8 @@ export async function ask(env: Env, i: Interaction, now: number): Promise<Out> {
   await outcome(env, near.length ? 'choices' : 'nothing');
   return {
     embeds: [near.length
-      ? card(`${FIGURE.well} Did you mean one of these?`, `If none fits, ask in <#${env.CH_HELP}>, or use **/report** for something private.`)
-      : card("I don't know that one", `I only know what Pantheon's own guide says. Someone in <#${env.CH_HELP}> may know, and **/report** reaches the team in private.`)],
+      ? card(`${FIGURE.well} Did you mean one of these?`, `If none fits, see [all answers](${SITE}/help), ask in <#${env.CH_HELP}>, or use **/report** for something private.`)
+      : card("I don't know that one", `I only know what Pantheon's own guide says: here are [all answers](${SITE}/help). Someone in <#${env.CH_HELP}> may know, and **/report** reaches the team in private.`)],
     components: choices(near)
   };
 }

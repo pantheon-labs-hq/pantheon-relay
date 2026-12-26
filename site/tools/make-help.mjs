@@ -44,7 +44,8 @@ const FIXES = {
 const BOT_WORDS = /\*\*\/(?!\*)|\bthis bot\b|\bthis Discord\b|\bI (?:don't|have|can't|am)\b/i;
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const link = (url) => { if (!/^(https:\/\/|\/[a-z]+$)/.test(url)) throw new Error(`help page: odd link ${url}`); return esc(url); };
+// A link to the website itself becomes one inside it.
+const link = (whole) => { const url = whole.replace(/^https:\/\/pantheon-labs-hq\.com(?=\/)/, ''); if (!/^(https:\/\/|\/[a-z]+$)/.test(url)) throw new Error(`help page: odd link ${url}`); return esc(url); };
 
 // The little Markdown the answers use: **bold**, `code`, [words](link), "- " and "1. " lists.
 export function toHtml(text) {

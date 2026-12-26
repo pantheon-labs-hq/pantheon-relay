@@ -56,11 +56,16 @@ for good works at once.
 | Command | Does |
 |---|---|
 | `/ask` | answers a question in plain words with one of the written answers, or says it doesn't know |
-| `/help` | common questions: installing, updating, what is stored, what to do when something doesn't work |
+| `/help` | common questions: installing, updating, what is stored, what to do when something doesn't work, with buttons to the website |
 | `/report`, `/idea` | the two private forms |
 | `/status` | the newest version, whether the relay is up, known problems (staff keep that list with `/known`) |
 | `/notify` | be mentioned for new versions, or stop |
 | right-click a message or a person > Apps > **Report to moderators** | sends it to the moderators' channel |
+
+The bot may write in every channel (`src/rights.ts`). Every ten minutes it looks for channels that keep its role out, new
+ones too, and adds an allow for its own role alone: see, write, embed, attach and read history. A private channel it can't
+see has to be opened by hand; the bot names those once in the admin room. No command takes a channel to write in, so
+players can't use this.
 
 By itself, the bot posts each new public release in the news channel, says there when the relay has been down for
 about 30 minutes and when it is back, and lifts timed bans.
@@ -94,7 +99,11 @@ owner can change without a deploy. The page is in `assets/dashboard`, the server
   posts, and the staff's handbook and training cases (`src/handbook.ts`). Every value is checked by the bot, whatever the page sends: limits keep to bounds that fit the free plan, staff
   channels must be hidden from players, and no role with rights can become Release news. The ids in `wrangler.jsonc` and the
   answers in `src/answers.ts` are the defaults; a change stands over them and can be undone.
-- **Every change** and every sign-in is a line in its change log and in mod-log.
+- **News templates** (`src/templates.ts`, which also explains the blanks): ready-made messages. The bot refuses a post that
+  still has an open blank. Only the templates marked `everyone` (an outage, a security message) offer to notify the whole
+  server: off by default, and asked once more before sending. The owner can change a template and put it back, add own ones and keep drafts.
+  A picture goes straight to Discord and is not stored here.
+- **Every change** and every sign-in is a line in its change log and in mod-log. Drafts are not: nobody sees them yet.
 - **The numbers** (`src/metrics.ts`) are totals a day, without a name, an id or anybody's words. The bot can't see who joins
   or leaves, or how much is written: that needs a constant connection and more rights than it has.
 - **To try it** with example numbers and a made-up Discord: `npm run dashboard`.
@@ -141,7 +150,8 @@ posts are open, and the bans for good that wait for a second person. It holds no
 posts, ban requests, reports and mod-log lines are deleted after a year.
 
 For the dashboard it also holds the owner's settings and changed answers, daily totals and the server's size each hour (400
-days), open sign-ins as hashes with the owner's Discord id (12 hours), and the change log and news posts written there (a year).
+days), open sign-ins as hashes with the owner's Discord id (12 hours), and the change log, news posts and drafts written there (a year)
+and the owner's news templates (until deleted).
 
 ## Setting it up (the owner)
 
@@ -159,7 +169,7 @@ days), open sign-ins as hashes with the owner's Discord id (12 hours), and the c
 6. Add the bot to the server, with the Application ID in place of APP_ID:
    `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=10187930954790`
 7. In Server Settings > Roles, drag the bot's role under Admin and over Moderator. Let its role see and write in the
-   moderators and mod-log channels, and write in news; in news also allow it "Mention @everyone, @here and All Roles",
+   moderators and mod-log channels, and in every other private one; in news also allow it "Mention @everyone, @here and All Roles",
    which Discord asks for before a bot may mention Release news.
 8. Its commands appear within 10 minutes.
 
