@@ -45,5 +45,6 @@ export const COMMANDS = [
   staff('known', 'The known problems /status shows', [
     { type: SUB, name: 'add', description: 'Add one', options: [{ type: STRING, name: 'text', description: 'In one line', required: true, min_length: 5, max_length: 200 }] },
     { type: SUB, name: 'remove', description: 'Remove one', options: [{ type: INTEGER, name: 'number', description: 'Its number in /status', required: true, min_value: 1 }] }]),
+  staff('dashboard', 'The bot\'s settings and numbers (owner only)', []),
   staff('role', 'Give or take a staff role', ['give', 'take'].map((name) => ({ type: SUB, name, description: `${name === 'give' ? 'Give' : 'Take'} a staff role`, options: [user(), { type: STRING, name: 'role', description: 'Which', required: true, choices: pick({ Helper: 'helper', Moderator: 'moderator' }) }] })))
 ];

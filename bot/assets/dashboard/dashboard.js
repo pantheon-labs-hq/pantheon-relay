@@ -1,0 +1,298 @@
+// The owner's dashboard. It only shows and asks: every right and every value is checked by the bot (src/dashboard.ts).
+import { ago, bars, columnChart, dayName, empty, h, lineChart, meter, num, outside, postCard, table, time } from './parts.js';
+
+const $ = (id) => document.getElementById(id);
+const page = $('page');
+let N, S, A, days = 30, serverProblem = '';   // the bot's numbers, the server as it is now, the answers
+
+// ---- Talking to the bot ----
+class Problem extends Error {}
+async function api(path, body) {
+  const r = await fetch(`api/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}).catch(() => { throw new Problem('The bot did not answer. Check your connection.'); });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== 'signin') { signInPage(); throw new Problem('You are signed out.'); }
+  if (!r.ok) throw new Problem(data.problem ?? `The bot answered ${r.status}.`);
+  return data;
+}
+function note(text, wrong = false) {
+  const p = h('p', { class: wrong ? 'wrong' : undefined }, text);
+  $('note').append(p); while ($('note').children.length > 3) $('note').firstChild.remove();
+  setTimeout(() => p.remove(), wrong ? 9000 : 3500);
+}
+/** Sends a change, then loads what it touched and draws the page again. True when it worked. */
+async function change(path, body, done = 'Saved') {
+  try {
+    await api(path, body);
+    if (path === 'answer') A = undefined;
+    N = await api(`numbers?days=${days}`);
+    note(done); await draw(); return true;
+  } catch (e) { note(e.message, true); return false; }
+}
+function confirmBox(title, body, yes, danger = false) {
+  const box = $('ask'), [no, ok] = box.querySelectorAll('button');
+  box.querySelector('h2').textContent = title; box.querySelector('div').replaceChildren(...[body].flat());
+  ok.textContent = yes; ok.className = danger ? 'danger' : '';
+  return new Promise((done) => {
+    no.onclick = () => box.close('no'); ok.onclick = () => box.close('yes'); box.returnValue = 'no';
+    box.onclose = () => done(box.returnValue === 'yes'); box.showModal();
+  });
+}
+/** Runs once at a time: the button rests until the work is done. */
+const press = (work) => async (e) => { const b = e.currentTarget; b.disabled = true; try { await work(); } finally { b.disabled = false; } };
+
+// ---- Numbers ----
+const dayList = () => Array.from({ length: N.days }, (_, i) => N.first + i);
+const perDay = (test) => { const m = new Map(); for (const c of N.counts) if (test(c.k)) m.set(c.day, (m.get(c.day) ?? 0) + c.n); return dayList().map((d) => m.get(d) ?? 0); };
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+const total = (k) => sum(perDay((x) => x === k));
+const isUse = (k) => k.startsWith('use:');
+const tile = (name, value, more) => h('div', { class: 'card tile' }, name, h('b', {}, value), h('div', { class: 'dim' }, more));
+const cardOf = (title, about, ...kids) => h('div', { class: 'card' }, h('h3', {}, title), about && h('small', {}, about), ...kids);
+const signed = (n) => (n > 0 ? `+${num(n)}` : num(n));
+const part = (n, all) => (all ? `${Math.round(100 * n / all)}%` : 'none yet');
+const LEVEL = ['No boost level yet', 'Boost level 1', 'Boost level 2', 'Boost level 3'];
+
+function range() {
+  return h('div', { class: 'tabs', role: 'group', 'aria-label': 'Time shown' }, [7, 30, 90].map((d) => h('button', { 'aria-pressed': String(d === days), onclick: async () => {
+    try { const n = await api(`numbers?days=${d}`); days = d; N = n; draw(); } catch (e) { note(e.message, true); }
+  } }, `${d} days`)));
+}
+const heading = (title, ...right) => h('div', { class: 'row head' }, h('h2', {}, title), h('div', { class: 'row' }, ...right));
+const memberChange = () => (N.sizes.length > 1 ? N.sizes.at(-1).members - N.sizes[0].members : null);
+const asked = () => ({ answered: total('ask:answered'), choices: total('ask:choices'), nothing: total('ask:nothing') });
+
+function health() {
+  const ran = Number(N.state.ran ?? 0), misses = Number(N.state.relay ?? 0), today = Math.floor(N.now / 864e5);
+  const errors = sum(N.errors.filter((e) => e.day >= today - 1).map((e) => e.n));
+  const up = total('relay:up'), down = total('relay:down');
+  const line = (ok, title, text) => h('div', { class: `state ${ok ? 'good' : 'bad'}` }, h('i', { 'aria-hidden': 'true' }, ok ? '✓' : '!'), h('div', {}, h('b', {}, title), h('div', { class: 'dim' }, text)));
+  return h('div', { class: 'card' }, h('h3', {}, 'Is everything working?'), h('div', {},
+    line(N.now - ran < 25 * 6e4, N.now - ran < 25 * 6e4 ? 'The bot is running' : 'The bot has not woken up on time', ran ? `It last woke up by itself ${ago(ran, N.now)}. It does so every 10 minutes.` : 'It has not run since the dashboard was added.'),
+    line(!misses, misses ? "Pantheon's server isn't answering" : "Pantheon's server is up", up + down ? `It answered ${(100 * up / (up + down)).toFixed(up && down ? 1 : 0)}% of checks in ${N.days} days.` : 'No checks counted yet.'),
+    line(!errors, errors ? `${num(errors)} error${errors === 1 ? '' : 's'} since yesterday` : 'No errors since yesterday', errors ? h('a', { href: '#bot' }, 'See what failed') : 'Nothing the bot tried has failed.'),
+    line(true, N.state.release ?? 'No release seen yet', 'The newest version the bot knows.')));
+}
+function waiting() {
+  if (!S) return empty(serverProblem);
+  const posts = S.forums.flatMap((f) => f.waiting.map((w) => ({ ...w, forum: f.name }))).sort((a, b) => a.at - b.at).slice(0, 8);
+  if (!posts.length) return empty('Every open post has a reply.');
+  return table(['Forum', 'Written', ''], posts.map((p) => [p.forum, ago(p.at), outside(`https://discord.com/channels/${S.id}/${p.id}`, 'Open in Discord')]));
+}
+
+function overview() {
+  const uses = perDay(isUse), a = asked(), questions = sum(Object.values(a)), acts = sum(N.cases.map((c) => c.n)), diff = memberChange();
+  const news = S?.roles.find((r) => r.id === N.roles.find((x) => x.k === 'ROLE_NEWS').v)?.held;
+  return [
+    heading('Overview', range()),
+    h('section', { class: 'tiles' },
+      tile('Members', S ? num(S.members) : '–', diff === null ? 'Change shows after a day' : `${signed(diff)} in ${N.days} days`),
+      tile('Online now', S ? num(S.online) : '–', S ? `${part(S.online, S.members)} of members` : serverProblem),
+      tile('Boosts', S ? num(S.boosts) : '–', S ? LEVEL[S.tier] : ''),
+      tile('Get release news', news === undefined || news === null ? '–' : num(news), 'People with the role'),
+      tile('Bot uses', num(sum(uses)), `${num(uses.at(-1))} today`),
+      tile('Questions answered', part(a.answered, questions), `${num(questions)} asked with /ask`),
+      tile('Reports', num(total('reported')), `In ${N.days} days`),
+      tile('Staff actions', num(acts), `In ${N.days} days`)),
+    h('div', { class: 'grid' },
+      cardOf('Members', null, memberLine('members', 'Members')), cardOf('Bot uses by day', null, columnChart(dayList().map(dayName), [{ name: 'Uses', color: 'c4', values: uses }])),
+      health(), cardOf('Posts nobody has replied to', 'Open posts in the forums, oldest first', waiting()))
+  ];
+}
+const memberLine = (k, name, o) => lineChart(name, N.sizes.map((s) => ({ value: s[k], label: N.days === 7 ? time(s.hour * 36e5) : dayName(Math.floor(s.hour / 24)), short: dayName(Math.floor(s.hour / 24)) })), o);
+
+function server() {
+  if (!S) return [heading('Server'), empty(serverProblem)];
+  const KIND = { 0: 'Text', 2: 'Voice', 5: 'News', 15: 'Forum' };
+  return [
+    heading('Server', range()),
+    h('section', { class: 'grid' }, cardOf('Members', 'At the end of each day. Discord does not tell the bot who joins or leaves, so this shows only the difference.', memberLine('members', 'Members')),
+      cardOf('Online', N.days === 7 ? 'Measured every hour' : 'The highest of each day', memberLine('online', 'Online', { zero: true }))),
+    h('section', { class: 'grid' },
+      ...S.forums.map((f) => cardOf(`Forum: ${f.name}`, `${num(f.open)} open post${f.open === 1 ? '' : 's'}, ${num(f.waiting.length)}${f.waiting.length === 10 ? ' or more' : ''} without a reply`, bars(Object.entries(f.marks).sort((a, b) => b[1] - a[1]), 'No open post has a tag.'))),
+      cardOf('Posts nobody has replied to', 'Oldest first', waiting()),
+      cardOf('Last message in each channel', 'When, not what: the bot cannot read messages.', table(['Channel', 'Kind', 'Last'], S.channels.map((c) => [h('span', {}, c.name, c.hidden && h('span', { class: 'tag' }, 'staff')), KIND[c.type], c.last ? ago(c.last) : 'none yet']))),
+      cardOf('Roles', 'How many people hold each', table(['Role', 'People'], S.roles.filter((r) => !r.managed).map((r) => [r.name, r.held ?? '–']))))
+  ];
+}
+
+const KINDS = { warning: 'Warnings', timeout: 'Timeouts', 'timeout ended': 'Timeouts ended early', kick: 'Kicks', ban: 'Bans', 'ban lifted': 'Bans lifted' };
+function bot() {
+  const labels = dayList().map(dayName), byCommand = new Map(), kinds = new Map();
+  for (const c of N.counts) if (isUse(c.k)) byCommand.set(c.k.slice(4), (byCommand.get(c.k.slice(4)) ?? 0) + c.n);
+  for (const c of N.cases) kinds.set(c.kind, (kinds.get(c.kind) ?? 0) + c.n);
+  const top = (m) => [...m].sort((a, b) => b[1] - a[1]), limits = Object.fromEntries(N.limits.map((l) => [l.k, l.v]));
+  const actDays = dayList().map((d) => sum(N.cases.filter((c) => c.day === d).map((c) => c.n)));
+  return [
+    heading('Bot', range()),
+    h('section', { class: 'grid' },
+      cardOf('Uses by day', 'Commands and the report menu', columnChart(labels, [{ name: 'Uses', color: 'c4', values: perDay(isUse) }])),
+      cardOf('Most used', null, bars(top(byCommand).slice(0, 10).map(([k, n]) => [/^[a-z]+$/.test(k) ? `/${k}` : k, n]))),
+      cardOf('How /ask ended', 'The questions themselves are never kept.', columnChart(labels, [
+        { name: 'Answered', color: 'c1', values: perDay((k) => k === 'ask:answered') }, { name: 'Offered a choice', color: 'c2', values: perDay((k) => k === 'ask:choices') }, { name: 'Found nothing', color: 'c3', values: perDay((k) => k === 'ask:nothing') }])),
+      cardOf('Answers given most', null, bars(N.answers.map((a) => [N.titles[a.id] ?? 'An answer that is gone', a.n])))),
+    h('section', { class: 'grid' },
+      cardOf('Staff actions by day', `${num(N.bans)} timed ban${N.bans === 1 ? '' : 's'} running now`, columnChart(labels, [{ name: 'Actions', color: 'c4', values: actDays }])),
+      cardOf('What the staff did', null, bars(top(kinds).map(([k, n]) => [KINDS[k] ?? k, n]))),
+      cardOf('Used today', 'Days end at midnight UTC. Everything runs on free plans: at a limit things pause, nothing is billed.',
+        meter('Uses by players', N.used.players ?? 0, limits.PLAYERS_A_DAY), meter('Uses by staff', N.used.staff ?? 0, limits.STAFF_A_DAY), meter('Reports', N.used.reports ?? 0, limits.REPORTS_ALL), meter('Questions to the AI model', N.used.ask ?? 0, limits.QUESTIONS_A_DAY)),
+      cardOf('What failed', null, N.errors.length ? table(['Where', 'What', 'Last', 'Times'], N.errors.map((e) => { const at = e.what.lastIndexOf(':'); return [e.what.slice(0, at), e.what.slice(at + 1), dayName(e.day), e.n]; })) : empty('Nothing failed in this time.')))
+  ];
+}
+
+// ---- Settings ----
+const setting = (x, control, wide) => h('div', { class: `set${wide ? ' wide' : ''}` }, h('div', {}, h('b', {}, x.name), h('div', {}, h('small', {}, x.about))), h('div', { class: 'act' }, control));
+function limitRow(x) {
+  const input = h('input', { type: 'number', min: x.min, max: x.max, step: 1, value: x.v, 'aria-label': x.name, oninput: () => { save.hidden = Number(input.value) === x.v; } });
+  const save = h('button', { hidden: true, onclick: press(() => change('setting', { k: x.k, v: input.value === '' ? '' : Number(input.value) }, `${x.name}: ${input.value}`)) }, 'Save');
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !save.hidden) save.click(); });
+  const back = x.v !== x.def && h('button', { class: 'plain', onclick: press(() => change('setting', { k: x.k, v: null }, `${x.name} is back to ${num(x.def)}`)) }, `Back to ${num(x.def)}`);
+  return setting({ ...x, about: `${x.about} From ${num(x.min)} to ${num(x.max)}.` }, [save, back, input], true);
+}
+function switchRow(x) {
+  const box = h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: x.v, 'aria-label': x.name, onchange: async () => {
+    box.disabled = true;
+    if (x.k === 'PLAYERS' && !box.checked && !(await confirmBox('Switch off commands for players?', 'The bot tells them it is resting. Reports to moderators keep working.', 'Switch off', true))) { box.checked = true; box.disabled = false; return; }
+    if (!(await change('setting', { k: x.k, v: box.checked }, `${x.name} is ${box.checked ? 'on' : 'off'}`))) { box.checked = x.v; box.disabled = false; }
+  } });
+  return setting(x, box);
+}
+function pickRow(x, list, kind) {
+  const name = (id) => list.find((c) => c.id === id)?.name ?? 'Gone from the server';
+  const select = h('select', { 'aria-label': `${x.name} ${kind}`, onchange: async () => {
+    const id = select.value;
+    if (!(await confirmBox(`Use ${name(id)} for ${x.name}?`, h('p', {}, `Until now this was ${name(x.v)}. It counts from the next command on.`), 'Change it')) || !(await change('setting', { k: x.k, v: id }, `${x.name} is now ${name(id)}`))) select.value = x.v;
+  } }, !list.some((c) => c.id === x.v) && h('option', { value: x.v }, 'Gone from the server'), list.map((c) => h('option', { value: c.id }, c.name)));
+  select.value = x.v;
+  const back = x.v !== x.def && h('button', { class: 'plain', onclick: press(() => change('setting', { k: x.k, v: null }, `${x.name} is back to ${name(x.def)}`)) }, 'Undo');
+  return setting(x, [back, select], true);
+}
+function settings() {
+  const channels = S?.channels.filter((c) => c.type !== 2).map((c) => ({ id: c.id, name: `# ${c.name}` })), roles = S?.roles.filter((r) => !r.managed);
+  return [
+    heading('Settings'),
+    h('section', {}, h('div', { class: 'card' }, h('h3', {}, 'What the bot does'), N.switches.map(switchRow))),
+    h('section', {}, h('div', { class: 'card' }, h('h3', {}, 'Limits'), h('small', {}, 'Bursts are fixed: 12 uses a minute for a player, 40 for staff, 150 for all players together.'), N.limits.map(limitRow))),
+    h('section', { class: 'grid' }, h('div', { class: 'card' }, h('h3', {}, 'Channels'), S ? N.channels.map((x) => pickRow(x, channels, 'channel')) : empty(serverProblem)),
+      h('div', { class: 'card' }, h('h3', {}, 'Roles'), S ? N.roles.map((x) => pickRow(x, roles, 'role')) : empty(serverProblem)))
+  ];
+}
+
+// ---- Answers ----
+let chosen = null, looked = '';
+const field = (name, control, about) => h('label', { class: 'field' }, h('span', {}, name), control, about && h('small', {}, about));
+async function answers() {
+  A ??= await api('answers');
+  const list = h('div', { class: 'card list' }), right = h('div', {}), inUse = A.list.filter((a) => !a.hidden).length;
+  const pick = (id) => { chosen = id; fill(); right.replaceChildren(...editor()); };
+  const fill = () => {
+    const words = looked.toLowerCase().split(/\s+/).filter(Boolean), found = A.list.filter((a) => { const t = `${a.title} ${a.also} ${a.text}`.toLowerCase(); return words.every((w) => t.includes(w)); });
+    list.replaceChildren(...(found.length ? found.map((a) => h('button', { class: 'item', 'aria-current': a.id === chosen ? 'true' : undefined, onclick: () => pick(a.id) }, a.title,
+      a.hidden && h('span', { class: 'tag' }, 'hidden'), a.own && h('span', { class: 'tag' }, 'yours'), a.changed && h('span', { class: 'tag' }, 'changed'), a.stale && h('span', { class: 'tag' }, 'original is newer'))) : [empty('No answer has these words.')]));
+  };
+  const editor = () => {
+    const a = chosen === 'new' ? { id: null, title: '', covers: '', also: '', text: '', sourceName: 'User guide', sourceUrl: 'https://github.com/pantheon-labs-hq/pantheon/blob/master/docs/user-guide.md' } : A.list.find((x) => x.id === chosen);
+    if (!a) return [h('div', { class: 'card' }, empty('Pick an answer to read or change it.'))];
+    const m = A.longest, f = {
+      title: h('input', { value: a.title, maxlength: m.title }), text: h('textarea', { value: a.text, maxlength: m.text, rows: 9 }), covers: h('input', { value: a.covers, maxlength: m.covers }),
+      also: h('textarea', { value: a.also, maxlength: m.also, rows: 3 }), sourceName: h('input', { value: a.sourceName, maxlength: m.source }), sourceUrl: h('input', { type: 'url', value: a.sourceUrl, maxlength: 300 })
+    };
+    f.also.style.minHeight = '4.5rem';
+    const look = h('div'), show = () => look.replaceChildren(postCard(f.title.value, f.text.value));
+    f.title.oninput = f.text.oninput = show; show();
+    const send = (step, done, more = {}) => change('answer', { id: a.id, do: step, ...more }, done);
+    return [h('div', { class: 'card' },
+      a.stale && h('p', { class: 'bad mark' }, 'The original answer was updated after you changed this one. Check that yours is still right, or put the original back.'),
+      field('Title', f.title), field('Answer', f.text, 'Discord\'s writing works: **bold**, - lists, [words](address).'), h('div', { class: 'field' }, look),
+      field('What it covers', f.covers, 'One line. The AI model reads only this when it picks an answer.'), field('Other ways to ask', f.also, 'Separated by commas. The bot\'s own word search uses them.'),
+      field('Source: name', f.sourceName), field('Source: address', f.sourceUrl),
+      h('div', { class: 'row' },
+        h('button', { onclick: press(async () => { if (await send('save', a.id ? 'Answer saved' : 'Answer added', Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]))) && !a.id) { chosen = null; draw(); } }) }, a.id ? 'Save' : 'Add answer'),
+        a.id && h('button', { class: 'plain', onclick: press(() => send(a.hidden ? 'show' : 'hide', a.hidden ? 'Shown again' : 'Hidden: /ask no longer gives it')) }, a.hidden ? 'Show again' : 'Hide'),
+        a.changed && h('button', { class: 'plain', onclick: press(async () => { if (await confirmBox('Put the original back?', 'Your version of this answer is deleted.', 'Put it back')) await send('reset', 'The original is back'); }) }, 'Put the original back'),
+        a.own && h('button', { class: 'danger', onclick: press(async () => { if (await confirmBox('Delete this answer?', a.title, 'Delete', true)) { chosen = null; await send('reset', 'Answer deleted'); } }) }, 'Delete')))];
+  };
+  fill(); right.replaceChildren(...editor());
+  return [heading('Answers', h('span', { class: 'dim' }, `${inUse} of ${A.most} in use`), h('button', { disabled: inUse >= A.most, onclick: () => pick('new') }, 'New answer')),
+    h('div', { class: 'split' }, h('div', {}, h('label', { class: 'field' }, h('span', {}, 'Find an answer'), h('input', { type: 'search', value: looked, oninput: (e) => { looked = e.target.value; fill(); } })), list), right)];
+}
+
+// ---- News and known problems ----
+let draft = null;
+function news() {
+  draft ??= { once: crypto.randomUUID(), title: '', text: '', label: '', link: '', mention: false };
+  const bind = (k, el) => { el.value = draft[k]; el.oninput = () => { draft[k] = el.value; show(); }; return el; };
+  const look = h('div'), show = () => look.replaceChildren(postCard(draft.title, draft.text)); show();
+  const editing = draft.sent, channel = S?.channels.find((c) => c.id === N.channels.find((x) => x.k === 'CH_NEWS').v)?.name ?? 'news';
+  const mention = h('input', { type: 'checkbox', checked: draft.mention, onchange: () => { draft.mention = mention.checked; } });
+  const reach = S?.roles.find((r) => r.id === N.roles.find((x) => x.k === 'ROLE_NEWS').v)?.held;
+  const send = press(async () => {
+    const m = draft.mention && !editing ? ` It mentions Release news${reach ? ` (${num(reach)} ${reach === 1 ? 'person' : 'people'})` : ''}.` : '';
+    if (!(await confirmBox(editing ? 'Change this post?' : `Post in #${channel}?`, [h('p', {}, editing ? 'Everyone sees the new words at once.' : `Everyone on the server sees it at once.${m}`), postCard(draft.title, draft.text)], editing ? 'Change it' : 'Post it'))) return;
+    const { sent, ...body } = draft;
+    const before = draft; draft = null;
+    if (!(await change('news', { ...body, do: editing ? 'edit' : 'send' }, editing ? 'Post changed' : 'Posted'))) draft = before;
+  });
+  const newText = h('input', { maxlength: 200, placeholder: 'In one line', 'aria-label': 'New known problem' });
+  return [
+    heading('News and known problems'),
+    h('section', { class: 'split' }, h('div', { class: 'card' }, h('h3', {}, editing ? 'Change a post' : 'Write a post'),
+      field('Title', bind('title', h('input', { maxlength: 200 }))), field('Words', bind('text', h('textarea', { maxlength: 3500, rows: 8 })), '## makes a title, - a list, **bold**, -# small print, [words](address) a link.'),
+      !editing && [h('div', { class: 'pair' }, field('Button, if any', bind('label', h('input', { maxlength: 80, placeholder: 'Words on it' }))), field('Its address', bind('link', h('input', { type: 'url', placeholder: 'https://' })))),
+        h('label', { class: 'check' }, mention, 'Mention Release news')],
+      h('div', { class: 'row end' }, editing && h('button', { class: 'plain', onclick: () => { draft = null; draw(); } }, 'Cancel'), h('button', { onclick: send }, editing ? 'Change it...' : 'Post it...'))),
+    h('div', {}, h('div', { class: 'card' }, h('h3', {}, 'How it will look'), look),
+      h('div', { class: 'card', id: 'sent' }, h('h3', {}, 'Your latest posts'), N.news.length ? table(['Title', 'Posted', ''], N.news.map((p) => [p.title, p.sent ? ago(p.at) : 'not confirmed: look in Discord', h('div', { class: 'row' },
+        p.sent ? h('button', { class: 'plain', onclick: () => { draft = { once: p.once, title: p.title, text: p.text, label: '', link: '', sent: true }; draw(); scrollTo(0, 0); } }, 'Change') : null,
+        h('button', { class: 'danger', onclick: press(async () => { if (await confirmBox('Delete this post?', p.sent ? 'It disappears from Discord for everyone.' : 'This only takes the line off this list.', 'Delete', true)) await change('news', { once: p.once, do: 'delete' }, 'Post deleted'); }) }, 'Delete'))])) : empty('Nothing posted from here yet.')))),
+    h('section', { class: 'card' }, h('h3', {}, 'Known problems'), h('small', {}, 'Shown to everyone who uses /status, at most 8.'),
+      N.known.map((k) => { const input = h('input', { value: k.text, maxlength: 200, 'aria-label': `Known problem ${k.id}`, oninput: () => { save.hidden = input.value === k.text; } });
+        const save = h('button', { hidden: true, onclick: press(() => change('known', { do: 'edit', id: k.id, text: input.value })) }, 'Save');
+        return h('div', { class: 'set' }, input, h('div', { class: 'act' }, save, h('button', { class: 'danger', onclick: press(() => change('known', { do: 'remove', id: k.id }, 'Removed')) }, 'Remove'))); }),
+      N.known.length < 8 && h('div', { class: 'set' }, newText, h('div', { class: 'act' }, h('button', { onclick: press(() => change('known', { do: 'add', text: newText.value }, 'Added')) }, 'Add'))))
+  ];
+}
+
+function log() {
+  return [heading('Change log', h('button', { class: 'plain', onclick: press(() => signOut(true)) }, `Sign out everywhere (${N.signins})`)),
+    h('p', { class: 'dim' }, 'Everything done here in the last year, newest first. Each line also stands in mod-log. If you see a sign-in that was not you, sign out everywhere.'),
+    h('div', { class: 'card' }, N.changes.length ? table(['When', 'What', 'Before', 'After'], N.changes.map((c) => { const plain = /^\d{15,}$/; return [time(c.at), readable(c.what), plain.test(c.old) ? '' : c.old ?? '', plain.test(c.new) ? '' : c.new ?? '']; })) : empty('Nothing yet.'))];
+}
+/** Discord's way of writing a channel or role, as its name. */
+const readable = (s) => s.replace(/<(#|@&)(\d+)>/g, (_, kind, id) => (kind === '#' ? S?.channels.find((c) => c.id === id) && `#${S.channels.find((c) => c.id === id).name}` : S?.roles.find((r) => r.id === id)?.name) || 'one that is gone');
+
+// ---- Pages ----
+const PAGES = { overview: ['Overview', overview], server: ['Server', server], bot: ['Bot', bot], settings: ['Settings', settings], answers: ['Answers', answers], news: ['News', news], log: ['Change log', log] };
+const here = () => (Object.hasOwn(PAGES, location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
+async function draw() {
+  const k = here();
+  $('nav').replaceChildren(...Object.entries(PAGES).map(([id, [name]]) => h('a', { href: `#${id}`, 'aria-current': id === k ? 'page' : undefined }, name)));
+  const tab = $('nav').querySelector('[aria-current]'); $('nav').scrollLeft = tab.offsetLeft - $('nav').offsetLeft - 60;   // on a phone the row is longer than the screen
+  try {
+    const parts = await PAGES[k][1]();
+    if (k === here()) page.replaceChildren(...parts);   // still the page that was asked for
+  } catch (e) { if (!page.querySelector('.signin')) page.replaceChildren(empty(e.message)); }
+}
+async function signOut(all) { try { await api('signout', { all }); } catch { /* signed out already */ } signInPage(); }
+function signInPage(problem) {
+  $('nav').hidden = $('out').hidden = true; N = S = A = undefined;
+  page.replaceChildren(h('div', { class: 'card signin' }, h('h2', {}, 'Sign in from Discord'), problem && h('p', { class: 'bad mark' }, problem),
+    h('p', {}, 'On the Pantheon server, use ', h('b', {}, '/dashboard'), '. Only the server\'s owner gets a link. It works once, for 5 minutes, and signs you in for 12 hours.')));
+}
+async function start() {
+  const code = /^#([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
+  if (code) {
+    history.replaceState(null, '', location.pathname);   // out of the address bar and the history at once
+    try { await api('signin', { code }); } catch (e) { return signInPage(e.message); }
+  }
+  try { N = await api(`numbers?days=${days}`); } catch (e) { if (!page.querySelector('.signin')) page.replaceChildren(empty(e.message)); return; }
+  try { S = await api('server'); } catch (e) { serverProblem = `Discord's part could not be loaded. ${e.message}`; }
+  if (!N) return;   // signed out in between
+  $('nav').hidden = $('out').hidden = false;
+  await draw();
+}
+$('out').onclick = () => signOut(false);
+addEventListener('hashchange', async () => {
+  if (/^#[A-Za-z0-9_-]{43}$/.test(location.hash)) return start();   // a fresh link, opened in this tab
+  if (N) { await draw(); page.focus({ preventScroll: true }); scrollTo(0, 0); }
+});
+start();

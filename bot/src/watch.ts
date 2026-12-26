@@ -1,13 +1,15 @@
 // What the bot does by itself, every 10 minutes: tells Discord its commands and picture when they changed, posts a new public
-// release and whether the relay is up, lifts timed bans, puts up the art a boost level unlocks (src/boost.ts), and deletes
-// what is a year old.
-import { DAY, YEAR, type Env } from './env';
+// release and whether the relay is up, lifts timed bans, puts up the art a boost level unlocks (src/boost.ts), writes down
+// how big the server is, and deletes what is old.
+import { DAY, HOUR, YEAR, type Env } from './env';
 import { call, DiscordError, post } from './discord';
 import { COMMANDS } from './commands';
 import { card, FIGURE, linkButtons, releasePost, GOLD } from './look';
 import { getState, setState } from './state';
 import { endBans } from './moderation';
 import { boostArt } from './boost';
+import { on, withSettings } from './settings';
+import { failed, KEPT, measure, tally } from './metrics';
 import { forget, reminders } from './staff/reminders';
 import { waiting } from './staff/second';
 
@@ -52,7 +54,7 @@ export async function newRelease(env: Env): Promise<void> {
   if (seen !== null && !newer(tag, seen)) return;
   const name = `Pantheon ${tag.replace(/^v/, '')}`;
   // The first run only learns which release is the newest: it is old news.
-  if (seen !== null && env.CH_NEWS) {
+  if (seen !== null && env.CH_NEWS && on(env, 'RELEASES')) {
     const api = await fetch(`https://api.github.com/repos/${env.RELEASES_REPO}/releases/tags/${tag}`, { headers: { ...headers, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
     const tries = Number((await getState(env, 'release_tries')) ?? 0);
     // Without the notes the post waits for the next run, half an hour at most; then it goes out with the link alone.
@@ -81,30 +83,46 @@ export async function relayUp(env: Env): Promise<void> {
   // Which privacy notice is live: /ask uses the AI model only once the notice says so (src/ask.ts).
   const notice = ok ? (await info.json<{ termsVersion?: number | null }>().catch(() => undefined))?.termsVersion : undefined;
   if (notice !== undefined) await setState(env, 'notice', String(notice ?? 0));
-  const failed = Number((await getState(env, 'relay')) ?? 0);
-  if (env.CH_NEWS && ok && failed >= 3) await post(env, env.CH_NEWS, { embeds: [{ title: "Pantheon's server is back", description: 'Friends features work again.', color: GOLD }] });
-  if (env.CH_NEWS && !ok && failed === 2) await post(env, env.CH_NEWS, { embeds: [{ title: "Pantheon's server isn't answering", description: '- **Affected:** friends features (Mitra)\n- **Not affected:** the rest of Pantheon\n-# A message comes here when it is back.', color: GOLD }] });
-  await setState(env, 'relay', String(ok ? 0 : failed + 1));
+  const misses = Number((await getState(env, 'relay')) ?? 0);
+  await tally(env, ok ? 'relay:up' : 'relay:down');
+  const tell = env.CH_NEWS && on(env, 'RELAY');
+  if (tell && ok && misses >= 3) await post(env, env.CH_NEWS, { embeds: [{ title: "Pantheon's server is back", description: 'Friends features work again.', color: GOLD }] });
+  if (tell && !ok && misses === 2) await post(env, env.CH_NEWS, { embeds: [{ title: "Pantheon's server isn't answering", description: '- **Affected:** friends features (Mitra)\n- **Not affected:** the rest of Pantheon\n-# A message comes here when it is back.', color: GOLD }] });
+  await setState(env, 'relay', String(ok ? 0 : misses + 1));
 }
 
 export async function cleanUp(env: Env, now: number): Promise<void> {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM cases WHERE at < ?').bind(now - YEAR),
-    env.DB.prepare('DELETE FROM uses WHERE day < ?').bind(Math.floor(now / DAY) - 1)
+    env.DB.prepare('DELETE FROM uses WHERE day < ?').bind(Math.floor(now / DAY) - 1),
+    // The dashboard's own: old counts and sizes, ended sign-ins, old lines of its change log.
+    env.DB.prepare('DELETE FROM counts WHERE day < ?').bind(Math.floor((now - KEPT) / DAY)),
+    env.DB.prepare('DELETE FROM sizes WHERE hour < ?').bind(Math.floor((now - KEPT) / HOUR)),
+    env.DB.prepare('DELETE FROM signins WHERE until < ?').bind(now),
+    env.DB.prepare('DELETE FROM changes WHERE at < ?').bind(now - YEAR),
+    env.DB.prepare('DELETE FROM news WHERE at < ?').bind(now - YEAR)
   ]);
   const { results } = await env.DB.prepare('SELECT message_id, channel_id FROM posts WHERE at < ? ORDER BY at LIMIT 10').bind(now - YEAR).all<{ message_id: string, channel_id: string }>();
   for (const p of results) {
     try { await call(env, 'DELETE', `/channels/${p.channel_id}/messages/${p.message_id}`); } catch (e) {
-      if (!(e instanceof DiscordError && e.status === 404)) { console.error('old staff message:', String(e)); continue; }
+      if (!(e instanceof DiscordError && e.status === 404)) { await failed(env, 'old staff message', e); continue; }
     }
     await env.DB.prepare('DELETE FROM posts WHERE message_id = ?').bind(p.message_id).run();
   }
 }
 
-export async function everyTenMinutes(env: Env, now: number): Promise<void> {
-  if (!env.APP_ID || !env.GUILD_ID || !env.DISCORD_TOKEN) return;   // not set up yet
+// Their names as the dashboard shows them: a function's own name does not survive the build.
+const JOBS = new Map<(env: Env, now: number) => Promise<void>, string>([
+  [registerCommands, 'commands list'], [setPicture, 'own picture'], [endBans, 'timed bans'], [newRelease, 'new release'],
+  [relayUp, 'relay check'], [boostArt, 'boost art'], [waiting, 'ban requests'], [reminders, 'case reminders'], [forget, 'old cases'], [measure, 'server size'], [cleanUp, 'clean-up']
+]);
+export async function everyTenMinutes(plain: Env, now: number): Promise<void> {
+  if (!plain.APP_ID || !plain.GUILD_ID || !plain.DISCORD_TOKEN) return;   // not set up yet
+  const env = await withSettings(plain);
+  await setState(env, 'ran', String(now));   // the dashboard shows when the bot last woke up
   // One that fails must not stop the others.
-  for (const job of [registerCommands, setPicture, endBans, newRelease, relayUp, boostArt, waiting, reminders, forget, cleanUp]) {
-    try { await job(env, now); } catch (e) { console.error(`${job.name}:`, String(e)); }
+  for (const [job, name] of JOBS) {
+    if (job === boostArt && !on(env, 'BOOST')) continue;
+    try { await job(env, now); } catch (e) { await failed(env, name, e); }
   }
 }

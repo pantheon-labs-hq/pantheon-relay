@@ -13,7 +13,7 @@ From top to bottom, as they must stand in Server Settings > Roles:
 
 | Role | In the bot | In Discord itself |
 |---|---|---|
-| Owner | everything | everything |
+| Owner | everything, and the dashboard (`/dashboard`) | everything |
 | **Admin** | everything below, and `/role` (gives and takes Helper and Moderator, never Admin) | Manage Server, Roles, Channels; Kick, Ban, Time out; Manage Messages and Threads; View Audit Log |
 | *the bot's own role* | | the permissions in the invite link below |
 | **Moderator** | `/kick` `/ban` `/unban` `/untimeout` `/clear` `/pardon` `/known`, and timeouts up to 4 weeks | Manage Messages, Manage Threads, View Audit Log |
@@ -78,6 +78,23 @@ notes, where GitHub does not show them:
 -->
 ```
 
+## The dashboard
+
+`https://bot.pantheon-labs-hq.com/dashboard`, for the server's owner only: the server's and the bot's numbers, and what the
+owner can change without a deploy. The page is in `assets/dashboard`, the server side in `src/dashboard.ts`.
+
+- **Signing in:** use `/dashboard` in Discord. The bot asks Discord who owns the server, and gives that person alone a link
+  that works once, for 5 minutes. It opens a sign-in of 12 hours (`src/signin.ts`). There is no password, and the database
+  holds only hashes. "Sign out everywhere" is on the Change log page.
+- **What can be changed** (`src/settings.ts`): switches, limits, channels and roles, `/ask` answers, known problems, news
+  posts. Every value is checked by the bot, whatever the page sends: limits keep to bounds that fit the free plan, staff
+  channels must be hidden from players, and no role with rights can become Release news. The ids in `wrangler.jsonc` and the
+  answers in `src/answers.ts` are the defaults; a change stands over them and can be undone.
+- **Every change** and every sign-in is a line in its change log and in mod-log.
+- **The numbers** (`src/metrics.ts`) are totals a day, without a name, an id or anybody's words. The bot can't see who joins
+  or leaves, or how much is written: that needs a constant connection and more rights than it has.
+- **To try it** with example numbers and a made-up Discord: `npm run dashboard`.
+
 ## Answers
 
 `/ask` never makes up words. `src/answers.ts` holds about 80 answers, written by hand from Pantheon's public guide, each with
@@ -96,7 +113,7 @@ the bot say anything else. When the model is off, over its limit or in trouble, 
 
 ## Limits
 
-`src/limits.ts` holds them all. Over a limit, the bot says so to that person alone and does nothing else.
+The owner can change the daily ones in the dashboard; `src/settings.ts` holds the defaults and bounds. Over a limit, the bot says so to that person alone and does nothing else.
 
 | What | Limit |
 |---|---|
@@ -118,6 +135,9 @@ The database holds what the staff did (who, about whom, why, when), the timed ba
 and questions someone sent today. It also holds which case
 posts are open, and the bans for good that wait for a second person. It holds no messages. Reports and mod-log lines are messages in the two staff channels. Cases, case
 posts, ban requests, reports and mod-log lines are deleted after a year.
+
+For the dashboard it also holds the owner's settings and changed answers, daily totals and the server's size each hour (400
+days), open sign-ins as hashes with the owner's Discord id (12 hours), and the change log and news posts written there (a year).
 
 ## Setting it up (the owner)
 

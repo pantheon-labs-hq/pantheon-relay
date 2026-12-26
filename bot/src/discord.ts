@@ -1,5 +1,6 @@
 // Calls to Discord's API, with the bot's token. Every message the bot writes mentions nobody unless it is told to.
 import type { Env } from './env';
+import { failed } from './metrics';
 
 const API = 'https://discord.com/api/v10';
 export class DiscordError extends Error {
@@ -40,7 +41,7 @@ export async function staffPost(env: Env, channel: string, m: Out, now: number):
     const { id } = await post(env, channel, m);
     await env.DB.prepare('INSERT INTO posts (message_id, channel_id, at) VALUES (?, ?, ?)').bind(id, channel, now).run();
     return true;
-  } catch (e) { console.error('staff channel:', String(e)); return false; }
+  } catch (e) { await failed(env, 'staff channel', e); return false; }
 }
 
 /** A direct message; undefined when the person takes none (they may have closed them). */

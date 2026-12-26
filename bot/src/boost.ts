@@ -7,6 +7,7 @@ import { call, DiscordError, staffPost } from './discord';
 import { ART } from './art';
 import { card } from './look';
 import { getState, setState } from './state';
+import { failed as failure } from './metrics';
 
 interface Guild {
   premium_tier: number; features: string[]; icon: string | null; splash: string | null; banner: string | null;
@@ -79,7 +80,7 @@ export async function boostArt(env: Env, now: number): Promise<void> {
       delete mem.wait[t.key];
       done.push(t.what);
     } catch (e) {
-      console.error('boost art:', t.key, String(e));
+      await failure(env, 'boost art', e);
       if (e instanceof DiscordError && (e.status === 429 || e.status >= 500)) break;   // later
       if (!(t.key in mem.wait)) failed.push(t.what);   // the moderators hear of it once; it is tried again each day
       mem.wait[t.key] = now + DAY;

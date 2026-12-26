@@ -1,5 +1,6 @@
 // A ban for good takes two: the bot times the person out for a day and asks the moderators' channel, where a second
 // Moderator or Admin agrees or not. In an emergency the ban comes first and the second look after it. The owner needs nobody.
+import { failed } from '../metrics';
 import { DAY, HOUR, type Env, type Interaction, type Member, type User } from '../env';
 import { call, DiscordError, finish, post, say, staffPost } from '../discord';
 import { card, FIGURE } from '../look';
@@ -48,7 +49,7 @@ export async function askSecond(env: Env, a: Ask): Promise<string> {
       held = `\nMeanwhile: ${held}`;
     }
     return `A ban for good needs a second Moderator or an Admin. I asked in <#${env.CH_MODERATORS}>.${held}`;
-  } catch (e) { console.error('second opinion:', String(e)); return why(e); }
+  } catch (e) { await failed(env, 'second opinion', e); return why(e); }
 }
 
 interface Row { id: number; kind: string; user_id: string; staff_id: string; reason: string; drop_seconds: number; until: number | null; at: number; state: string }
@@ -96,11 +97,11 @@ export async function decided(env: Env, ctx: ExecutionContext, i: Interaction, n
   };
   ctx.waitUntil((async () => {
     let text: string;
-    try { text = await work(); } catch (e) { console.error('deciding a ban:', String(e)); await settle('open').catch(() => undefined); text = why(e); }
+    try { text = await work(); } catch (e) { await failed(env, 'deciding a ban', e); await settle('open').catch(() => undefined); text = why(e); }
     const over = (await env.DB.prepare('SELECT state FROM ban_asks WHERE id = ?').bind(r.id).first<{ state: string }>())?.state === 'done';
     // The buttons stay while the request is still open.
     await finish(env, i.token, { content: text, embeds: i.message?.embeds ?? [], ...(over ? { components: [] } : {}) });
-  })().catch((e) => console.error('answer:', String(e))));
+  })().catch((e) => failed(env, 'answer', e)));
   return { type: 6 };
 }
 
