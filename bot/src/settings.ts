@@ -70,7 +70,7 @@ export async function withSettings(env: Env): Promise<Env> {
 }
 
 // ---- Checking a change ----
-export interface Channel { id: string; name: string; type: number; parent_id?: string | null; position?: number; last_message_id?: string | null; permission_overwrites?: { id: string, type: number, deny: string }[] }
+export interface Channel { id: string; name: string; type: number; parent_id?: string | null; position?: number; last_message_id?: string | null; permission_overwrites?: { id: string, type: number, allow?: string, deny: string }[] }
 export interface Role { id: string; name: string; position: number; permissions: string; managed?: boolean; color?: number; tags?: { bot_id?: string } }
 const VIEW = 1n << 10n, TEXT = 0, NEWS = 5, FORUM = 15;
 
