@@ -17,6 +17,7 @@ export const BAN_DAYS: Record<string, number> = { '1 day': 1, '1 week': 7, '30 d
 export const MARKS = ['Answered', 'Planned', 'Fixed', 'Released', 'Closed'];
 
 export const COMMANDS = [
+  open('ask', 'Ask anything about Pantheon, in your own words', [{ type: STRING, name: 'question', description: 'Your question', required: true, min_length: 2, max_length: 200 }]),
   open('help', 'Common questions about Pantheon', [{ type: STRING, name: 'about', description: 'What about?', required: true, choices: Object.entries(HELP).map(([value, h]) => ({ name: h.name, value })) }]),
   open('report', 'Report a problem in Pantheon, privately'),
   open('idea', 'Share an idea for Pantheon, privately'),

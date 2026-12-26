@@ -16,6 +16,14 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "pantheon-bot", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
+  // The small model that picks an answer for /ask, inside Cloudflare's free daily allowance (src/ask.ts).
+  "ai": { "binding": "AI" },
+  // Bursts, in 60 seconds (src/limits.ts): one player, one of the staff, all players together.
+  "ratelimits": [
+    { "name": "PERSON_BURST", "namespace_id": "4101", "simple": { "limit": 12, "period": 60 } },
+    { "name": "STAFF_BURST", "namespace_id": "4102", "simple": { "limit": 40, "period": 60 } },
+    { "name": "SERVER_BURST", "namespace_id": "4103", "simple": { "limit": 150, "period": 60 } }
+  ],
   // Every 10 minutes: new release, relay up or down, timed bans that ended, old rows.
   "triggers": { "crons": ["*/10 * * * *"] },
   "vars": {
@@ -29,6 +37,7 @@
     "ROLE_HELPER": "1586389610567827578",
     "ROLE_NEWS": "1586389697314299914",
     "CH_NEWS": "1586388205362618441",
+    "CH_HELP": "1586388111116730378",
     "CH_MODERATORS": "1586389449334591539",
     "CH_LOG": "1586389495249506365",
     "RELEASES_REPO": "pantheon-labs-hq/pantheon",

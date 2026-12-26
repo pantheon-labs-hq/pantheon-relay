@@ -3,7 +3,7 @@
 import { DAY, YEAR, type Env } from './env';
 import { call, DiscordError, post } from './discord';
 import { COMMANDS } from './commands';
-import { card, linkButtons, releasePost, GOLD } from './look';
+import { card, FIGURE, linkButtons, releasePost, GOLD } from './look';
 import { getState, setState } from './state';
 import { endBans } from './moderation';
 
@@ -59,7 +59,7 @@ export async function newRelease(env: Env): Promise<void> {
     await post(env, env.CH_NEWS, {
       // A clip plays only as a plain link in the message itself.
       content: [env.ROLE_NEWS ? `<@&${env.ROLE_NEWS}>` : '', notes.clip ?? ''].filter(Boolean).join('\n') || undefined, roles: env.ROLE_NEWS ? [env.ROLE_NEWS] : [],
-      embeds: [card(`${name} is out`, `## What's new\n${notes.text}\n-# To update: Settings > Update in Pantheon.`, {
+      embeds: [card(`${FIGURE.hermes} ${name} is out`, `## What's new\n${notes.text}\n-# Hermes ran all the way. To update: Settings > Update in Pantheon.`, {
         url, timestamp: rel.published_at, ...(notes.image ? { image: { url: notes.image } } : {})
       })],
       components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', url])
@@ -72,7 +72,11 @@ export async function newRelease(env: Env): Promise<void> {
 
 /** "relay" holds how many checks in a row failed. Players are told at the third, about 30 minutes in, and when it is back. */
 export async function relayUp(env: Env): Promise<void> {
-  const ok = await fetch(env.RELAY_INFO, { headers: { 'User-Agent': 'pantheon-bot' }, signal: AbortSignal.timeout(8000) }).then((r) => r.ok, () => false);
+  const info = await fetch(env.RELAY_INFO, { headers: { 'User-Agent': 'pantheon-bot' }, signal: AbortSignal.timeout(8000) }).catch(() => undefined);
+  const ok = !!info?.ok;
+  // Which privacy notice is live: /ask uses the AI model only once the notice says so (src/ask.ts).
+  const notice = ok ? (await info.json<{ termsVersion?: number | null }>().catch(() => undefined))?.termsVersion : undefined;
+  if (notice !== undefined) await setState(env, 'notice', String(notice ?? 0));
   const failed = Number((await getState(env, 'relay')) ?? 0);
   if (env.CH_NEWS && ok && failed >= 3) await post(env, env.CH_NEWS, { embeds: [{ title: "Pantheon's server is back", description: 'Friends features work again.', color: GOLD }] });
   if (env.CH_NEWS && !ok && failed === 2) await post(env, env.CH_NEWS, { embeds: [{ title: "Pantheon's server isn't answering", description: '- **Affected:** friends features (Mitra)\n- **Not affected:** the rest of Pantheon\n-# A message comes here when it is back.', color: GOLD }] });

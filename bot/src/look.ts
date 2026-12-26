@@ -2,6 +2,13 @@
 export const GOLD = 0xC9A24A, RED = 0xC0392B;
 export const ICON = 'https://bot.pantheon-labs-hq.com/icon.png';   // bot/assets/icon.png
 
+/** The server's own emoji: small gold figures, one for each kind of card. */
+const emoji = (name: string, id: string) => `<:${name}:${id}>`;
+export const FIGURE = {
+  hourglass: emoji('hourglass', '1586401092290224138'), torch: emoji('torch', '1586401154542342295'), anvil: emoji('anvil', '1586401039299641364'),
+  owl: emoji('owl', '1586401049676091392'), hermes: emoji('hermes', '1586401144597389342'), well: emoji('well', '1586401176126234725'), scales: emoji('scales', '1586401165678219415')
+};
+
 export const card = (title: string, description: string, more: object = {}): object => ({ title, description, color: GOLD, thumbnail: { url: ICON }, ...more });
 export const linkButtons = (...links: [label: string, url: string][]): object[] =>
   [{ type: 1, components: links.map(([label, url]) => ({ type: 2, style: 5, label, url })) }];
