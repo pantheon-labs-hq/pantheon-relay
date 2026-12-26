@@ -334,6 +334,10 @@ It must be running, so also switch on **Keep Pantheon running in the background*
 2. On **Friends**, use **Add a friend** with their link.
 3. Ask them to read you their code, and add them only if it matches.
 Press **Connect** on the Relay card if you want updates to come by themselves.`, MITRA),
+  a('online', "Seeing friends online, or a friend can't see me online",
+    'Who sees that I am online?', "online status, friend cant see me, buddy doesnt see me, appear offline, show online, invisible, friend list online, where friends are, im online",
+    `Nobody, until you choose who sees it: it is off at first. Set it in **Mitra > Sharing**, after you press **Connect** on the Relay card. Your friend sets their own the same way.
+You then see whether a friend is in a mission, in a hub, in Warframe or only in Pantheon, with an /invite line to copy.`, MITRA),
   a('relaydown', "Friends or the relay can't be reached; is the server down",
     "Mitra says the relay can't be reached", 'relay down, server down, friends offline, relay busy, relay moved, cannot connect to relay, friends not working, connection failed, servers',
     `Your friends' mail waits on the relay, so nothing is lost. Pantheon tries again by itself, and the rest of it works as usual. **Check now** tries at once.
