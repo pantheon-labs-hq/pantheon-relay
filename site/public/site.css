@@ -43,7 +43,6 @@ pre{margin:1rem 0;padding:14px 16px;overflow-x:auto;border-left:3px solid var(--
 pre code{overflow-wrap:normal}
 .get{display:inline-block;padding:14px 28px;border:0;border-radius:6px;background:var(--gold);color:var(--night);font:700 1.15rem/1.2 Cinzel,Georgia,serif;text-decoration:none;cursor:pointer}
 a.get:hover{background:#e8c775}
-.get.soon{background:none;color:var(--pale);box-shadow:inset 0 0 0 2px var(--gold);cursor:default}
 .first{margin:.6rem 0 .8rem}
 .said{margin:0;color:var(--dim)}
 /* The front page. */
