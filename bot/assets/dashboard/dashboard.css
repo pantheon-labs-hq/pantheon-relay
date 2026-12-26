@@ -14,6 +14,7 @@ nav{display:flex;gap:4px;max-width:1180px;margin:auto;padding:0 24px;overflow-x:
 nav a{padding:9px 13px;color:var(--dim);text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}
 nav a:hover{color:var(--pale)}
 nav a[aria-current]{color:var(--pale);border-color:var(--gold)}
+main:focus-visible{outline:0}
 main{max-width:1180px;margin:auto;padding:22px 24px 60px;outline:0}
 h2{margin:0;font:700 1.2rem/1.3 Cinzel,Georgia,serif}
 h3{margin:0 0 2px;font-size:1rem;font-weight:600}
@@ -26,7 +27,7 @@ p{margin:.3rem 0}
 section{margin:0 0 30px}
 section>h2{margin-bottom:12px}
 .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr))}
-.tiles{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.tiles{display:grid;gap:14px;grid-template-columns:repeat(4,1fr)}
 .card{min-width:0;padding:15px 17px;border:1px solid var(--line);border-radius:10px;background:var(--night)}
 .tile b{display:block;margin:2px 0;font-size:1.75rem;font-weight:600;line-height:1.2}
 .tile .dim{font-size:.88rem}
@@ -45,6 +46,8 @@ button:disabled{opacity:.5;cursor:default}
 input,select,textarea{width:100%;padding:8px 10px;border:1px solid #6b6187;border-radius:7px;background:var(--deep);color:var(--pale);font:inherit}
 textarea{resize:vertical;min-height:9rem}
 input[type=number]{width:7.5rem}
+div>.card+.card{margin-top:14px}.grid>.card{margin-top:0!important}.tiles>.card{margin-top:0}
+.pair{display:grid;gap:0 12px;grid-template-columns:1fr 1fr}
 label.field{display:block;margin:0 0 13px}label.field>span{display:block;margin-bottom:3px;font-weight:600}
 /* One setting a row. */
 .set{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:13px 0;border-top:1px solid var(--line)}
@@ -84,8 +87,8 @@ details .scroll{max-height:260px;overflow-y:auto}
 /* A post as Discord shows it. */
 .post{padding:12px 16px;border-left:4px solid var(--gold);border-radius:5px;background:#242429;color:#e6e6ea;font-size:.95rem;overflow-wrap:anywhere}
 .post h4{margin:0 0 6px;font-size:1rem}.post h5{margin:10px 0 4px;font-size:1.15rem}.post ul,.post ol{margin:4px 0;padding-left:22px}.post p{min-height:.6em}
-.post .small{color:#a3a3ad;font-size:.82rem}.post code{padding:1px 4px;border-radius:3px;background:#17171b}
-.list button.item{display:block;width:100%;padding:10px 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:inherit;font-weight:400;text-align:left}
+.field+.field .post,div.field{margin-bottom:13px}.post .small{color:#a3a3ad;font-size:.82rem}.post code{padding:1px 4px;border-radius:3px;background:#17171b}
+.list button.item{display:block;font-size:1rem;width:100%;padding:10px 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:inherit;font-weight:400;text-align:left}
 .list button.item:hover,.list button.item[aria-current]{background:var(--raised)}
 .list{max-height:70vh;overflow-y:auto;padding:0}
 .tag{margin-left:8px;padding:1px 7px;border:1px solid var(--line);border-radius:9px;color:var(--dim);font-size:.78rem;white-space:nowrap}
@@ -97,5 +100,5 @@ details .scroll{max-height:260px;overflow-y:auto}
 dialog{max-width:480px;padding:20px 22px;border:1px solid var(--gold);border-radius:12px;background:var(--night);color:var(--pale)}
 dialog::backdrop{background:#0009}
 dialog .row{margin-top:18px}
-@media(max-width:760px){header,nav,main{padding-inline:14px}.split{grid-template-columns:1fr}.list{max-height:40vh}.set.wide{flex-direction:column;align-items:stretch}.set select{width:100%}.set.wide .act{flex:auto}}
+@media(max-width:760px){.tiles{grid-template-columns:1fr 1fr}header,nav,main{padding-inline:14px}.split{grid-template-columns:1fr}.list{max-height:40vh}.set.wide{flex-direction:column;align-items:stretch}.set select{width:100%}.set.wide .act{flex:auto}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

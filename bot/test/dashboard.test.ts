@@ -1,0 +1,255 @@
+// The dashboard: who gets in, what a change may do, and that the bot follows it. Discord is played here.
+import { applyD1Migrations, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { env as raw } from 'cloudflare:workers';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import worker from '../src/index';
+import type { Env } from '../src/env';
+import { link } from '../src/signin';
+import { LIMITS, withSettings, limit, on } from '../src/settings';
+import { ANSWERS } from '../src/answers';
+import { answersNow } from '../src/replies';
+import { everyTenMinutes } from '../src/watch';
+import { reopen } from '../src/limits';
+
+const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1], TEST_SIGN_KEY: string };
+const SITE = 'https://bot.test', OWNER = '101';
+let calls: { method: string, path: string, body: any }[], owner: string, status: (path: string, method: string) => number;
+const DENY = [{ id: '1', type: 0, deny: '1024' }];
+const channels = [{ id: '20', name: 'news', type: 0 }, { id: '24', name: 'general', type: 0 }, { id: '23', name: 'help', type: 15, available_tags: [{ id: '7', name: 'Answered' }] }, { id: '25', name: 'voice', type: 2 },
+  { id: '21', name: 'moderators', type: 0, permission_overwrites: DENY }, { id: '22', name: 'mod-log', type: 0, permission_overwrites: DENY }, { id: '26', name: 'staff-two', type: 0, permission_overwrites: DENY }];
+const roles = [{ id: '1', name: '@everyone', position: 0, permissions: '1024' }, { id: '10', name: 'Release news', position: 1, permissions: '1024' }, { id: '14', name: 'Artists', position: 2, permissions: '0' }, { id: '15', name: 'Trusted', position: 3, permissions: '8192' },
+  { id: '11', name: 'Helper', position: 4, permissions: '128' }, { id: '12', name: 'Moderator', position: 5, permissions: '8192' }, { id: '16', name: 'Pantheon', position: 6, permissions: '0', managed: true, tags: { bot_id: '900' } }, { id: '13', name: 'Admin', position: 7, permissions: '32' }];
+
+beforeEach(async () => {
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts', 'settings', 'answers', 'counts', 'sizes', 'signins', 'changes', 'news']) await env.DB.exec(`DELETE FROM ${t}`);
+  calls = []; owner = OWNER; status = () => 200; env.AI = undefined; env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();
+  let next = 5000;
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (!url.startsWith('https://discord.com/api/v10')) return url === env.RELAY_INFO ? Response.json({ termsVersion: 7 }) : new Response(null, { status: 302, headers: { Location: 'https://github.com/pantheon-labs-hq/pantheon/releases/tag/v0.1.9' } });
+    const path = url.slice('https://discord.com/api/v10'.length), method = init.method!;
+    calls.push({ method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
+    if (status(path, method) !== 200) return Response.json({ code: 1 }, { status: status(path, method) });
+    if (path.startsWith('/guilds/1?') || path === '/guilds/1') return Response.json({ name: 'Pantheon', owner_id: owner, premium_tier: 0, features: [], roles: [], approximate_member_count: 40, approximate_presence_count: 9, premium_subscription_count: 1 });
+    if (path === '/guilds/1/channels') return Response.json(channels);
+    if (path === '/guilds/1/roles') return Response.json(roles);
+    if (path === '/guilds/1/roles/member-counts') return Response.json({ 10: 12 });
+    if (path === '/guilds/1/threads/active') return Response.json({ threads: [{ id: '1586388111116730378', name: 'A SECRET TITLE', parent_id: '23', message_count: 0, applied_tags: ['7'] }, { id: '1586388111116730379', parent_id: '23', message_count: 3 }] });
+    return method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ id: String(next++) });
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+async function fetchIt(path: string, init: RequestInit): Promise<Response> {
+  const ctx = createExecutionContext(), r = await worker.fetch(new Request(SITE + path, init), env, ctx);
+  await waitOnExecutionContext(ctx); return r;
+}
+const post = (path: string, body: object, headers: Record<string, string> = {}) =>
+  fetchIt(`/dashboard/api/${path}`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Origin: SITE, ...headers } });
+const get = (path: string, Cookie = '') => fetchIt(`/dashboard/api/${path}`, { headers: { Cookie } });
+const codeOf = async (now = Date.now()) => /#([\w-]{43})>/.exec(await link(env, OWNER, SITE, now))![1];
+async function enter(): Promise<string> {
+  const r = await post('signin', { code: await codeOf() });
+  expect(r.status).toBe(200);
+  return r.headers.get('Set-Cookie')!.split(';')[0];
+}
+const rows = async (sql: string) => (await env.DB.prepare(sql).all<any>()).results;
+const settings = async () => withSettings(env);
+
+test('nothing is given or changed without a sign-in', async () => {
+  for (const c of ['', '__Host-dashboard=', `__Host-dashboard=${'A'.repeat(43)}`, "__Host-dashboard=' OR 1=1 --"]) {
+    for (const p of ['numbers', 'server', 'answers', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
+    for (const p of ['setting', 'known', 'answer', 'news', 'signout']) expect((await post(p, {}, { Cookie: c })).status, p).toBe(401);
+  }
+  expect(calls).toEqual([]);
+});
+
+test('only the server\'s owner gets a link, by Discord\'s own word', async () => {
+  expect(await link(env, '102', SITE, Date.now())).toContain("owner only");
+  owner = '555';   // the server has a new owner
+  expect(await link(env, OWNER, SITE, Date.now())).toContain("owner only");
+  expect(await rows('SELECT * FROM signins')).toEqual([]);
+});
+
+test('a link works once, for five minutes, and only the newest one', async () => {
+  const code = await codeOf();
+  const both = await Promise.all([post('signin', { code }), post('signin', { code })]);
+  expect(both.map((r) => r.status).sort()).toEqual([200, 401]);
+  expect((await post('signin', { code })).status).toBe(401);
+  expect((await post('signin', { code: await codeOf(Date.now() - 6 * 60_000) })).status).toBe(401);
+  const old = await codeOf(); await codeOf();
+  expect((await post('signin', { code: old })).status).toBe(401);
+  for (const bad of [undefined, null, 5, '', { a: 1 }, 'x'.repeat(43)]) expect((await post('signin', { code: bad })).status).toBe(401);
+  const late = await codeOf(); owner = '555';   // sold or handed over between the two steps
+  expect((await post('signin', { code: late })).status).toBe(401);
+});
+
+test('the cookie is locked down, and neither it nor the link stands in the database', async () => {
+  const code = await codeOf(), r = await post('signin', { code }), set = r.headers.get('Set-Cookie')!;
+  for (const part of ['__Host-', 'Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/', 'Max-Age=43200']) expect(set).toContain(part);
+  const token = /=([\w-]{43});/.exec(set)![1];
+  const all = JSON.stringify([await rows('SELECT * FROM signins'), await rows('SELECT * FROM changes'), await rows('SELECT * FROM state')]);
+  expect(all).not.toContain(token); expect(all).not.toContain(code);
+  expect(token).not.toBe(code);
+  // A link's code is no sign-in, and a sign-in is no link.
+  expect((await get('numbers', `__Host-dashboard=${await codeOf()}`)).status).toBe(401);
+  expect((await post('signin', { code: token })).status).toBe(401);
+});
+
+test('a sign-in ends after 12 hours, on signing out, and everywhere at once', async () => {
+  const a = await enter(), b = await enter();
+  expect((await get('numbers', a)).status).toBe(200);
+  await post('signout', {}, { Cookie: a });
+  expect((await get('numbers', a)).status).toBe(401); expect((await get('numbers', b)).status).toBe(200);
+  await post('signout', { all: true }, { Cookie: b });
+  expect((await get('numbers', b)).status).toBe(401);
+  const c = await enter(); await env.DB.prepare('UPDATE signins SET until = ?').bind(Date.now() - 1).run();
+  expect((await get('numbers', c)).status).toBe(401);
+});
+
+test('a change has to come from the dashboard\'s own page', async () => {
+  const Cookie = await enter(), body = { k: 'ASK', v: false };
+  expect((await post('setting', body, { Cookie, Origin: 'https://evil.test' })).status).toBe(403);
+  expect((await post('setting', body, { Cookie, Origin: 'https://bot.test.evil.test' })).status).toBe(403);
+  expect((await post('setting', body, { Cookie, 'Content-Type': 'text/plain' })).status).toBe(403);
+  expect((await fetchIt('/dashboard/api/setting', { method: 'POST', body: '{}', headers: { Cookie, 'Content-Type': 'application/json' } })).status).toBe(403);
+  expect((await fetchIt('/dashboard/api/setting?k=ASK&v=false', { headers: { Cookie } })).status).toBe(404);
+  expect((await post('setting', { ...body, pad: 'x'.repeat(20_001) }, { Cookie })).status).toBe(403);
+  for (const text of ['[]', 'null', '{', '5']) expect((await fetchIt('/dashboard/api/setting', { method: 'POST', body: text, headers: { Cookie, Origin: SITE, 'Content-Type': 'application/json' } })).status).toBe(403);
+  for (const p of ['constructor', '__proto__', 'toString']) expect((await post(p, {}, { Cookie })).status).toBe(404);
+  expect(await rows('SELECT * FROM settings')).toEqual([]);
+});
+
+test('limits stay inside their bounds, when saved and when read', async () => {
+  const Cookie = await enter();
+  for (const v of [0, 99, 10_001, 5.5, '500', NaN, true, {}]) expect((await post('setting', { k: 'PLAYERS_A_DAY', v }, { Cookie })).status, String(v)).toBe(v !== v ? 200 : 400);   // NaN is sent as null: the default
+  expect((await post('setting', { k: 'PLAYERS_A_DAY', v: 5000 }, { Cookie })).status).toBe(200);
+  expect(limit(await settings(), 'PLAYERS_A_DAY')).toBe(5000);
+  await env.DB.exec("UPDATE settings SET v = '9999999'");
+  expect(limit(await settings(), 'PLAYERS_A_DAY')).toBe(LIMITS.PLAYERS_A_DAY.max);
+  await env.DB.exec("UPDATE settings SET v = 'junk'");
+  expect(limit(await settings(), 'PLAYERS_A_DAY')).toBe(LIMITS.PLAYERS_A_DAY.def);
+  await post('setting', { k: 'PLAYERS_A_DAY', v: null }, { Cookie });
+  expect(await rows('SELECT * FROM settings')).toEqual([]);
+  for (const k of ['GUILD_ID', 'APP_ID', 'PUBLIC_KEY', 'DISCORD_TOKEN', 'RELAY_INFO', 'set', '__proto__', 'constructor']) expect((await post('setting', { k, v: '5' }, { Cookie })).status, k).toBe(400);
+});
+
+test('reports and mod-log can only go where players can\'t see them', async () => {
+  const Cookie = await enter();
+  for (const k of ['CH_MODERATORS', 'CH_LOG']) for (const v of ['20', '24', '23', '25', '999']) expect((await post('setting', { k, v }, { Cookie })).status, `${k} ${v}`).toBe(400);
+  expect((await post('setting', { k: 'CH_NEWS', v: '21' }, { Cookie })).status).toBe(400);
+  expect((await post('setting', { k: 'CH_MODERATORS', v: '26' }, { Cookie })).status).toBe(200);
+  expect((await settings()).CH_MODERATORS).toBe('26');
+});
+
+test('no role can be set that would hand out rights', async () => {
+  const Cookie = await enter(), set = async (k: string, v: string) => (await post('setting', { k, v }, { Cookie })).json<{ problem?: string }>();
+  expect((await set('ROLE_NEWS', '15')).problem).toContain("rights that players don't have");
+  for (const k of ['ROLE_ADMIN', 'ROLE_MODERATOR', 'ROLE_HELPER', 'ROLE_NEWS']) expect((await set(k, '1')).problem, k).toBeTruthy();   // @everyone
+  expect((await set('ROLE_NEWS', '11')).problem).toContain('already uses');
+  expect((await set('ROLE_HELPER', '16')).problem).toContain('belongs to a bot');
+  expect((await set('ROLE_ADMIN', '14')).problem).toContain('Admin must stand above');
+  expect((await set('ROLE_NEWS', '14')).problem).toBeUndefined();
+  expect((await settings()).ROLE_NEWS).toBe('14');
+});
+
+test('every change is written down and told in mod-log', async () => {
+  const Cookie = await enter(); calls = [];
+  await post('setting', { k: 'CH_HELP', v: '24' }, { Cookie });
+  expect(calls.find((c) => c.path === '/channels/22/messages')!.body.embeds[0].description).toContain('Help channel: <#23> to <#24>');
+  expect((await rows('SELECT what, old, new FROM changes ORDER BY id')).slice(1)).toEqual([{ what: 'Help channel: <#23> to <#24>', old: '23', new: '24' }]);
+  await post('setting', { k: 'CH_HELP', v: '24' }, { Cookie });   // the same again is no change
+  expect(await rows('SELECT * FROM changes')).toHaveLength(2);
+});
+
+test('the bot does what the switches say', async () => {
+  const Cookie = await enter();
+  await env.DB.exec("INSERT INTO state (k, v) VALUES ('release_tag', 'v0.1.8')");
+  await post('setting', { k: 'RELEASES', v: false }, { Cookie }); await post('setting', { k: 'BOOST', v: false }, { Cookie });
+  expect(on(await settings(), 'RELEASES')).toBe(false);
+  calls = []; await everyTenMinutes(env, Date.now());
+  expect(calls.filter((c) => c.path === '/channels/20/messages')).toEqual([]);
+  expect(calls.filter((c) => c.path === '/guilds/1')).toEqual([]);   // the boost check
+  expect(await rows("SELECT v FROM state WHERE k = 'release_tag'")).toEqual([{ v: 'v0.1.9' }]);   // seen all the same
+});
+
+test('answers: changed, hidden, added, put back, and /ask follows at once', async () => {
+  const Cookie = await enter(), form = { title: 'Is it free?', covers: 'Is it free', also: 'cost', text: 'Yes, **free**.', sourceName: 'Guide', sourceUrl: 'https://example.com/a' };
+  const send = async (b: object) => { const r = await post('answer', b, { Cookie }); return { status: r.status, ...(await r.json<{ problem?: string, id?: string }>()) }; };
+  const now = async (id: string) => (await answersNow(env)).find((a) => a.id === id);
+  expect((await send({ id: 'cost', do: 'save', ...form })).status).toBe(200);
+  expect((await now('cost'))!.text).toBe('Yes, **free**.');
+  await send({ id: 'cost', do: 'hide' }); expect(await now('cost')).toBeUndefined();
+  await send({ id: 'cost', do: 'show' }); expect((await now('cost'))!.title).toBe('Is it free?');
+  await env.DB.exec(`UPDATE answers SET v = json_set(v, '$.was', 'older')`);
+  const list = await (await get('answers', Cookie)).json<{ list: { id: string, stale: boolean }[] }>();
+  expect(list.list.filter((a) => a.stale).map((a) => a.id)).toEqual(['cost']);
+  await send({ id: 'cost', do: 'reset' }); expect(await now('cost')).toEqual(ANSWERS.find((a) => a.id === 'cost'));
+  const mine = (await send({ id: null, do: 'save', ...form, title: 'Mine' })).id!;
+  expect(mine).toMatch(/^own-/); expect((await now(mine))!.title).toBe('Mine');
+  await send({ id: mine, do: 'reset' }); expect(await now(mine)).toBeUndefined();
+  for (const bad of [{ title: '' }, { title: 'x'.repeat(81) }, { covers: 'x'.repeat(161) }, { text: 'x'.repeat(1801) }, { sourceUrl: 'javascript:alert(1)' }, { sourceUrl: 'http://example.com/' }, { sourceUrl: 'https://a.b/) [x](https://c.d' }]) {
+    expect((await send({ id: 'cost', do: 'save', ...form, ...bad })).status, JSON.stringify(bad).slice(0, 40)).toBe(400);
+  }
+  expect((await send({ id: 'no-such', do: 'save', ...form })).status).toBe(400);
+  expect(await rows('SELECT * FROM answers')).toEqual([]);
+});
+
+test('news: posted once whatever is pressed, mentions only when asked, can be changed and deleted', async () => {
+  const Cookie = await enter(), once = crypto.randomUUID(), body = { once, do: 'send', title: 'Hello', text: 'Hi @everyone' };
+  const sent = () => calls.filter((c) => c.method === 'POST' && c.path === '/channels/20/messages');
+  await Promise.all([post('news', body, { Cookie }), post('news', body, { Cookie })]);
+  expect(sent()).toHaveLength(1);
+  expect(sent()[0].body.allowed_mentions).toEqual({ users: [], roles: [] });
+  await post('news', { ...body, once: crypto.randomUUID(), mention: true, label: 'More', link: 'https://example.com/' }, { Cookie });
+  expect(sent()[1].body).toMatchObject({ content: '<@&10>', allowed_mentions: { roles: ['10'] }, components: [{ components: [{ url: 'https://example.com/' }] }] });
+  expect((await post('news', { ...body, once: crypto.randomUUID(), label: 'More', link: 'javascript:1' }, { Cookie })).status).toBe(400);
+  await post('news', { ...body, do: 'edit', text: 'Better words' }, { Cookie });
+  expect(calls.find((c) => c.method === 'PATCH')!.body.embeds[0].description).toBe('Better words');
+  await post('news', { once, do: 'delete' }, { Cookie });
+  expect(calls.some((c) => c.method === 'DELETE' && c.path.startsWith('/channels/20/messages/'))).toBe(true);
+  status = (p) => (p === '/channels/20/messages' ? 403 : 200);
+  const again = crypto.randomUUID();
+  expect((await post('news', { ...body, once: again }, { Cookie })).status).toBe(502);
+  status = () => 200;
+  expect((await post('news', { ...body, once: again }, { Cookie })).status).toBe(200);   // a refused post can be sent again
+});
+
+test('known problems: at most 8, and /status words can be corrected', async () => {
+  const Cookie = await enter();
+  const all = await Promise.all(Array.from({ length: 9 }, (_, n) => post('known', { do: 'add', text: `Problem number ${n}` }, { Cookie })));
+  expect(all.filter((r) => r.status === 200)).toHaveLength(8);
+  const [{ id }] = await rows('SELECT id FROM known LIMIT 1');
+  await post('known', { do: 'edit', id, text: 'Clearer words' }, { Cookie });
+  expect(await rows(`SELECT text FROM known WHERE id = ${id}`)).toEqual([{ text: 'Clearer words' }]);
+  await post('known', { do: 'remove', id }, { Cookie });
+  expect(await rows('SELECT id FROM known')).toHaveLength(7);
+});
+
+test('the numbers hold no person, and the server part no words anyone wrote', async () => {
+  const Cookie = await enter(), now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO cases (user_id, staff_id, kind, reason, at) VALUES ('777000777', '888000888', 'warning', 'A PRIVATE REASON', ?)").bind(now),
+    env.DB.prepare("INSERT INTO uses (k, day, n) VALUES ('report:777000777', ?, 3), ('players', ?, 5)").bind(Math.floor(now / 864e5), Math.floor(now / 864e5))
+  ]);
+  await everyTenMinutes(env, now);
+  const text = await (await get('numbers?days=7', Cookie)).text(), n = JSON.parse(text);
+  for (const secret of ['777000777', '888000888', 'PRIVATE REASON', 'made-up-token', OWNER + '"']) expect(text).not.toContain(secret);
+  expect(n.cases).toEqual([{ day: Math.floor(now / 864e5), kind: 'warning', n: 1 }]);
+  expect(n.sizes).toMatchObject([{ members: 40, online: 9, boosts: 1 }]);
+  expect(n.used).toEqual({ players: 5 });
+  expect(n.counts).toContainEqual({ day: Math.floor(now / 864e5), k: 'relay:up', n: 1 });
+  for (const d of [30, 90, 12345, 'x']) expect((await get(`numbers?days=${d}`, Cookie)).status).toBe(200);
+  const s = await (await get('server', Cookie)).text();
+  expect(s).not.toContain('SECRET TITLE'); expect(s).not.toContain('made-up-token');
+  expect(JSON.parse(s).forums).toMatchObject([{ name: 'help', open: 2, marks: { Answered: 1 }, waiting: [{ id: '1586388111116730378' }] }]);
+});
+
+test('failures are counted by kind, without their words, and old rows go', async () => {
+  status = (p) => (p.includes('with_counts') ? 500 : 200);
+  await everyTenMinutes(env, Date.now());
+  expect(await rows("SELECT k FROM counts WHERE k LIKE 'error:%'")).toEqual([{ k: 'error:server size:Discord 500' }]);
+  await env.DB.exec("INSERT INTO counts VALUES (5, 'use:ask', 1)"); await env.DB.exec('INSERT INTO sizes VALUES (5, 1, 1, 0)'); await env.DB.exec("INSERT INTO signins VALUES ('x', 'open', '1', 5)"); await env.DB.exec("INSERT INTO changes (at, what) VALUES (5, 'x')");
+  await everyTenMinutes(env, Date.now());
+  for (const t of ['counts WHERE day = 5', 'sizes WHERE hour = 5', 'signins', 'changes']) expect(await rows(`SELECT * FROM ${t}`), t).toEqual([]);
+});
