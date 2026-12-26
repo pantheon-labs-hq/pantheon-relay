@@ -27,27 +27,47 @@ export async function setPicture(env: Env): Promise<void> {
   await setState(env, 'picture', FACE);
 }
 
-interface Release { name: string | null; tag_name: string; body: string | null; html_url: string; published_at: string; assets?: { name: string, browser_download_url: string }[] }
+interface Release { body: string | null; published_at: string; assets?: { name: string, browser_download_url: string }[] }
+/** Whether version tag a (v0.1.94) is newer than b. */
+function newer(a: string, b: string): boolean {
+  const n = (t: string) => t.replace(/^v/, '').split('.').map(Number);
+  const [x, y] = [n(a), n(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
+}
+/**
+ * The newest version comes from where GitHub's "latest release" page leads. Its API is asked only for the notes of a new
+ * one: the API's hourly limit counts by address, and this bot shares its address with many others.
+ */
 export async function newRelease(env: Env): Promise<void> {
-  const r = await fetch(`https://api.github.com/repos/${env.RELEASES_REPO}/releases/latest`, { headers: { 'User-Agent': 'pantheon-bot', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
-  if (!r.ok) return;   // GitHub's hourly limit is shared with others here; the next run asks again
-  const rel = await r.json<Release>();
-  const name = rel.name || rel.tag_name, seen = await getState(env, 'release_at');
-  if (seen !== null && rel.published_at <= seen) return;
+  const page = `https://github.com/${env.RELEASES_REPO}/releases`, headers = { 'User-Agent': 'pantheon-bot' };
+  const r = await fetch(`${page}/latest`, { headers, redirect: 'manual', signal: AbortSignal.timeout(8000) });
+  const tag = /\/releases\/tag\/(v?\d+(?:\.\d+)*)$/.exec(r.headers.get('Location') ?? '')?.[1];
+  if (!tag) throw new Error(`no newest release (GitHub answered ${r.status})`);
+  const seen = await getState(env, 'release_tag');
+  if (seen !== null && !newer(tag, seen)) return;
+  const name = `Pantheon ${tag.replace(/^v/, '')}`;
   // The first run only learns which release is the newest: it is old news.
   if (seen !== null && env.CH_NEWS) {
+    const api = await fetch(`https://api.github.com/repos/${env.RELEASES_REPO}/releases/tags/${tag}`, { headers: { ...headers, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
+    const tries = Number((await getState(env, 'release_tries')) ?? 0);
+    // Without the notes the post waits for the next run, half an hour at most; then it goes out with the link alone.
+    if (!api.ok && tries < 3) { await setState(env, 'release_tries', String(tries + 1)); throw new Error(`no release notes (GitHub answered ${api.status})`); }
+    const rel: Partial<Release> = api.ok ? await api.json<Release>() : {};
+    const url = `${page}/tag/${tag}`;
     const notes = releasePost(rel.body ?? ''), zip = rel.assets?.find((a) => a.name.endsWith('.zip'))?.browser_download_url;
     await post(env, env.CH_NEWS, {
       // A clip plays only as a plain link in the message itself.
       content: [env.ROLE_NEWS ? `<@&${env.ROLE_NEWS}>` : '', notes.clip ?? ''].filter(Boolean).join('\n') || undefined, roles: env.ROLE_NEWS ? [env.ROLE_NEWS] : [],
-      embeds: [card(`${name} is out`.slice(0, 256), `## What's new\n${notes.text}\n-# To update: Settings > Update in Pantheon.`, {
-        url: rel.html_url, timestamp: rel.published_at, ...(notes.image ? { image: { url: notes.image } } : {})
+      embeds: [card(`${name} is out`, `## What's new\n${notes.text}\n-# To update: Settings > Update in Pantheon.`, {
+        url, timestamp: rel.published_at, ...(notes.image ? { image: { url: notes.image } } : {})
       })],
-      components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', rel.html_url])
+      components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', url])
     });
   }
   await setState(env, 'release', name);
-  await setState(env, 'release_at', rel.published_at);
+  await setState(env, 'release_tag', tag);
+  await setState(env, 'release_tries', '0');
 }
 
 /** "relay" holds how many checks in a row failed. Players are told at the third, about 30 minutes in, and when it is back. */

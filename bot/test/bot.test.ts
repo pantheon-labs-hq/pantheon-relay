@@ -12,7 +12,7 @@ import { releasePost } from '../src/look';
 const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1], TEST_SIGN_KEY: string };
 interface Call { method: string; path: string; body: any; reason: string }
 let calls: Call[], bans: Map<string, string>, refuse: (c: Call) => number | undefined, messages: object[];
-let release: object, relayOk: boolean;
+let release: { tag: string, body: string }, apiOk: boolean, relayOk: boolean;
 
 const people: Record<string, { roles: string[], permissions: string, communication_disabled_until?: string }> = {
   owner: { roles: [], permissions: String((1n << 60n) - 1n) }, admin: { roles: ['13'], permissions: '0' }, mod: { roles: ['12'], permissions: '0' }, mod2: { roles: ['12'], permissions: '0' },
@@ -24,10 +24,11 @@ beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   for (const t of ['cases', 'bans', 'known', 'state', 'uses', 'posts']) await env.DB.exec(`DELETE FROM ${t}`);
   calls = []; bans = new Map(); refuse = () => undefined; messages = []; relayOk = true;
-  release = { name: 'Pantheon 1', tag_name: 'v1', body: 'x', html_url: 'https://example.test/1', published_at: '2026-01-01T00:00:00Z' };
+  release = { tag: 'v0.1.9', body: 'x' }; apiOk = true;
   let next = 5000;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    if (url.startsWith('https://api.github.com')) return Response.json(release);
+    if (url === 'https://github.com/pantheon-labs-hq/pantheon/releases/latest') return new Response(null, { status: 302, headers: { Location: `https://github.com/pantheon-labs-hq/pantheon/releases/tag/${release.tag}` } });
+    if (url.startsWith('https://api.github.com')) { expect(url).toMatch(new RegExp(`/releases/tags/${release.tag}$`)); return Response.json({ body: release.body, published_at: '2026-02-01T00:00:00Z' }, { status: apiOk ? 200 : 403 }); }
     if (url === env.RELAY_INFO) return new Response('{}', { status: relayOk ? 200 : 503 });
     const h = new Headers(init.headers), path = url.replace('https://discord.com/api/v10', '');
     expect(h.get('Authorization')).toBe('Bot made-up-token');
@@ -193,7 +194,9 @@ test('a timed ban that Discord refuses to lift is tried again', async () => {
 });
 
 test('someone who left can be banned by id, without a message; unban lifts it', async () => {
-  expect(await run('mod', 'ban', { user: 'gone', length: 0, reason: why })).toContain('for good');
+  // By name: Discord shows a mention of someone outside the server as a bare number.
+  expect(await run('mod', 'ban', { user: 'gone', length: 0, reason: why })).toContain('Banned gone (');
+  expect(await run('mod', 'history', { user: 'gone' })).toContain('about gone (');
   expect(did('POST', '/users/@me/channels')).toEqual([]);
   expect(await run('mod', 'kick', { user: 'gone', reason: why })).toContain('not in the server');
   expect(await run('mod', 'unban', { user: 'gone', reason: 'Appeal heard' })).toContain('can join again');
@@ -231,7 +234,7 @@ test('mark sets the tag, keeps the others and tells the author', async () => {
   expect(await run('helper', 'mark', { as: 'Released' })).toContain('told the author');
   expect(did('PATCH', '/channels/31')[0].body).toEqual({ applied_tags: ['2', '9'] });
   expect(did('POST', '/channels/31/messages')[0].body).toMatchObject({ allowed_mentions: { users: ['106'] } });
-  expect(did('POST', '/channels/31/messages')[0].body.content).toContain('Pantheon 1');
+  expect(did('POST', '/channels/31/messages')[0].body.content).toContain('Pantheon 0.1.9');
   expect(await run('helper', 'mark', { as: 'Closed' })).toContain('no "Closed" tag');
   expect(did('PATCH', '/channels/31').at(-1)!.body).toEqual({ archived: true, locked: true });
 });
@@ -242,7 +245,7 @@ test('players: forms, help, status with known problems, and release news on and 
   await run('mod', 'known', { text: 'The map is late' }, 'add');
   await tick();
   const s = await run('player', 'status');
-  expect(s).toContain('Pantheon 1'); expect(s).toContain('The map is late'); expect(s).toMatch(/server:\*\* up/);
+  expect(s).toContain('Pantheon 0.1.9'); expect(s).toContain('The map is late'); expect(s).toMatch(/server:\*\* up/);
   expect(await run('player', 'notify')).toContain('will be mentioned');
   expect(did('PUT', '/members/106/roles/10')).toHaveLength(1);
 });
@@ -275,13 +278,13 @@ test('commands and the picture are sent to Discord once, until they change', asy
 
 test('a new release is posted once; the one that was there first is not', async () => {
   await tick(); expect(did('POST', '/channels/20/')).toEqual([]);
-  release = { name: 'Pantheon 2', tag_name: 'v2', body: '- Faster\n\nSHA-256 of x: y', html_url: 'https://example.test/2', published_at: '2026-02-01T00:00:00Z' };
+  release = { tag: 'v0.1.10', body: '- Faster\n\nSHA-256 of x: y' };
   refuse = (c) => c.path.startsWith('/channels/20/') ? 500 : undefined;
   await tick(); refuse = () => undefined; calls = [];
   await tick(); await tick();
   const news = did('POST', '/channels/20/');
   expect(news).toHaveLength(1);
-  expect(news[0].body).toMatchObject({ content: '<@&10>', allowed_mentions: { roles: ['10'] }, embeds: [{ title: 'Pantheon 2 is out', color: 0xC9A24A, description: expect.stringContaining('- Faster\n') }] });
+  expect(news[0].body).toMatchObject({ content: '<@&10>', allowed_mentions: { roles: ['10'] }, embeds: [{ title: 'Pantheon 0.1.10 is out', color: 0xC9A24A, description: expect.stringContaining('- Faster\n') }] });
   expect(JSON.stringify(news[0].body)).not.toContain('SHA-256');
 });
 
@@ -313,4 +316,15 @@ test('bans and kicks are red in mod-log, everything else gold', async () => {
   await run('mod', 'ban', { user: 'gone', length: 0, reason: why });
   await run('mod', 'unban', { user: 'gone', reason: why });
   expect(did('POST', '/channels/22/').map((c) => c.body.embeds[0].color)).toEqual([0xC0392B, 0xC9A24A]);
+});
+
+test('a release whose notes GitHub does not give waits, then is posted with its link; an older one never is', async () => {
+  await tick(); apiOk = false; release = { tag: 'v0.2.0', body: 'x' };
+  for (let n = 0; n < 3; n++) await tick();
+  expect(did('POST', '/channels/20/')).toEqual([]);
+  await tick(); await tick();
+  expect(did('POST', '/channels/20/')).toHaveLength(1);
+  expect(JSON.stringify(did('POST', '/channels/20/')[0].body)).toContain('/releases/tag/v0.2.0');
+  release = { tag: 'v0.1.9', body: 'x' }; await tick();
+  expect(did('POST', '/channels/20/')).toHaveLength(1);
 });
