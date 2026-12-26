@@ -1,5 +1,5 @@
 // How the bot's posts look: Pantheon's gold and icon, one title, short lists. The server's own posts follow the same rules.
-export const GOLD = 0xC9A24A, RED = 0xC0392B;
+export const GOLD = 0xC9A24A, RED = 0xF58A78;
 export const ICON = 'https://bot.pantheon-labs-hq.com/icon.png';   // bot/assets/icon.png
 
 /** The server's own emoji: small gold figures, one for each kind of card. */
