@@ -27,6 +27,9 @@ From top to bottom, as they must stand in Server Settings > Roles:
 - View Audit Log is what makes the staff commands show up in the menu for staff only. It is one switch for all of them, so
   a Helper sees the Moderators' commands too, and is refused when using one.
 
+When the owner opens the server, the bot makes one permanent invite to the welcome channel for the website and switches on
+the server's widget (`src/doors.ts`). Each starts only when its row in the `state` table (`invite`, `widget`) says `wanted`.
+
 ## Help for the staff
 
 `src/staff` holds it. The handbook and the training cases are internal: they live in the table `staff_docs`, never here.
@@ -40,7 +43,7 @@ From top to bottom, as they must stand in Server Settings > Roles:
 | `/case` | opens a post in the cases forum with what the staff did about that person before; a button closes it with the outcome |
 | `/ban` "For good" | times the person out for a day and asks the moderators' channel. A second Moderator or an Admin agrees or not; never the one who asked. After three days without an answer the request is gone |
 | the same with "emergency" | bans at once, and asks somebody else to look at it afterwards |
-| the handbook on the server | a card for each section, in the channel for its level (`CH_GUIDE_...` in `wrangler.jsonc`); the bot changes a card when its section changes |
+| the handbook on the server | a card for each section, in the channel for its level (`CH_GUIDE_...` in `wrangler.jsonc`); the bot changes a card when its section changes. Below them, a button opens every section the presser may read, for them alone |
 | in the Admin room | each Monday the cases open for over three days; on the 1st what each staff member did, for the monthly check |
 
 The owner bans for good alone. The bot can't list who holds a role (Discord counts that as a sensitive right), so the
@@ -88,7 +91,7 @@ owner can change without a deploy. The page is in `assets/dashboard`, the server
   that works once, for 5 minutes. It opens a sign-in of 12 hours (`src/signin.ts`). There is no password, and the database
   holds only hashes. "Sign out everywhere" is on the Change log page.
 - **What can be changed** (`src/settings.ts`): switches, limits, channels and roles, `/ask` answers, known problems, news
-  posts. Every value is checked by the bot, whatever the page sends: limits keep to bounds that fit the free plan, staff
+  posts, and the staff's handbook and training cases (`src/handbook.ts`). Every value is checked by the bot, whatever the page sends: limits keep to bounds that fit the free plan, staff
   channels must be hidden from players, and no role with rights can become Release news. The ids in `wrangler.jsonc` and the
   answers in `src/answers.ts` are the defaults; a change stands over them and can be undone.
 - **Every change** and every sign-in is a line in its change log and in mod-log.

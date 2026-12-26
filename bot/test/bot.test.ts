@@ -59,6 +59,7 @@ beforeEach(async () => {
     if (path === '/guilds/1' && c.method === 'PATCH') for (const k of Object.keys(c.body)) (guild as any)[k] = `h${next++}`;
     if (path === '/guilds/1') return Response.json(guild);
     if (path.startsWith('/guilds/1/roles/')) { const r = guild.roles.find((x) => path.endsWith(`/${x.id}`)); r.icon = `h${next++}`; return Response.json(r); }
+    if (path.endsWith('/invites')) return Response.json({ code: 'made-up' });
     if (path === '/guilds/1/stickers') { guild.stickers.push({ name: c.body.name }); return Response.json({ id: String(next++) }); }
     if (c.method === 'DELETE') return new Response(null, { status: 204 });
     return Response.json({ id: String(next++) });
@@ -740,7 +741,8 @@ const forLevel = (id: string, n: number) => env.DB.prepare('UPDATE staff_docs SE
 test('the handbook is on the server: each section in its level\'s channel, changed in place, taken away with its section', async () => {
   await doc('ban', 'sop', 'Bans', '', 'First words'); await doc('role', 'sop', 'Roles', '', 'Who does what'); await doc('t', 'training', 'Made up', '', 'Not a section');
   await doc('mod', 'sop', 'For Moderators', '', 'Mod words'); await forLevel('mod', 2); await doc('adm', 'sop', 'For Admins', '', 'Admin words'); await forLevel('adm', 3);
-  const all = () => calls.filter((c) => /^\/channels\/4[56]\//.test(c.path)).map((c) => `${c.method} ${c.path.slice(10, 12)}`);
+  const isButton = (c: Call) => JSON.stringify(c.body ?? '').includes('"guide"');
+  const all = () => calls.filter((c) => /^\/channels\/4[56]\//.test(c.path) && !isButton(c)).map((c) => `${c.method} ${c.path.slice(10, 12)}`);
   await tick(); await tick(); expect(all()).toEqual(['POST 45', 'POST 46', 'POST 45']);
   expect(JSON.stringify(calls)).not.toContain('Admin words');   // its channel is not set, so only /sop shows it
   expect(JSON.stringify(did('POST', '/channels/45/'))).not.toContain('Mod words');
@@ -748,12 +750,15 @@ test('the handbook is on the server: each section in its level\'s channel, chang
   expect(all()).toEqual(['PATCH 45']); expect(did('PATCH', '/channels/45/')[0].body.embeds[0].description).toBe('New words');
   calls = []; await env.DB.exec("DELETE FROM staff_docs WHERE id = 'role'"); await tick(); await tick(); expect(all()).toEqual(['DELETE 45']);
   calls = []; await forLevel('ban', 2); await tick(); await tick(); expect(all()).toEqual(['DELETE 45', 'POST 46']);
+  // The button stands below the last section: a new one moves it.
+  calls = []; await doc('new', 'sop', 'New', '', 'New section'); await tick(); await tick();
+  const mine = calls.filter((c) => c.path.startsWith('/channels/45/')); expect(mine.map((c) => c.method)).toEqual(['DELETE', 'POST', 'POST']); expect(isButton(mine[2])).toBe(true);
   // Deleted by hand: posted again once its words change.
   calls = []; refuse = (c) => c.method === 'PATCH' && c.path.startsWith('/channels/46/') ? 404 : undefined;
   await env.DB.exec("UPDATE staff_docs SET text = 'Newer words' WHERE id = 'ban'"); await tick(); await tick(); expect(all()).toEqual(['PATCH 46', 'POST 46']);
 });
 
-test('/sop never shows or names a section above the reader\'s own level', async () => {
+test('/sop and the button in staff news never show or name a section above the reader\'s own level', async () => {
   where = STAFF; for (const [id, n] of [['helpers', 1], ['moderators', 2], ['admins', 3]] as const) { await doc(id, 'sop', `Appeals for ${id}`, 'appeals', `Words for ${id}`); await forLevel(id, n); }
   for (const [who, may] of [['helper', 1], ['mod', 2], ['admin', 3], ['owner', 3]] as const) {
     for (const q of <Record<string, string>[]>[{}, { question: 'appeals for admins' }, { question: 'appeals' }]) {
@@ -761,5 +766,15 @@ test('/sop never shows or names a section above the reader\'s own level', async 
       for (const [id, n] of [['moderators', 2], ['admins', 3]] as const) if (n > may) expect(text, `${who} ${id}`).not.toContain(`for ${id}`);
     }
     for (const [id, n] of [['moderators', 2], ['admins', 3]] as const) expect(JSON.stringify((await press(who, 'sop', [id])).now).includes(`Words for ${id}`), `${who} ${id}`).toBe(n <= may);
+    const opened = (await press(who, 'guide')).now; expect(opened.data.flags).toBe(64); expect(opened.data.components[0].components[0].options).toHaveLength(may);
   }
+});
+
+test('the invite and the widget wait until they are wanted, and are made once', async () => {
+  const doors = () => calls.filter((c) => /\/invites$|\/widget$/.test(c.path)).map((c) => [c.method, c.path, c.body]);
+  await tick(); expect(doors()).toEqual([]);
+  const want = (k: string) => env.DB.prepare("INSERT INTO state (k, v) VALUES (?, 'wanted')").bind(k).run();
+  await want('invite'); refuse = (c) => c.path.endsWith('/invites') ? 403 : undefined; await tick(); refuse = () => undefined; calls = [];
+  await tick(); await tick(); expect(doors()).toEqual([['POST', '/channels/19/invites', { max_age: 0, max_uses: 0, unique: true }]]);
+  calls = []; await want('widget'); await tick(); await tick(); expect(doors()).toEqual([['PATCH', '/guilds/1/widget', { enabled: true, channel_id: null }]]);
 });
