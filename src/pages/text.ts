@@ -10,7 +10,7 @@
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 9;
+export const TERMS_VERSION = 10;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -167,10 +167,11 @@ name, folders and account id before it sends one (see Error reports).
 | **Linking a second PC**: a few sealed messages between your own PCs | only your PCs can open them | 10 minutes, deleted within a day after |
 | **What you share** (arsenal, mastery, presence, help lines, squad posts and searches, posts with their cards, comments and reactions...), each part with the friends the Sharing tab names for it (some parts start as "all my friends"; you can change each) | only the friends you gave it to; the relay sees whose it is, when, its size and which friends may read it | until a newer one replaces it; at most 180 days |
 | **Sessions**: that your PC is signed in | the relay | 24 hours each, deleted within a day after |
-| **The send log**: for each message sent, a fingerprint of it (a hash, not the content), the sender, the PC and the time | the relay; the moderator, for a reported message | 30 days; a year when a report names it |
+| **The send log**: for each message sent, a fingerprint of it (a hash, not the content), the sender, the PC and the time | the relay; the moderators, for a reported message | 30 days; a year when a report names it |
 | **The key log**: a public record of card, PC-list and name changes, as hashes, so nobody can swap your keys unseen | anyone | kept for good (hashes only) |
-| **Reports** you make or that name you: the reason, the note, the words of a reported request or squad post, the first 200 characters of a reported post (with what its card says) or comment, the time, and a daily-scrambled form of the first part of the reporter's network address (used only to count several reports from one network once) | the moderator | until the report is closed, then 1 year |
-| **Moderation actions** on your identity and the statements of reasons | you (in Pantheon and in your download) and the moderator | kept, so that deleting your data does not lift a ban |
+| **Reports** you make or that name you: the reason, the note, the words of a reported request or squad post, the first 200 characters of a reported post (with what its card says) or comment, the time, and a daily-scrambled form of the first part of the reporter's network address (used only to count several reports from one network once) | the moderators; who made a report and child-safety reports, only the maintainer and admins they trust | until the report is closed, then 1 year |
+| **Moderation actions** on your identity and the statements of reasons | you (in Pantheon and in your download) and the moderators | kept, so that deleting your data does not lift a ban |
+| **The moderation log**: which moderator looked you up or decided something about you, and when (not in your download: it is there to check the moderators' work) | the maintainer and admins they trust | 1 year |
 | **Daily counts** for the limits, with a daily-scrambled form of the IP address (or, for IPv6, of its first half) when an identity is made, a PC is linked, or map tiles or an error report are sent (changed every day, never the address itself) | the relay | 14 days |
 
 **Presence** ("online now") is off unless you turn it on, for friends only, and each one lasts 15 minutes. While it
@@ -251,10 +252,12 @@ it would send.
 
 ## Reports and moderation
 
-If you report something, the moderator sees the report: who made it, who it names, the reason, your note and, for a
+If you report something, the moderators see the report: who it names, the reason, your note and, for a
 friend request or squad post, its words; for a post or a comment, its first 200 characters; for a friend request, also
 the relay's record that it came from that identity. Nothing else friends share with you is sent. Moderation is done by Pantheon's
-maintainer.
+maintainer and the moderators they pick, on a web page of its own that only they can open. Who
+made a report, and child-safety reports, are shown only to the maintainer and admins they trust. For the
+moderators, the relay keeps a name, their devices' public keys and what they did there.
 
 Child-safety reports that show apparent child sexual abuse material are passed to NCMEC's CyberTipline, as US law
 requires.
@@ -267,7 +270,7 @@ requires.
 - **Block** anyone: the relay then refuses everything they send to you.
 - **Download** everything the relay holds for your identity, from Pantheon, once a day.
 - **Delete** it, from Pantheon ("Forget me on this relay"; not in the 72 hours after a change to your PCs). Kept after
-  that: moderation actions on your identity (so a ban stays), reports you made or that name you (until 1 year after
+  that: moderation actions on your identity (so a ban stays), the moderation log's lines (1 year), reports you made or that name you (until 1 year after
   they close), the send-log entries a report holds, and the key log's hashes, so the record stays whole. Deleting may
   also have to wait while the relay must keep data for a report that is being looked into.
 - **Ask**: {contact} for anything about your data.

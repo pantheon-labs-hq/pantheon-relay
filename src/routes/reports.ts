@@ -7,6 +7,7 @@ import { forgetLimitsCache, DEFAULT_LIMITS, getLimits, take } from '../limits';
 import { eraseKey } from './identity';
 import { getKey, isNewKey, standingOf, sysMail } from '../store';
 import { adminAuth, sessionAuth } from '../auth';
+import { ownerDoor } from '../mod/signin';
 import { hmacHex, ipNet, ipSalt } from '../iphash';
 import { dayKey } from '../limits';
 import type { Ctx } from '../router';
@@ -72,8 +73,20 @@ async function again(c: Ctx, first: { fp: string, what: string, until: number | 
   return json({ ok: true, again: true, standing: standingOf(k, c.now), until: first.until });
 }
 
+// Signed by an admin or moderator key. The moderation page (src/mod) does the same steps for people signed in there.
 export async function postAdmin(c: Ctx, action: string) {
   const who = await adminAuth(c.env, c.req, c.url, c.body, c.now);
+  // door: the owner's way into the moderation page: a link that works once, for 10 minutes, and adds a device there.
+  if (action === 'door') {
+    if (who.role !== 'admin') fail(403, 'not_admin', 'Only an admin key opens the moderation page.');
+    if (!c.env.MOD_ORIGIN) fail(404, 'not_found', 'This relay has no moderation page.');
+    return json(await ownerDoor(c.env, c.now));
+  }
+  return adminAction(c, { role: who.role, by: who.pub.slice(0, 12) }, action);
+}
+
+// by: who did it, as the actions table keeps it: the start of a key, or "staff:<id>" from the moderation page.
+export async function adminAction(c: Ctx, who: { role: 'admin' | 'mod', by: string }, action: string) {
   if (!ACTIONS.includes(action)) fail(404, 'not_found', 'No such admin action.');
   const o = c.json(), db = c.env.DB;
   if (action === 'reports') {
@@ -97,11 +110,12 @@ export async function postAdmin(c: Ctx, action: string) {
     return json({ limits: await getLimits(c.env, c.now) });
   }
   if (action === 'resolve') {
-    if (!Number.isSafeInteger(o.report) || !['dismissed', 'actioned', 'abuse'].includes(o.state as string)) fail(400, 'bad_request', 'Send "report" (its id) and "state": dismissed, actioned or abuse.');
-    const r = await db.prepare('UPDATE reports SET state = ?, closed = ? WHERE id = ? RETURNING env_hash, target').bind(o.state, c.now, o.report).first<{ env_hash: string | null, target: string }>();
+    if (!Number.isSafeInteger(o.report) || !['dismissed', 'actioned', 'abuse', 'open'].includes(o.state as string)) fail(400, 'bad_request', 'Send "report" (its id) and "state": dismissed, actioned or abuse, or open to open it again.');
+    const open = o.state === 'open';
+    const r = await db.prepare('UPDATE reports SET state = ?, closed = ? WHERE id = ? RETURNING env_hash, target').bind(o.state, open ? null : c.now, o.report).first<{ env_hash: string | null, target: string }>();
     if (!r) fail(404, 'not_found', 'No such report.');
-    // A dismissed report no longer holds its send-log entry for a year.
-    if (r!.env_hash && o.state !== 'actioned') await db.prepare('UPDATE sendlog SET keep_until = ? WHERE fp = ? AND env_hash = ?').bind(c.now + 30 * DAY, r!.target, r!.env_hash).run();
+    // A dismissed report no longer holds its send-log entry for a year; one opened again does.
+    if (r!.env_hash && o.state !== 'actioned') await db.prepare('UPDATE sendlog SET keep_until = ? WHERE fp = ? AND env_hash = ?').bind(c.now + (open ? 365 : 30) * DAY, r!.target, r!.env_hash).run();
     return json({ ok: true });
   }
   // (Moderation, 2026-12-22) erase { fp, reason, confirm: fp, report? }: a player known to be under 13. Bans the key for
@@ -116,8 +130,9 @@ export async function postAdmin(c: Ctx, action: string) {
     const had = await getKey(c.env, o.fp as string);
     await db.batch([
       db.prepare('INSERT INTO actions (fp, what, reason, since, until, by, notice, report) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)')
-        .bind(o.fp, 'ban', reason, c.now, who.pub.slice(0, 12), 'Erased: the relay keeps only this ban.', Number.isSafeInteger(o.report) ? o.report : null),
-      db.prepare("DELETE FROM reports WHERE (target = ?1 OR by_fp = ?1) AND state != 'open'").bind(o.fp)]);
+        .bind(o.fp, 'ban', reason, c.now, who.by, 'Erased: the relay keeps only this ban.', Number.isSafeInteger(o.report) ? o.report : null),
+      db.prepare("DELETE FROM reports WHERE (target = ?1 OR by_fp = ?1) AND state != 'open'").bind(o.fp),
+      db.prepare('UPDATE mod_log SET fp = NULL WHERE fp = ?').bind(o.fp)]);
     await eraseKey(c.env, o.fp as string, c.now);
     return json({ ok: true, erased: !!had });
   }
@@ -142,7 +157,7 @@ export async function postAdmin(c: Ctx, action: string) {
   // INSERT OR IGNORE: two presses at once with one req both pass the look above; the unique index keeps one row, and
   // the press whose row was not written sends no notice.
   const stmts = [db.prepare('INSERT OR IGNORE INTO actions (fp, what, reason, since, until, by, notice, report, req) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(o.fp, action, reason, c.now, until, who.pub.slice(0, 12), notice, Number.isSafeInteger(o.report) ? o.report : null, req)];
+    .bind(o.fp, action, reason, c.now, until, who.by, notice, Number.isSafeInteger(o.report) ? o.report : null, req)];
   // (Review, 2026-12-25) A ban or limit that still runs is not ended by a lighter step; one that has lapsed is. Before, a
   // key once banned for a time kept state 'banned' after it, so later warnings and limits did nothing, and a warning
   // ended a running limit.

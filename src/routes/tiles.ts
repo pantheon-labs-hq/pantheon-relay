@@ -107,6 +107,10 @@ export async function postTilesForget(c: Ctx) {
 export async function postAdminTilesets(c: Ctx) {
   const caller = await adminAuth(c.env, c.req, c.url, c.body, c.now);
   if (caller.role !== 'admin') fail(403, 'not_admin', 'Only an admin can do that.');
+  return listTilesets(c);
+}
+// The same for the moderation page, which has checked who asks.
+export async function listTilesets(c: Ctx) {
   const o = c.json(), names = (v: unknown) => {
     if (v === undefined) return [];
     if (!Array.isArray(v) || v.length > 100 || !v.every(x => typeof x === 'string' && SET.test(x))) fail(400, 'bad_request', 'Send up to 100 tileset names.');

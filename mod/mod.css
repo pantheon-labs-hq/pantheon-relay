@@ -1,0 +1,66 @@
+/* The moderation page, in Pantheon's own colors (night blue, gold only for what can be pressed or is selected). */
+:root{--night:#0b1022;--panel:#141c36;--raised:#1f2a4a;--line:#2b3761;--field:#3a4878;--ivory:#f3ede0;--mist:#a9b2cc;--ink:#171204;
+  --gold:#c9a24a;--bright:#f3d27a;--green:#6fce9b;--orange:#f0a35c;--red:#f58a78;--blue:#8fb0ff;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:linear-gradient(#0f1630,var(--night) 30rem) var(--night);color:var(--ivory);font:16px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+header{display:flex;align-items:center;gap:12px;max-width:1240px;margin:auto;padding:16px 24px 8px}
+h1,h2,h3,h4,p{margin:0}
+header h1{flex:1;font:700 1.45rem/1.2 "Palatino Linotype",Palatino,Georgia,serif}
+h2{font-size:1.2rem;line-height:1.35}h3{font-size:1rem}
+a{color:var(--bright)}
+:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
+main{max-width:1240px;margin:auto;padding:20px 24px 60px;outline:0}
+nav{display:flex;gap:4px;max-width:1240px;margin:auto;padding:0 24px;overflow-x:auto;border-bottom:1px solid var(--line)}
+nav a{padding:9px 14px;border-bottom:3px solid transparent;color:var(--mist);text-decoration:none;white-space:nowrap}
+nav a:hover{color:var(--ivory)}
+nav a[aria-current]{border-color:var(--gold);color:var(--bright)}
+.count{display:inline-block;min-width:1.5em;margin-left:7px;padding:0 6px;border-radius:10px;background:var(--raised);color:var(--ivory);font-size:.82rem;text-align:center}
+.dim,small{color:var(--mist)}small{font-size:.88rem}
+.stack>*+*{margin-top:12px}.close>*+*{margin-top:4px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:9px}.row.apart{justify-content:space-between}.row.end{justify-content:flex-end}
+.card{min-width:0;padding:16px 18px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+button{padding:7px 14px;border:1px solid var(--line);border-radius:6px;background:var(--raised);color:var(--ivory);font:600 .95rem/1.4 inherit;font-family:inherit;cursor:pointer}
+button:hover{border-color:var(--gold)}
+button.main{border-color:var(--gold);background:var(--gold);color:var(--ink)}button.main:hover{background:var(--bright)}
+button.danger{border-color:var(--red);background:none;color:var(--red)}button.danger:hover{background:#3a1f2c}
+button.link{padding:0;border:0;background:none;color:var(--bright);font-weight:400;text-decoration:underline}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--field);border-radius:6px;background:var(--night);color:var(--ivory);font:inherit}
+textarea{min-height:8.5rem;resize:vertical}
+label.field{display:block}label.field>span{display:block;margin-bottom:3px;font-weight:600}
+label.tick{display:flex;gap:9px;align-items:flex-start}label.tick input{flex:none;width:auto;margin-top:5px;accent-color:var(--gold)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:none;color:var(--mist)}.seg button[aria-pressed=true]{background:var(--raised);color:var(--bright)}
+/* The reports: the list on the left, the one that is open on the right. */
+.split{display:grid;grid-template-columns:minmax(290px,4fr) 8fr;gap:16px;align-items:start}
+.list{overflow:hidden;padding:0}
+.list h3{padding:10px 14px 6px;color:var(--mist);font-size:.88rem;font-weight:600}
+.list>.lane+.lane{border-top:1px solid var(--line)}
+.item{display:block;width:100%;padding:9px 14px;border:0;border-left:3px solid transparent;border-radius:0;background:none;font-weight:400;text-align:left}
+.item:hover{background:#19223f}
+.item[aria-current]{border-color:var(--gold);background:var(--raised)}
+.item b,.item span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item span{color:var(--mist);font-size:.88rem}
+blockquote{margin:6px 0 0;padding:10px 14px;border-left:3px solid var(--field);border-radius:0 6px 6px 0;background:var(--night);overflow-wrap:anywhere;white-space:pre-wrap}
+dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:5px 18px;margin-bottom:0}
+dl.facts dt{color:var(--mist)}dl.facts dd{min-width:0;margin:0;overflow-wrap:anywhere}
+code{font:.9em Consolas,ui-monospace,monospace;overflow-wrap:anywhere}
+.chip{display:inline-block;padding:0 9px;border:1px solid currentColor;border-radius:11px;font-size:.84rem;white-space:nowrap}
+.good{color:var(--green)}.look{color:var(--orange)}.bad{color:var(--red)}.hint{color:var(--blue)}
+.warn{padding:10px 14px;border:1px solid var(--orange);border-radius:6px}
+.lines{margin:0;padding:0;list-style:none}.lines li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.lines li:first-child{border:0}
+.empty{padding:36px 14px;text-align:center}
+.narrow{max-width:520px;margin:7vh auto}.narrow .main{width:100%;padding:11px}
+details summary{color:var(--mist);cursor:pointer}details>*+*{margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:.94rem}
+th{color:var(--mist);font-weight:500;text-align:left}td,th{padding:7px 14px 7px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+td:first-child{white-space:nowrap}.scroll{overflow-x:auto}
+#note{position:fixed;right:20px;bottom:20px;z-index:5;max-width:min(440px,calc(100vw - 40px))}
+#note p{margin-top:8px;padding:11px 16px;border:1px solid var(--green);border-radius:8px;background:var(--raised);box-shadow:0 6px 24px #0009}
+#note p.wrong{border-color:var(--red)}
+dialog{width:min(600px,calc(100vw - 28px));padding:20px 22px;border:1px solid var(--field);border-radius:8px;background:var(--panel);color:var(--ivory)}
+dialog::backdrop{background:#05081399}
+@media(max-width:820px){header,nav,main{padding-inline:14px}.split{grid-template-columns:1fr}.split.open>.list{display:none}.split:not(.open)>.detail{display:none}header h1{font-size:1.15rem}#who{display:none}.stackable td{display:block;padding-right:0;border:0}.stackable tr{display:block;padding:6px 0;border-bottom:1px solid var(--line)}.stackable thead{display:none}}
+@media(min-width:821px){.back{display:none}}
+.grow{flex:1;min-width:220px}
