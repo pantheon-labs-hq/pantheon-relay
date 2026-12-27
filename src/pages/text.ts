@@ -10,7 +10,8 @@
 // version 13 Discord's own Clips, version 14 corrections and summaries of calls, and staff meetings (only the privacy notice),
 // version 15 who sees how much an identity sends, and the message about new players near their limit (only the privacy notice),
 // version 16 the posts page, where a player reads posts in a browser, public posts, and the age of 18 (both),
-// version 17 map tiles merged once a week on GitHub and fetched by every Pantheon, not only with a new version (only the privacy notice).
+// version 17 map tiles merged once a week on GitHub and fetched by every Pantheon, not only with a new version, and the sound
+// Pantheon listens to, which never leaves the PC (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
@@ -175,6 +176,9 @@ Your Digital Extremes account id and anything that points at your account or cla
 a whole; your keys and your recovery kit (except inside the encrypted kit you save yourself); your "18 or older" tick;
 your friend list as a whole (both except what a browser you let read posts gets, sealed: see Posts in a browser); the game's log (EE.log) itself and the **People you played
 with** list; your PC's folders, screen size and Windows user name.
+
+Also the sound your PC plays. Pantheon listens to it only in a Spy mission on Fornax, for the chime of a vault's Joker, and
+does not save it.
 
 A few things Pantheon learns from the game's log can go out, each described below: where you are playing (presence), a rare
 drop (automatic posts), and a room's name and planet (map tiles).
