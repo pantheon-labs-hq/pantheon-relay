@@ -22,7 +22,8 @@ import { plain, readMinutes, readSummary } from './notes';
 export const KINDS: Record<string, string> = {
   minor: 'sexual talk about a minor', self_harm: 'somebody may want to hurt themselves', threat: 'threat', hate: 'hate speech',
   private_details: 'private details of a person', advertising: 'selling or advertising', insult: 'insult', rude: 'heated talk',
-  moderator: 'asked for a moderator', own_word: "a word from the owner's list", noise: 'noise', repeat: 'again and again'
+  moderator: 'asked for a moderator', own_word: "a word from the owner's list", noise: 'noise', repeat: 'again and again',
+  reaction: 'somebody was shocked by something said'
 };
 /** How long an alert and what was said in it stay, and how long a silent PC still counts as there. */
 export const ALERT_KEPT = 14 * DAY, SILENT = 3 * MINUTE;
@@ -98,22 +99,28 @@ async function pulse(env: Env, b: Body, here: boolean, now: number): Promise<Res
 interface Alert { id: string; kind: string; urgent: boolean; checked: boolean; title: string; note: string; user: string; lines: { name: string, text: string, flagged: boolean }[]; room?: string }
 function readAlert(v: unknown): Alert | null {
   const a = v as Body | undefined;
-  if (!a || !/^[0-9a-f]{16}$/.test(String(a.id)) || !Object.hasOwn(KINDS, String(a.kind)) || !isId(a.user_id)) return null;
+  if (!a || !/^[0-9a-f]{16}$/.test(String(a.id)) || !Object.hasOwn(KINDS, String(a.kind)) || !(isId(a.user_id) || (a.kind === 'reaction' && a.user_id === ''))) return null;
   const lines = (Array.isArray(a.lines) ? a.lines : []).slice(-60).map((l: Body) => ({ name: text(l?.name, 40), text: text(l?.text, 600), flagged: l?.flagged === true }));
-  return { id: String(a.id), kind: String(a.kind), urgent: a.urgent === true, checked: a.checked === true, title: text(a.title, 120), note: text(a.note, 300), user: a.user_id, lines, room: isId(a.room) ? a.room : undefined };
+  // A reaction ("what did you call me?") is about nobody: the PC can't know whom it was meant for, and who reacted did nothing wrong.
+  const nobody = a.kind === 'reaction';
+  return { id: String(a.id), kind: String(a.kind), urgent: a.urgent === true && !nobody, checked: a.checked === true, title: text(a.title, 120), note: text(a.note, 300), user: nobody ? '' : String(a.user_id), lines, room: isId(a.room) ? a.room : undefined };
 }
-function alertCard(a: Alert, now: number, claimed?: string): object {
+/** How many other hate alerts about the same person came in the two weeks before this one. Dismissed ones no longer name anybody. */
+const hateBefore = async (env: Env, a: Alert, at: number): Promise<number> => a.kind !== 'hate' ? 0
+  : (await env.DB.prepare("SELECT COUNT(*) AS n FROM voice_alerts WHERE kind = 'hate' AND user_id = ? AND id <> ? AND test = 0 AND at <= ? AND at > ?").bind(a.user, a.id, at, at - ALERT_KEPT).first<number>('n'))!;
+function alertCard(a: Alert, now: number, hate: number, claimed?: string): object {
   let words = a.lines.map((l) => `${l.flagged ? '**\u25b6** ' : ''}**${plain(l.name)}:** ${plain(l.text)}`).join('\n');
   if (words.length > 3000) words = `\u2026${words.slice(-3000)}`;
   return card(`${FIGURE.owl} ${a.title}`, [a.note, words].filter(Boolean).join('\n\n') || 'No words are shown.', {
-    fields: [{ name: 'Who', value: `<@${a.user}>`, inline: true }, ...(a.room ? [{ name: 'Where', value: `<#${a.room}>`, inline: true }] : []), ...(claimed ? [{ name: 'Taken by', value: `<@${claimed}>`, inline: true }] : [])],
+    fields: [...(a.user ? [{ name: 'Who', value: `<@${a.user}>`, inline: true }] : []), ...(a.room ? [{ name: 'Where', value: `<#${a.room}>`, inline: true }] : []), ...(claimed ? [{ name: 'Taken by', value: `<@${claimed}>`, inline: true }] : []),
+      ...(hate ? [{ name: 'Not the first time', value: `${hate} other hate speech ${hate === 1 ? 'alert' : 'alerts'} about them in the last 14 days` }] : [])],
     footer: { text: `${a.checked ? 'Speech to text makes mistakes. Listen for yourself before you act.' : 'The local AI could not check this one, so it may well be nothing.'} Deleted after 14 days.` },
     timestamp: new Date(now).toISOString()
   });
 }
 const button = (label: string, custom_id: string, style: number) => ({ type: 2, style, label, custom_id });
-const buttons = (id: string, claimed: boolean) => [{ type: 1, components: [
-  ...(claimed ? [] : [button("I'll take it", `voice:claim:${id}`, 1)]), button('Warn', `voice:warn:${id}`, 2), button('Time out', `voice:timeout:${id}`, 2), button('Dismiss', `voice:dismiss:${id}`, 2)
+const buttons = (id: string, claimed: boolean, someone: boolean) => [{ type: 1, components: [
+  ...(claimed ? [] : [button("I'll take it", `voice:claim:${id}`, 1)]), ...(someone ? [button('Warn', `voice:warn:${id}`, 2), button('Time out', `voice:timeout:${id}`, 2)] : []), button('Dismiss', `voice:dismiss:${id}`, 2)
 ] }];
 
 async function alert(env: Env, a: Alert, now: number, test = false): Promise<Response> {
@@ -121,7 +128,7 @@ async function alert(env: Env, a: Alert, now: number, test = false): Promise<Res
   // A program gone wrong must not flood the staff. The PC then tells the owner alone.
   if (!(await within(env, 'voice', ALERTS_A_DAY, now)).ok) return no('Too many alerts today.', 409);
   const ping = a.urgent && !test && env.ROLE_MODERATOR ? [env.ROLE_MODERATOR] : [];
-  const { id } = await post(env, env.CH_MODERATORS, { content: test ? '**A practice alert.** Nobody said this, and the buttons do nothing to anybody.' : ping.map((r) => `<@&${r}>`).join('') || undefined, roles: ping, embeds: [alertCard(a, now)], components: buttons(a.id, false) });
+  const { id } = await post(env, env.CH_MODERATORS, { content: test ? '**A practice alert.** Nobody said this, and the buttons do nothing to anybody.' : ping.map((r) => `<@&${r}>`).join('') || undefined, roles: ping, embeds: [alertCard(a, now, await hateBefore(env, a, now))], components: buttons(a.id, false, !!a.user) });
   await env.DB.prepare('INSERT INTO voice_alerts (id, message_id, channel_id, user_id, kind, test, at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(a.id, id, env.CH_MODERATORS, a.user, a.kind, test ? 1 : 0, now).run();
   if (!test) await tally(env, `voice:alert:${a.kind}`, now);
   return reply({ ok: true });
@@ -129,7 +136,7 @@ async function alert(env: Env, a: Alert, now: number, test = false): Promise<Res
 /** The same alert with what was said next. One that somebody has dealt with stays as it is. */
 async function more(env: Env, a: Alert): Promise<Response> {
   const r = await rowOf(env, a.id);
-  if (r?.state === 'open') await call(env, 'PATCH', `/channels/${r.channel_id}/messages/${r.message_id}`, { embeds: [alertCard(a, r.at, r.claimed_by ?? undefined)] });
+  if (r?.state === 'open') await call(env, 'PATCH', `/channels/${r.channel_id}/messages/${r.message_id}`, { embeds: [alertCard(a, r.at, await hateBefore(env, a, r.at), r.claimed_by ?? undefined)] });
   return reply({ ok: true });
 }
 /** For the owner, to see an alert and its buttons without anybody having said anything. */
@@ -195,6 +202,7 @@ function stop(env: Env, i: Interaction, r: Row | null, now: number): string | nu
   return null;
 }
 const settle = (env: Env, id: string) => env.DB.prepare("UPDATE voice_alerts SET state = 'done' WHERE id = ? AND state = 'open' RETURNING id").bind(id).first();
+const NOBODY = 'This alert is about nobody in particular. Use `/warn` or `/timeout` once you know who it was.';
 const about = (r: Row) => [`**About:** ${KINDS[r.kind]}`];
 
 /** Buttons whose id begins with "voice:". */
@@ -205,7 +213,7 @@ export async function pressed(env: Env, i: Interaction, now: number): Promise<ob
   if (what === 'claim') {
     await env.DB.prepare('UPDATE voice_alerts SET claimed_by = ?, claimed_at = ? WHERE id = ?').bind(me, now, id).run();
     if (!r!.test) await log(env, now, 'Voice alert taken', [...about(r!), `**By:** <@${me}>`]);
-    return change(withField(i, 'Taken by', `<@${me}>`), buttons(id, true));
+    return change(withField(i, 'Taken by', `<@${me}>`), buttons(id, true, !!r!.user_id));
   }
   if (what === 'dismiss') {
     if (!(await settle(env, id))) return say('Somebody has dealt with this already.');
@@ -214,6 +222,7 @@ export async function pressed(env: Env, i: Interaction, now: number): Promise<ob
     await env.DB.prepare("UPDATE voice_alerts SET user_id = '' WHERE id = ?").bind(id).run();
     return change([card(`${FIGURE.owl} Dismissed`, `It was nothing, says <@${me}>. The words are gone.`)], []);
   }
+  if (!r!.user_id) return say(NOBODY);
   const reason = { type: 18, label: 'Why?', description: 'They see this.', component: { type: 4, custom_id: 'reason', style: 1, min_length: 3, max_length: 400, required: true, value: `Voice chat: ${KINDS[r!.kind]}` } };
   const length = { type: 18, label: 'For how long?', component: { type: 3, custom_id: 'length', options: Object.entries(TIMEOUTS).map(([label, n]) => ({ label, value: String(n), default: n === 10 })) } };
   if (what === 'warn') return { type: 9, data: { custom_id: `voice:warned:${id}`, title: 'Warn them', components: [reason] } };
@@ -226,6 +235,7 @@ type Fetched = Member & { user: User, communication_disabled_until?: string | nu
 export async function acted(env: Env, i: Interaction, now: number): Promise<string | Out> {
   const [, what, id] = i.data!.custom_id!.split(':'), r = await rowOf(env, id), problem = stop(env, i, r, now);
   if (problem) return problem;
+  if (!r!.user_id) return NOBODY;
   if (r!.test) return 'This was practice: nobody was warned or timed out. On a real alert, this makes a case and a line in mod-log.';
   const of = (k: string) => i.data!.components?.find((c) => c.component?.custom_id === k)?.component;
   const values: Record<string, string | number | undefined> = { reason: of('reason')?.value, length: Number(of('length')?.values?.[0] ?? 0) };

@@ -203,6 +203,8 @@ a person.
   a Moderator can step in before. **Warn** and **Time out** ask for a reason and then do the same as `/warn` and `/timeout`, with the
   same limits, case and line in mod-log. **Dismiss** takes the words and the name away at once. Nobody handles an alert about
   themselves. Moderators are mentioned for urgent ones only, and at most 200 alerts a day are taken.
+  A hate alert also says how many others there were about the same person in the last 14 days; dismissed ones don't count.
+  Somebody's shocked reaction ("what did you call me?") names nobody, never mentions the Moderators, and can only be taken or dismissed.
   The mention only rings if the bot's role may "Mention @everyone, @here and All Roles" in the moderators' channel.
 - **The words stand only in that message**, never in the database, and it is deleted after 14 days. The totals on the dashboard
   hold kinds and numbers, no names.
