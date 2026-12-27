@@ -39,6 +39,7 @@
     "ROLE_MODERATOR": "1586389200511565894",
     "ROLE_HELPER": "1586389610567827578",
     "ROLE_NEWS": "1586389697314299914",
+    "ROLE_LIBRARY": "",   // who may decide on nominations beside the owner; picked in the dashboard
     "CH_WELCOME": "1586402775972057159",
     "CH_NEWS": "1586388205362618441",
     "CH_HELP": "1586388111116730378",

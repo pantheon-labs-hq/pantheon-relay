@@ -36,7 +36,7 @@ export const SWITCHES = {
 };
 export type SwitchName = keyof typeof SWITCHES;
 
-interface Place { name: string; about: string }
+interface Place { name: string; about: string; none?: string }
 export const CHANNELS = {
   CH_NEWS: { name: 'News', about: 'Releases, relay messages and your own posts.' },
   CH_HELP: { name: 'Help', about: 'Where /ask sends people it has no answer for.' },
@@ -50,7 +50,8 @@ export const ROLES = {
   ROLE_ADMIN: { name: 'Admin', about: 'Everything the bot can do, except this dashboard.' },
   ROLE_MODERATOR: { name: 'Moderator', about: 'Kicks, bans, long timeouts, deleting messages.' },
   ROLE_HELPER: { name: 'Helper', about: 'Warnings, short timeouts, marking posts.' },
-  ROLE_NEWS: { name: 'Release news', about: 'Mentioned for new versions. Players give it to themselves, so it must hold no rights.' }
+  ROLE_NEWS: { name: 'Release news', about: 'Mentioned for new versions. Players give it to themselves, so it must hold no rights.' },
+  ROLE_LIBRARY: { name: 'Decides on nominations', about: 'May approve or decline what Moderators nominate for the library, as you always can. Only counts for the staff.', none: 'Only you' }
 } satisfies Record<string, Place>;
 type IdName = keyof typeof CHANNELS | keyof typeof ROLES;
 
@@ -101,6 +102,9 @@ export function roleProblem(env: Env, k: keyof typeof ROLES, id: string, roles: 
   const role = roles.find((r) => r.id === id);
   if (!role || id === env.GUILD_ID) return 'Pick one of the server\'s roles.';
   if (role.managed) return 'That role belongs to a bot or to Discord. Nobody can be given it.';
+  // This one stands beside the ladder, so it may be one of the staff's roles. The one that players give themselves it can't be.
+  if (k === 'ROLE_LIBRARY') return id === env.ROLE_NEWS ? 'Players can give themselves that role.' : null;
+  if (k === 'ROLE_NEWS' && id === env.ROLE_LIBRARY) return 'That role decides on nominations.';
   const now = { ROLE_ADMIN: env.ROLE_ADMIN, ROLE_MODERATOR: env.ROLE_MODERATOR, ROLE_HELPER: env.ROLE_HELPER, ROLE_NEWS: env.ROLE_NEWS, [k]: id };
   if (Object.entries(now).some(([other, x]) => other !== k && x === id)) return `The bot already uses ${role.name} for something else.`;
   const at = (x: string) => roles.find((r) => r.id === x)?.position;

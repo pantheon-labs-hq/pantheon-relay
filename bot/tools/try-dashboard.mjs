@@ -7,7 +7,7 @@ import { convertV4MiniflareOptions, Miniflare, Response } from 'miniflare';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), PORT = Number(process.env.PORT ?? 8790);
 const config = readFileSync(here('../wrangler.jsonc'), 'utf8'), v = (k) => new RegExp(`"${k}": "([^"]*)"`).exec(config)[1];
-const names = ['APP_ID', 'PUBLIC_KEY', 'GUILD_ID', 'ROLE_ADMIN', 'ROLE_MODERATOR', 'ROLE_HELPER', 'ROLE_NEWS', 'CH_NEWS', 'CH_HELP', 'CH_MODERATORS', 'CH_LOG', 'CAT_STAFF', 'CH_CASES', 'CH_TRAINING', 'CH_ADMIN', 'CH_GUIDE_HELPER', 'CH_GUIDE_MODERATOR', 'CH_GUIDE_ADMIN', 'RELEASES_REPO', 'RELAY_INFO', 'CONTACT'];
+const names = ['APP_ID', 'PUBLIC_KEY', 'GUILD_ID', 'ROLE_ADMIN', 'ROLE_MODERATOR', 'ROLE_HELPER', 'ROLE_NEWS', 'ROLE_LIBRARY', 'CH_NEWS', 'CH_HELP', 'CH_MODERATORS', 'CH_LOG', 'CAT_STAFF', 'CH_CASES', 'CH_TRAINING', 'CH_ADMIN', 'CH_GUIDE_HELPER', 'CH_GUIDE_MODERATOR', 'CH_GUIDE_ADMIN', 'RELEASES_REPO', 'RELAY_INFO', 'CONTACT'];
 const bindings = { ...Object.fromEntries(names.map((k) => [k, v(k)])), DISCORD_TOKEN: 'made-up' };
 const now = Date.now(), DAY = 864e5, HOUR = 36e5, today = Math.floor(now / DAY), OWNER = '42';
 const idAt = (ms, n = 0) => String((BigInt(Math.round(ms) - 1420070400000) << 22n) + BigInt(n));
@@ -78,6 +78,7 @@ put('INSERT INTO staff_docs (id, kind, title, text, choices) VALUES (?, ?, ?, ?,
 for (const [user, kind, ago, claimed, closed] of [[600, 'staff', 95], [601, 'report', 12], [602, 'appeal', 1700, 25], [603, 'report', 3000, 8, 60], [604, 'report', 9000, 14, 240], [600, 'private', 15000, 40, 1500], [601, 'report', 20000, 6, 45], [602, 'appeal', 30000, 70, 2900]])
   put('INSERT INTO tickets (user_id, kind, room, staff_id, at, claimed, closed, closed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', String(user), kind, '900', claimed ? '503' : null, now - ago * 6e4, claimed ? now - (ago - claimed) * 6e4 : null, closed ? now - (ago - closed) * 6e4 : null, closed ? '503' : null);
 put('INSERT INTO ticket_blocks VALUES (?, ?, ?)', '604', '503', now + 5 * DAY);
+for (const [w, kind, place, state, days] of [['example phrase', 'advertising', 'both', 'yes', 6], ['another example', 'insult', 'voice', 'open', 1]]) put('INSERT INTO nominations (word, k, kind, place, state, at) VALUES (?, ?, ?, ?, ?, ?)', w, w, kind, place, state, now - days * DAY);
 put('INSERT INTO state VALUES (?, ?)', 'tickets_desk', '1');
 put('INSERT INTO state VALUES (?, ?)', 'voice', JSON.stringify({ at: now, here: true, ready: true, rooms: [{ channel: channels[5].id, call: false, people: 4 }] }));
 // Harmless stand-ins: the real words are never written into this repository.
