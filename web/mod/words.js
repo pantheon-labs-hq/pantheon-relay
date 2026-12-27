@@ -42,7 +42,7 @@ export function notice(step, rule, days) {
 export const STANDING = { good: ['In good standing', 'good'], warned: ['Warned', 'look'], limited: ['Limited', 'look'], banned: ['Banned', 'bad'] };
 export const DID = { warn: 'Warned', limit: 'Limited', ban: 'Banned', unban: 'Lifted', remove: 'Removed a public post' };
 export const LOGGED = { remove: 'Removed a public post', signin: 'Signed in', door: 'Sign-in link made', device: 'New device added', look: 'Looked up a player', traffic: 'Looked at traffic', grant: 'Decided on a player\'s daily limit', warn: 'Warned a player', limit: 'Limited a player', ban: 'Banned a player', unban: 'Lifted a ban, limit or warning',
-  erase: 'Erased a player under 18', close: 'Closed a report', reopen: 'Opened a report again', staff: 'Changed who has access', errors: 'Marked error reports', tilesets: 'Changed the map tilesets' };
+  erase: 'Erased a player under 18', close: 'Closed a report', reopen: 'Opened a report again', staff: 'Changed who has access', errors: 'Marked error reports', tilesets: 'Changed the map tilesets', reviews: 'Sent decisions on map tiles to players' };
 
 // A tileset's name is the planet and the game's folder ("KuvaFortress_Grineer"). Folders with another name in the game:
 const FOLDERS = { Infestation: 'Infested Ship', EntratiLab: 'Albrecht\'s Laboratories', TauPrequel: 'Albrecht\'s Laboratories', Vania: 'H\u00f6llvania', TauFornax: 'Fornax', TauHighMoon: 'Perita', Zariman: 'Zariman Ten Zero', KuvaPath: 'Icebind' };
@@ -50,4 +50,14 @@ const apart = (s) => s.replace(/([a-z])(?=[A-Z])/g, '$1 ').replace(/_/g, ' ');
 export function tileset(name) {
   const m = /^([A-Za-z0-9]+)_(.+)$/.exec(name), folder = m ? m[2] : name;
   return { place: m ? apart(m[1]).replace(/^Hollvania$/, 'H\u00f6llvania') : 'No planet', kind: FOLDERS[folder] || apart(folder) };
+}
+
+// What a room's code begins with, in words, as Pantheon has them (its app/data/labels.json, "rooms"; the longest beginning
+// counts, and what follows is added). A code without words is not shown.
+const ROOMS = {ConCorner: 'Corner passage', ConStraight: 'Straight passage', ConJunction: 'Junction', CapRoom: 'End room', ObjSpyVault: 'Spy vault', ObjTwinsBossArena: 'The Twins\' arena', Obj: 'Objective room', StreamingGarage: 'Garage', StreamingLandmark: 'Way to the landmark', Landmark: 'Landmark', Int: 'Room', TailorshopCorridor: 'Tailor shop corridor', InfHubChamberB: 'Second chamber', InfHubRearChamberExpansionStaircase: 'Rear chamber staircase', InfHubRearTransitionRoom: 'Rear passage room', InfHubStreamingConnector: 'Connecting passage', CapEW: 'End room, east to west', CapNS: 'End room, north to south', SafeCapEW: 'Safe end room, east to west', SafeCapNS: 'Safe end room, north to south', ConCross: 'Crossing', ConNSJunction: 'Junction, north to south', DeadEndEW: 'Dead end, east to west', DeadEndNS: 'Dead end, north to south', HubElevatorSpawn: 'Elevator to the hub', HubCasino: 'Lastbloom Lounge', HubDocks: 'Manifold 90-BF', HubJunkyard: 'Elder Rustgarden', RingwayDocksToCasino: 'Ringway, Manifold 90-BF to Lastbloom Lounge'};
+export function roomName(code) {
+  const c = String(code || '').split('/').pop(), key = Object.keys(ROOMS).filter((k) => c.startsWith(k) && !/^[a-z]/.test(c.slice(k.length))).sort((a, b) => b.length - a.length)[0];
+  if (!key) return '';
+  const rest = (c.slice(key.length).match(/[A-Z]+(?![a-z])|[A-Z][a-z]*|\d+/g) || []).join(' ');
+  return ROOMS[key] + (rest ? `, ${rest}` : '');
 }
