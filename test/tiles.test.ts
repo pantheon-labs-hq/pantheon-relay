@@ -62,6 +62,14 @@ describe('map tiles', () => {
     expect((await send({ set: '../x' })).status).toBe(400);
     expect((await send({ tiles: [tile({ name: 'TauFornax/ConJunctionStomach' })] })).status).toBe(200);
   });
+  it('takes the game\'s own tilesets unopened and lists them then; one the owner closed stays closed, another name waits', async () => {
+    await E.DB.prepare("DELETE FROM tile_sets WHERE name IN ('Lua_Orokin', 'Hollvania_Vania')").run();
+    expect((await send({ set: 'Hollvania_Vania' })).status).toBe(200);
+    for (const set of ['MadeUp_Orokin', 'Lua_MadeUp', 'Lua', 'Lua_', '_Orokin', 'Lua_Orokin_Orokin']) expect([400, 404], set).toContain((await send({ set })).status);
+    const { sets } = await j<{ sets: { name: string, open: number, pcs: number }[] }>(await admin('tilesets', { close: ['Lua_Orokin'] }));
+    expect(sets).toContainEqual(expect.objectContaining({ name: 'Hollvania_Vania', open: 1, pcs: 1 }));
+    expect((await send({ set: 'Lua_Orokin' })).status).toBe(404);
+  });
   it('holds back one network, everyone together, and a full tileset', async () => {
     await admin('limits', { limits: { tiles_net: 2, tiles_day: 4, tiles_set: 3 } }); forgetLimitsCache();
     const got: number[] = [], t = tag();
