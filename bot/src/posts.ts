@@ -1,7 +1,7 @@
 // Keeps the server's own posts: the banner and words of each channel, and "Read me first" in the forums. Their words are in
 // the database (server_posts), so a change there reaches the server within ten minutes, in place, from nobody's account.
 import type { Env } from './env';
-import { call, DiscordError, madeAt, type Picture, shape } from './discord';
+import { call, clearNo, DiscordError, enough, madeAt, type Picture, sendMessage, shape } from './discord';
 import { failed } from './metrics';
 import { setState } from './state';
 
@@ -15,9 +15,12 @@ const gone = (e: unknown) => e instanceof DiscordError && e.status === 404;
 
 const print = async (r: Row) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([r.title, r.picture, r.text])))).slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
 
+/** Something about the post itself is wrong. */
+class Unfit extends Error {}
+
 async function picture(env: Env, name: string): Promise<Picture> {
   const r = await env.ASSETS.fetch(new URL(name, 'https://assets/posts/'));
-  if (!r.ok) throw new Error(`no file posts/${name}`);
+  if (!r.ok) throw new Unfit(`no file posts/${name}`);
   return { name, about: '', file: await r.blob() };
 }
 /** A request with the message, and its picture as a file beside it. "wrap" is for a forum post, which holds the message. */
@@ -52,30 +55,41 @@ export async function serverPosts(env: Env): Promise<void> {
   const { results } = await env.DB.prepare('SELECT * FROM server_posts ORDER BY position').all<Row>();
   let left = AT_ONCE, emoji: { id: string, name: string, animated?: boolean }[] | undefined;
   for (const r of results) {
+    if (enough(env)) return;
+    try { if (!(await keep(r))) return; } catch (e) {
+      // One post that Discord doesn't take, or that names an emoji the server lacks, must not stop the ones below it.
+      if (!(e instanceof Unfit) && !(clearNo(e) && e.status !== 429)) throw e;
+      await failed(env, "one of the server's posts", e);
+    }
+  }
+  /** False when this run has done enough. */
+  async function keep(r: Row): Promise<boolean> {
     const now = await print(r);
     if (r.was !== now) {
-      if (!left--) return;
+      if (left <= 0) return false;
       emoji ??= await call(env, 'GET', `/guilds/${env.GUILD_ID}/emojis`);
       // {emoji:owl} stands for the server's own emoji of that name.
       const content = r.text.replace(/\{emoji:(\w+)\}/g, (_, name: string) => {
         const e = emoji!.find((x) => x.name === name);
-        if (!e) throw new Error(`no emoji called ${name}`);
+        if (!e) throw new Unfit(`no emoji called ${name}`);
         return `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>`;
       });
       if (!(r.message_id && await edit(env, r, content))) {
         const made = r.title
           ? await call<{ id: string }>(env, 'POST', `/channels/${r.channel}/threads`, await body(env, r, content, (message) => ({ name: r.title, message: { ...message, flags: QUIET } })))
-          : await call<{ id: string }>(env, 'POST', `/channels/${r.channel}/messages`, await body(env, r, content, (message) => ({ ...message, flags: QUIET })));
+          : await sendMessage(env, r.channel, await body(env, r, content, (message) => ({ ...message, flags: QUIET })));
         r.message_id = made.id; r.pinned = 0;
       }
+      left--;
       await env.DB.prepare('UPDATE server_posts SET message_id = ?, was = ?, pinned = ? WHERE id = ?').bind(r.message_id, now, r.pinned, r.id).run();
     }
     // A forum holds one pinned post. While another has the place, this one is tried again at each run.
     if (r.title && !r.pinned) {
       await call(env, 'PATCH', `/channels/${r.message_id}`, { locked: true });
-      try { await call(env, 'PATCH', `/channels/${r.message_id}`, { flags: PINNED }); } catch (e) { if (code(e) === FULL) continue; throw e; }
+      try { await call(env, 'PATCH', `/channels/${r.message_id}`, { flags: PINNED }); } catch (e) { if (code(e) === FULL) return true; throw e; }
       await env.DB.prepare('UPDATE server_posts SET pinned = 1 WHERE id = ?').bind(r.id).run();
     }
+    return true;
   }
 }
 

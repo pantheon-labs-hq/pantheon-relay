@@ -156,13 +156,15 @@ what it is about. The bot opens a private room (`src/tickets`).
   claims is told again after 30 minutes, to the Admins after 3 hours, and to them daily after that. With the first reminder
   and the daily ones, the bot tells the one who waits that they are not forgotten.
 - **Closing** asks for an outcome, which is kept for a year, and whether the person may open another one. The room and
-  everything in it is deleted a day later. The bot never reads what is written there.
+  everything in it is deleted a day later. The bot never reads what is written there. A room that somebody deletes by hand
+  closes its ticket within ten minutes.
 - **Voice calls:** in a claimed ticket, one of the two asks and the other agrees. A voice room opens for them alone, and goes
   when nobody is in it (looked at every ten minutes) or somebody ends the call.
 - **Written calls:** while Pantheon's voice bot is there, both are told that it writes the call down before they say yes, and
   without both yeses there is no call. The text is a file in the moderators' channel, or in the admin room for private
   matters and complaints about staff. It is deleted after 30 days. The voice bot leaves its last sign of life in the state
-  `voice_pulse` and its Discord ids in `voice_bots`; X- **It starts by itself** once the live privacy notice is version 11 or newer and the bot has the right Manage Channels: then the
+  `voice_pulse` and its Discord ids in `voice_bots`.
+- **It starts by itself** once the live privacy notice is version 11 or newer and the bot has the right Manage Channels: then the
   bot makes talk-to-staff, beside welcome. The switch "Tickets" in the dashboard stops new ones.
 
 ## Nominating words for the library
@@ -260,6 +262,9 @@ reports and tickets go on when the players' total for the day is reached. `/clea
 Discord's signature is turned away before its body is read. Everything runs on Cloudflare's free plan, which stops at its
 limits and does not bill.
 
+The free plan allows 50 requests to other servers in one run. The bot counts its own (`spend` and `enough` in
+`src/discord.ts`), stops in time, and its next run goes on with what is left.
+
 ## New players near the relay's limit
 
 Every ten minutes the bot asks the relay whether a new Pantheon player came near the daily limit for messages, and sends the
@@ -319,6 +324,11 @@ If the server requires two-factor sign-in for moderation, the Discord account th
 If the bot is down, the owner and the Admins can still act in Discord itself. Timed bans that end meanwhile are lifted
 when it is back.
 
+When Discord is slow or answers with an error, what the bot does by itself (reminders, news, ending bans, rooms, the library's
+rule) is done again on a later run. When no answer comes, nobody can know whether Discord did it: the bot then looks at
+the server before it does the thing again, or sends the message with the same mark, so that Discord posts it once.
+Two of the staff who act on the same person at the same moment make one case, not two.
+
 The handbook, the training cases, the owner's settings and the moderation record exist only in the D1 database
 `pantheon-bot`, not in this repository. A deploy doesn't touch them. Cloudflare can return the database to any minute of the
 last 7 days on the free plan. For anything older there is the weekly copy.
@@ -346,3 +356,7 @@ bot says so in the Admin room.
 `npm run test:bot` runs its tests against a made-up Discord. A new staff command needs a rung in `src/roles.ts` and
 an entry in `src/commands.ts`; a test fails when one is missing. The help texts (`src/text.ts`) follow Pantheon's
 public README and docs.
+
+`test/world.ts` is a made-up server that remembers what the bot did, with a clock that can be moved and requests that can be
+made to fail. `test/days.test.ts` plays whole days in it, and `test/trouble.test.ts` lets much happen at once while Discord fails at
+random. After a change to what the bot does by itself, more dice in `DAYS` there find more.

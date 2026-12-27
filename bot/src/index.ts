@@ -96,7 +96,7 @@ async function answer(plain: Env, ctx: ExecutionContext, i: Interaction, now: nu
   if (i.type === 5 && i.data.custom_id?.startsWith('call:fixed:')) return later(env, ctx, i, fixes.fix(env, i, now));
   if (i.type === 3 && i.data.custom_id?.startsWith('call:')) return later(env, ctx, i, calls.pressed(env, i, now));
   if (i.data.custom_id?.startsWith('ticket:')) { const p = tickets.pressed(env, i, now); return 'now' in p ? p.now : later(env, ctx, i, p.later); }
-  if (i.type === 3 && i.data.custom_id?.startsWith('voice:')) return voice.pressed(env, i, now);
+  if (i.type === 3 && i.data.custom_id?.startsWith('voice:')) return voice.pressed(env, ctx, i, now);
   if (i.type === 5 && i.data.custom_id?.startsWith('voice:')) return later(env, ctx, i, voice.acted(env, i, now));
   if (i.type === 5 && i.data.custom_id === 'case:closed') return later(env, ctx, i, staff.outcome(env, i, now));
   if (i.type === 5) return later(env, ctx, i, players.personReported(env, i, now));
@@ -114,7 +114,8 @@ export default {
     if (!looksSigned(req, now)) return new Response('Bad signature', { status: 401 });
     const body = await readText(req, LARGEST);
     if (body === undefined || !(await fromDiscord(env.PUBLIC_KEY, req, body, now))) return new Response('Bad signature', { status: 401 });
-    return Response.json(await answer(env, ctx, JSON.parse(body) as Interaction, now, origin));
+    // Whatever goes wrong, the person gets words, not Discord's "This interaction failed".
+    return Response.json(await answer(env, ctx, JSON.parse(body) as Interaction, now, origin).catch(async (e) => { await failed(env, 'answer', e); return say('Something went wrong. Please try again in a moment.'); }));
   },
   async scheduled(ev: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(ev.cron === '* * * * *' ? minute.everyMinute(env, ev.scheduledTime) : everyTenMinutes(env, ev.scheduledTime));

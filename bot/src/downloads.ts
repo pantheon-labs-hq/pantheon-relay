@@ -4,6 +4,7 @@
 // (.sha256.txt, or .signed.txt once releases are signed; Install-PantheonAppUpdate in the app). The website's button and most
 // people fetch the zip alone. Somebody who fetches both by hand looks like an update, and a retry counts twice.
 import { DAY, type Env } from './env';
+import { spend } from './discord';
 import { getState, setState } from './state';
 
 /** Releases in one answer, and answers in one run: all of them at once would be large, and the free plan gives the bot little time. */
@@ -28,6 +29,7 @@ export async function readDownloads(env: Env, now: number): Promise<void> {
 /** Whether there is another page to read now. */
 async function readPage(env: Env, now: number): Promise<boolean> {
   const page = Number((await getState(env, 'downloads_page')) ?? 1);
+  spend(env);
   const r = await fetch(`https://api.github.com/repos/${env.RELEASES_REPO}/releases?per_page=${PAGE}&page=${page}`,
     { headers: { 'User-Agent': 'pantheon-bot', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
   // Nothing is lost by a no: the next answer holds the full totals. The dashboard says when the last one is old.

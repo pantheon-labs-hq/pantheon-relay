@@ -2,7 +2,7 @@
 // the 1st of each month the check of the staff itself. Also deletes what is a year old.
 import { failed } from '../metrics';
 import { DAY, HOUR, MINUTE, YEAR, type Env } from '../env';
-import { call, DiscordError, staffPost } from '../discord';
+import { call, DiscordError, enough, staffPost } from '../discord';
 import { card, FIGURE } from '../look';
 import { getState, setState } from '../state';
 
@@ -10,7 +10,7 @@ const STALE = 3 * DAY, FROM_HOUR = 15;   // UTC: 8 or 9 in the morning in Denver
 const gone = (e: unknown) => e instanceof DiscordError && e.status === 404;
 
 async function weekly(env: Env, now: number): Promise<void> {
-  const { results } = await env.DB.prepare('SELECT id, thread_id, staff_id, at FROM open_cases WHERE closed IS NULL AND at < ? ORDER BY at LIMIT 15').bind(now - STALE)
+  const { results } = await env.DB.prepare("SELECT id, thread_id, staff_id, at FROM open_cases WHERE closed IS NULL AND thread_id <> '' AND at < ? ORDER BY at LIMIT 15").bind(now - STALE)
     .all<{ id: number, thread_id: string, staff_id: string, at: number }>();
   const lines: string[] = [];
   for (const c of results) {
@@ -18,7 +18,7 @@ async function weekly(env: Env, now: number): Promise<void> {
     try { await call(env, 'GET', `/channels/${c.thread_id}`); } catch (e) { if (gone(e)) { await env.DB.prepare('DELETE FROM open_cases WHERE id = ?').bind(c.id).run(); continue; } }
     lines.push(`- <#${c.thread_id}>, opened <t:${Math.floor(c.at / 1000)}:R> by <@${c.staff_id}>`);
   }
-  if (lines.length) await staffPost(env, env.CH_ADMIN, { embeds: [card(`${FIGURE.hourglass} Cases still open`, `${lines.join('\n')}\n-# Close one with the button on its first message.`)] }, now);
+  if (lines.length && !(await staffPost(env, env.CH_ADMIN, { embeds: [card(`${FIGURE.hourglass} Cases still open`, `${lines.join('\n')}\n-# Close one with the button on its first message.`)] }, now))) throw new Error('the Admin room takes no message');
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -73,10 +73,10 @@ export async function reminders(env: Env, now: number): Promise<void> {
   if (!env.CH_ADMIN) return;
   const d = new Date(now), day = d.toISOString().slice(0, 10);
   if (d.getUTCHours() < FROM_HOUR) return;
-  if (d.getUTCDay() === 1 && (await getState(env, 'weekly')) !== day) { await setState(env, 'weekly', day); await weekly(env, now); }
   // Through Tuesday, in case the bot could not write on Monday.
-  const monday = new Date(now - ((d.getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
-  if ([1, 2].includes(d.getUTCDay()) && (await getState(env, 'summary')) !== monday) { await summary(env, now); await setState(env, 'summary', monday); }
+  const monday = new Date(now - ((d.getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10), early = [1, 2].includes(d.getUTCDay());
+  if (early && (await getState(env, 'weekly')) !== monday) { await weekly(env, now); await setState(env, 'weekly', monday); }
+  if (early && (await getState(env, 'summary')) !== monday) { await summary(env, now); await setState(env, 'summary', monday); }
   // Up to the 3rd, in case the bot could not write on the 1st.
   if (d.getUTCDate() <= 3 && (await getState(env, 'monthly')) !== day.slice(0, 7)) { await monthly(env, now); await setState(env, 'monthly', day.slice(0, 7)); }
 }
@@ -85,9 +85,10 @@ export async function reminders(env: Env, now: number): Promise<void> {
 export async function forget(env: Env, now: number): Promise<void> {
   await env.DB.prepare('DELETE FROM ban_asks WHERE at < ?').bind(now - YEAR).run();
   await env.DB.prepare("DELETE FROM state WHERE k LIKE 'ban_ask:%' AND CAST(v AS INTEGER) < ?").bind(now - 7 * DAY).run();
-  const { results } = await env.DB.prepare('SELECT id, thread_id FROM open_cases WHERE at < ? ORDER BY at LIMIT 5').bind(now - YEAR).all<{ id: number, thread_id: string }>();
+  const { results } = await env.DB.prepare('SELECT id, thread_id FROM open_cases WHERE at < ? ORDER BY RANDOM() LIMIT 5').bind(now - YEAR).all<{ id: number, thread_id: string }>();
   for (const c of results) {
-    try { await call(env, 'DELETE', `/channels/${c.thread_id}`); } catch (e) { if (!gone(e)) { await failed(env, 'old case post', e); continue; } }
+    if (enough(env)) return;
+    try { if (c.thread_id) await call(env, 'DELETE', `/channels/${c.thread_id}`); } catch (e) { if (!gone(e)) { await failed(env, 'old case post', e); continue; } }
     await env.DB.prepare('DELETE FROM open_cases WHERE id = ?').bind(c.id).run();
   }
 }

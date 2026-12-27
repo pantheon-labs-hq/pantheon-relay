@@ -2,7 +2,7 @@
 // closes it with an outcome. The bot reads nothing that is written there: it keeps who, what kind, who took care of it,
 // when, and the outcome. The room is deleted a day after closing.
 import { DAY, HOUR, MINUTE, YEAR, type Env, type Interaction } from '../env';
-import { call, DiscordError, post, say, staffPost, type Out } from '../discord';
+import { call, DiscordError, enough, post, say, staffPost, type Out } from '../discord';
 import { card, FIGURE } from '../look';
 import { failed } from '../metrics';
 import { log, oneLine, why } from '../moderation';
@@ -11,7 +11,7 @@ import { count } from '../limits';
 import { limit, on } from '../settings';
 import { getState, setState } from '../state';
 import { noticed } from '../staff/area';
-import { deskChannel, drop, exists, isKind, KINDS, quiet, textRoom, type Kind } from './rooms';
+import { deskChannel, drop, exists, isKind, KINDS, quiet, sweep, textRoom, undo, type Kind, type Listed } from './rooms';
 import { endCalls } from './calls';
 
 /** Rooms hold more about a person than notice 10 says: tickets start with the notice that names them. */
@@ -42,15 +42,23 @@ async function refused(env: Env, user: string, now: number): Promise<string | nu
   if (!(await ready(env))) return `Tickets are closed for now. Please write to ${env.CONTACT}.`;
   const block = await env.DB.prepare('SELECT until FROM ticket_blocks WHERE user_id = ? AND until > ?').bind(user, now).first<{ until: number }>();
   if (block) return `You can open a ticket again <t:${Math.floor(block.until / 1000)}:R>. For anything urgent, write to ${env.CONTACT}.`;
-  const t = await env.DB.prepare('SELECT id, room, at FROM tickets WHERE user_id = ? AND closed IS NULL').bind(user).first<{ id: number, room: string | null, at: number }>();
+  const t = await env.DB.prepare('SELECT * FROM tickets WHERE user_id = ? AND closed IS NULL').bind(user).first<Ticket>();
   if (!t) {
     const last = await env.DB.prepare('SELECT MAX(closed) AS at FROM tickets WHERE user_id = ?').bind(user).first<{ at: number | null }>();
     return last?.at && now - last.at < PAUSE ? `Your last ticket was just closed. You can open another <t:${Math.floor((last.at + PAUSE) / 1000)}:R>.` : null;
   }
   // A room that somebody deleted by hand, or that was never finished, must not shut the person out.
-  if (t.room ? await exists(env, t.room) : now - t.at < MINUTE) return t.room ? `You have an open ticket: <#${t.room}>` : 'Your ticket is being opened.';
-  await env.DB.prepare("UPDATE tickets SET closed = ?, outcome = 'The room was gone', room_gone = 1 WHERE id = ?").bind(now, t.id).run();
+  // The form has to open within three seconds, so a slow answer counts as a yes.
+  const there = (room: string) => Promise.race([exists(env, room).catch(() => true), new Promise<boolean>((ok) => setTimeout(ok, 1500, true))]);
+  if (t.room ? await there(t.room) : now - t.at < MINUTE) return t.room ? `You have an open ticket: <#${t.room}>` : 'Your ticket is being opened.';
+  await roomGone(env, t, now);
   return null;
+}
+/** Somebody deleted the room by hand: the ticket is over with it, and so is a call in it. */
+async function roomGone(env: Env, t: Ticket, now: number): Promise<void> {
+  await env.DB.prepare("UPDATE tickets SET closed = ?, outcome = 'The room was gone', room_gone = 1 WHERE id = ? AND closed IS NULL").bind(now, t.id).run();
+  await endCalls(env, t.id).catch((e) => failed(env, 'closing a ticket', e));
+  await showAlert(env, t, true);
 }
 /** The button in talk-to-staff, and /ticket: a small form. */
 export async function form(env: Env, i: Interaction, now: number): Promise<object> {
@@ -104,7 +112,7 @@ export async function opened(env: Env, i: Interaction, now: number): Promise<str
     await env.DB.prepare('UPDATE tickets SET room = ? WHERE id = ?').bind(room, made.id).run();
   } catch (e) {
     await failed(env, 'opening a ticket', e);
-    if (room) await drop(env, room, 'a ticket that failed').catch(() => undefined);
+    if (room) await undo(env, room, `ticket-${made.id}`);
     await env.DB.prepare('DELETE FROM tickets WHERE id = ?').bind(made.id).run();
     return `That didn't work. Please write to ${env.CONTACT}.`;
   }
@@ -135,7 +143,11 @@ async function claim(env: Env, i: Interaction, t: Ticket, now: number): Promise<
   // Only one press can win.
   const won = await env.DB.prepare('UPDATE tickets SET staff_id = ?, claimed = ? WHERE id = ? AND closed IS NULL AND staff_id IS ? RETURNING id').bind(next, next && now, t.id, t.staff_id).first();
   if (!won) return 'Somebody else was faster.';
-  await post(env, t.room!, { content: next ? `<@${me}> takes care of this now. <@${t.user_id}>` : `<@${me}> gave this back. Another of the staff will take over.`, users: next ? [t.user_id] : [] });
+  // It is theirs now, whatever becomes of this message: pressing again would give it back.
+  try { await post(env, t.room!, { content: next ? `<@${me}> takes care of this now. <@${t.user_id}>` : `<@${me}> gave this back. Another of the staff will take over.`, users: next ? [t.user_id] : [] }); } catch (e) {
+    if (e instanceof DiscordError && e.status === 404) { await roomGone(env, t, now); return 'Somebody deleted the room of this ticket, so it is closed.'; }
+    await failed(env, 'ticket', e);
+  }
   await showAlert(env, { ...t, staff_id: next });
   return next ? `It is yours: <#${t.room}>` : 'Given back.';
 }
@@ -236,11 +248,23 @@ export async function desk(env: Env): Promise<void> {
   await setState(env, 'tickets_desk', id);
 }
 
+/** Compares the server's channels with what the bot knows: rooms that are gone, and rooms it gave up on. */
+async function missing(env: Env, now: number): Promise<void> {
+  let list: Listed[] | undefined;
+  const channels = async () => list ??= await call<Listed[]>(env, 'GET', `/guilds/${env.GUILD_ID}/channels`);
+  await sweep(env, channels);
+  const { results: open } = await env.DB.prepare('SELECT * FROM tickets WHERE closed IS NULL AND room IS NOT NULL').all<Ticket>();
+  if (!open.length) return;
+  const there = new Set((await channels()).map((c) => c.id));
+  for (const t of open.filter((x) => !there.has(x.room!)).slice(0, 5)) await roomGone(env, t, now);
+}
 /** Tickets that nobody took (told after half an hour, to the Admins after three, then daily), rooms whose day is over, and rows older than a year. Few at a time: the next run goes on. */
 export async function care(env: Env, now: number): Promise<void> {
+  await missing(env, now);
   const { results: waiting } = await env.DB.prepare(`SELECT * FROM tickets WHERE closed IS NULL AND staff_id IS NULL AND room IS NOT NULL
-    AND ((reminded = 0 AND at <= ?1) OR (reminded = 1 AND at <= ?2) OR (reminded > 1 AND at <= ?2 - (reminded - 1) * ?3)) ORDER BY at LIMIT 5`).bind(now - REMIND, now - TELL_ADMINS, DAY).all<Ticket>();
+    AND ((reminded = 0 AND at <= ?1) OR (reminded = 1 AND at <= ?2) OR (reminded > 1 AND at <= ?2 - (reminded - 1) * ?3)) ORDER BY RANDOM() LIMIT 5`).bind(now - REMIND, now - TELL_ADMINS, DAY).all<Ticket>();
   for (const t of waiting) {
+    if (enough(env)) return;
     const where = t.reminded ? env.CH_ADMIN : staffChannel(env, t.kind);
     const told = await staffPost(env, where, { content: `${FIGURE.hourglass} Ticket ${t.id} is still waiting for one of the staff. It was opened <t:${Math.floor(t.at / 1000)}:R>: <#${t.room}>`, components: row(button('Claim', `ticket:claim:${t.id}`, 3)) }, now);
     if (!told) continue;
@@ -249,8 +273,9 @@ export async function care(env: Env, now: number): Promise<void> {
     if (t.reminded !== 1) await post(env, t.room!, { content: `<@${t.user_id}> You are not forgotten: nobody was free to take this yet, and I have just reminded the staff. You can already write down everything that matters.`, users: [t.user_id] }).catch((e) => failed(env, 'telling someone who waits', e));
   }
   // A call's text can be corrected for a day, so its room stays that long.
-  const { results: over } = await env.DB.prepare('SELECT id, room FROM tickets t WHERE closed <= ?1 AND room_gone = 0 AND NOT EXISTS (SELECT 1 FROM ticket_calls c WHERE c.ticket_id = t.id AND c.note_at > ?1) ORDER BY closed LIMIT 5').bind(now - DAY).all<{ id: number, room: string | null }>();
+  const { results: over } = await env.DB.prepare('SELECT id, room FROM tickets t WHERE closed <= ?1 AND room_gone = 0 AND NOT EXISTS (SELECT 1 FROM ticket_calls c WHERE c.ticket_id = t.id AND c.note_at > ?1) ORDER BY RANDOM() LIMIT 5').bind(now - DAY).all<{ id: number, room: string | null }>();
   for (const t of over) {
+    if (enough(env)) return;
     try { if (t.room) await drop(env, t.room, `ticket ${t.id} was closed a day ago`); } catch (e) { await failed(env, 'old ticket room', e); continue; }
     await env.DB.prepare('UPDATE tickets SET room_gone = 1 WHERE id = ?').bind(t.id).run();
   }

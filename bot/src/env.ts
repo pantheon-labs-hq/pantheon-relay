@@ -19,6 +19,8 @@ export interface Env {
   DISCORD_TOKEN?: string;
   /** What the owner changed in the dashboard (src/settings.ts). Without it everything has its default. */
   set?: Settings;
+  /** Outside requests in this run so far (src/discord.ts). */
+  spent?: number;
 }
 export const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR, YEAR = 365 * DAY;
 

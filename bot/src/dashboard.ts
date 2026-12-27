@@ -3,7 +3,7 @@
 // from the dashboard's own page. What is changed is checked here, whatever the page sent, and written into the change
 // log and mod-log. Nothing secret is ever sent to the page.
 import { DAY, type Env } from './env';
-import { call, DiscordError, madeAt, post, type Picture } from './discord';
+import { call, clearNo, DiscordError, madeAt, post, type Picture } from './discord';
 import { addKnown, log, oneLine, why } from './moderation';
 import { CHANNELS, check, defaultOf, hidden, LIMITS, limit, nameOf, on, ROLES, SWITCHES, withSettings, type Channel, type LimitName, type Role, type SwitchName } from './settings';
 import { ANSWERS } from './answers';
@@ -241,7 +241,7 @@ async function setNews(a: Ask): Promise<Response> {
     await env.DB.prepare('UPDATE news SET message_id = ? WHERE once = ?').bind(m.id, once).run();
   } catch (e) {
     // Only a clear no from Discord means that nothing was posted.
-    if (e instanceof DiscordError) await env.DB.prepare('DELETE FROM news WHERE once = ?').bind(once).run();
+    if (clearNo(e)) await env.DB.prepare('DELETE FROM news WHERE once = ?').bind(once).run();
     throw e;
   }
   if (body.draft) await templates.dropDraft(env, body.draft);
