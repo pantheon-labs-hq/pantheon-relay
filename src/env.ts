@@ -15,6 +15,7 @@ export interface Env {
   MOVED_TO: string;
   MOD_ORIGIN: string;
   POSTS_ORIGIN: string;
+  PUBLIC_POSTS: string;
   ASSETS: Fetcher;
   HUB_SHARDS: string;
   DAILY_CAP: string;

@@ -1,7 +1,7 @@
 // The moderation page's server side: everything on the page's own address (MOD_ORIGIN). The page itself is plain files
 // (web/mod/). It has nothing of the players' API, and the players' address has nothing of this one.
 //   POST /v1/mod/<step>, JSON, from the page itself only. Before signing in: challenge, signin, door, join.
-//   Reading: me, reports, player, traffic, stats, log, staff, errors, tilesets. Steps: warn, limit, ban, unban, erase, resolve,
+//   Reading: me, reports, player, traffic, stats, log, staff, errors, tilesets. Steps: warn, limit, ban, unban, erase, remove (a public post), resolve,
 //   grant, and changes to staff, errors and tilesets.
 // Two roles. An admin may do everything. A moderator warns, limits, bans for up to 30 days and closes reports; does not
 // see child-safety reports or who made a report; and cannot lift a ban for good, erase, see the log, or
@@ -16,7 +16,8 @@ import { listErrors } from '../routes/errors';
 import { listTilesets } from '../routes/tiles';
 import { getLimits } from '../limits';
 import { relayTraffic, trafficOf, WEEK } from '../newcomers';
-import { getKey, isNewKey, KeyRow, standingOf } from '../store';
+import { getKey, isNewKey, KeyRow, standingOf, sysMail } from '../store';
+import { dropPublic } from '../routes/public';
 import { addStaff, cleanName, cookie, INVITE_MS, join, makeDoor, Me, needProof, needRecent, newChallenge, note, openDoor, signIn, whoIs } from './signin';
 import { siteOf } from './passkey';
 
@@ -67,15 +68,15 @@ async function waiting(c: Ctx, me: Me) {
 }
 
 interface ReportRow { id: number, target: string, by_fp: string, record: string | null, sealed: number, card_name: string | null, k_state: string | null, k_standing: string | null, k_until: number | null }
-const REPORT = "SELECT r.id, r.target, r.by_fp, r.reason, r.lane, r.note, r.record, r.t, r.state, r.closed, r.weight, r.evidence IS NOT NULL AS sealed, k.made AS target_made, json_extract(k.card, '$.name') AS card_name, "
+const REPORT = "SELECT r.id, r.target, r.by_fp, r.reason, r.lane, r.note, r.record, r.t, r.state, r.closed, r.weight, r.post, EXISTS (SELECT 1 FROM public_posts p WHERE p.id = r.post) AS up, r.evidence IS NOT NULL AS sealed, k.made AS target_made, json_extract(k.card, '$.name') AS card_name, "
   + "k.state AS k_state, k.standing AS k_standing, k.standing_until AS k_until, b.made AS by_made, json_extract(b.card, '$.name') AS by_name, (SELECT COUNT(*) FROM actions a WHERE a.fp = r.target) AS target_actions "
   + "FROM reports r LEFT JOIN keys k ON k.fp = r.target LEFT JOIN keys b ON b.fp = r.by_fp ";
 // A report for the page. A moderator is not told who made it.
 function shape(r: ReportRow & Record<string, unknown>, me: Me, now: number) {
   const { by_fp, by_name, by_made, k_state, k_standing, k_until, record, ...rest } = r;
-  let rec: { from?: string } | null = null;
+  let rec: { from?: string, text?: string } | null = null;
   try { rec = record ? JSON.parse(record) : null; } catch { /* none */ }
-  return { ...rest, sealed: !!r.sealed, record: rec ? { feed: rec.from === 'feed' } : null, code: friendCode(fromHex(r.target)!),
+  return { ...rest, sealed: !!r.sealed, record: rec ? { feed: rec.from === 'feed', text: rec.text } : null, up: !!r.up, code: friendCode(fromHex(r.target)!),
     standing: k_state === null ? null : standingOf({ state: k_state, standing: k_standing!, standing_until: k_until }, now), until: k_until,
     ...(me.staff.role === 'admin' ? { by: by_fp, by_name, by_made } : {}) };
 }
@@ -199,6 +200,20 @@ const act: Step = async (c, me, step) => {
   const x = { fp: step === 'erase' ? undefined : o.fp as string, report: report as number | null, detail: step === 'erase' ? 'The age rule' : days + String(o.reason || '').slice(0, 200) };
   return logged(c, me, step, x, () => adminAction(c, { role: me.staff.role, by: 'staff:' + me.staff.id }, step));
 };
+// Takes one public post away, and tells its writer which rule and how to ask about it. { report, reason, notice, req }
+const remove: Step = async (c, me) => {
+  const o = c.json(), db = c.env.DB, reason = String(o.reason || '').slice(0, 200), notice = String(o.notice || '').slice(0, 2000);
+  if (!reason || !notice || !(typeof o.req === 'string' && isB64u(o.req) && o.req.length >= 16 && o.req.length <= 64)) fail(400, 'bad_request', 'Send the "reason", the "notice" and a request id in "req".');
+  const r = int(o.report) ? await db.prepare('SELECT target, lane, post FROM reports WHERE id = ?').bind(o.report).first<{ target: string, lane: string, post: string | null }>() : null;
+  if (!r || !r.post || (me.staff.role !== 'admin' && r.lane === 'child')) fail(404, 'not_found', 'That report is not about a public post.');
+  await needProof(c, me);
+  return logged(c, me, 'remove', { fp: r!.target, report: o.report as number, detail: reason }, async () => {
+    if (!await dropPublic(c.env, 'id = ?', r!.post)) return json({ ok: true, again: true });
+    await db.prepare('INSERT INTO actions (fp, what, reason, since, until, by, notice, report, req) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)').bind(r!.target, 'remove', reason, c.now, 'staff:' + me.staff.id, notice, o.report, o.req).run();
+    if (await getKey(c.env, r!.target)) await sysMail(c.env, r!.target, 'mod.notice', { what: 'remove', reason, until: null, notice, appeal: c.env.CONTACT }, c.now);
+    return json({ ok: true });
+  });
+};
 const resolve: Step = async (c, me) => {
   const o = c.json(), r = int(o.report) ? await c.env.DB.prepare('SELECT target, lane, state FROM reports WHERE id = ?').bind(o.report).first<{ target: string, lane: string, state: string }>() : null;
   if (!r || (me.staff.role !== 'admin' && r.lane === 'child')) fail(404, 'not_found', 'No such report.');
@@ -282,4 +297,4 @@ const signOut: Step = async (c, me) => {
   return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
 };
 
-const STEPS: Record<string, Step> = { me: show, reports, player, traffic, stats, grant, log, staff, errors, tilesets, warn: act, limit: act, ban: act, unban: act, erase: act, resolve, signout: signOut };
+const STEPS: Record<string, Step> = { me: show, reports, player, traffic, stats, grant, log, staff, errors, tilesets, warn: act, limit: act, ban: act, unban: act, erase: act, remove, resolve, signout: signOut };

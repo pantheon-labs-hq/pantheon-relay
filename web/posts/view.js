@@ -72,7 +72,7 @@ function post(x, s, on) {
   const all = (p.comments || []).filter((c) => !s.hidden.has(c.from)).sort((a, b) => a.at - b.at), shown = s.open.has(p.id) ? all : all.slice(-LAST);
   const by = (c) => (c.from === s.me.id ? 'You' : s.known.get(c.from) || c.name || 'A player');
   // A comment can come from a friend of the friend, under any name: then it says so, with that player's code, as the app does.
-  const other = (c) => (c.from === s.me.id || s.known.has(c.from) ? null : h('span', { class: 'dim small' }, ' Not your friend', h('span', { 'data-code-of': c.from }), ' \u00b7 '));
+  const other = (c) => (c.from === s.me.id || s.known.has(c.from) ? null : h('span', { class: 'dim small' }, ' Not your friend, ', h('span', { 'data-code-of': c.from }), ' \u00b7 '));
   return h('li', { class: 'card stack', 'data-post': p.id },
     h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
     p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s.names),
@@ -88,16 +88,58 @@ function post(x, s, on) {
 export function feed(s, on) {
   const views = [['all', 'Everything'], ['mine', 'My posts'], ...PantheonPosts.TAGS.map((t) => [t.id, t.label])];
   const none = { all: 'Nothing here yet. When a friend posts in Pantheon, it shows here at once.', mine: 'You have not posted anything yet.' }[s.show] || 'No posts about this yet.';
-  return [h('div', { class: 'stack' },
-    s.tabs ? h('div', { class: 'tabs', role: 'tablist' }, s.tabs.map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(s.tab === id), onclick: () => on.tab(id) }, label))) : h('h2', {}, 'Your friends\' posts'),
+  return [h('div', { class: 'stack' }, tabs(s, on),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'What to show' }, views.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(s.show === id), 'data-show': id, onclick: () => on.show(id) }, label))),
     s.waiting.length ? h('p', { class: 'note', role: 'status' }, `New posts from ${s.waiting.join(', ')} can't be opened here yet. Start Pantheon on your PC once, and they show here.`) : null,
     s.list.length ? h('ul', { class: 'stack' }, s.list.map((x) => post(x, s, on))) : h('p', { class: 'card empty dim' }, none)),
-  h('aside', { class: 'side card stack' }, h('h2', {}, 'This browser'),
+  side(s)];
+}
+const tabs = (s, on) => (s.tabs ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Whose posts' }, s.tabs.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(s.tab === id), 'data-tab': id, onclick: () => on.tab(id) }, label))) : h('h2', {}, 'Your friends\' posts'));
+const side = (s) => h('aside', { class: 'side card stack' }, h('h2', {}, 'This browser'),
     h('p', {}, 'Signed in as ', h('b', {}, s.me.name || 'you'), '.'),
     h('p', { class: 'dim' }, 'It only reads posts. To post, comment or react, open Mitra in Pantheon on your PC.'),
     h('p', { class: 'dim' }, 'Friends\' posts are sealed. They are opened here, in your browser. Our server can\'t read them.'),
-    h('p', { class: 'dim' }, 'On a shared computer, sign out when you are done.'))];
+    s.tabs ? h('p', { class: 'dim' }, 'Public posts are not sealed: every player who is signed in can read them, and so can our server.') : null,
+    h('p', { class: 'dim' }, 'On a shared computer, sign out when you are done.'));
+
+// ---- public posts: from players who may be strangers. Their words only, and always with their friend code ----
+function open(p, s, on) {
+  const tag = PantheonPosts.tagLabel(p.tag), name = p.mine ? 'You' : s.known.get(p.key) || p.name || 'A player';
+  return h('li', { class: 'card stack', 'data-post': p.id },
+    h('div', { class: 'head' }, face(p.key, p.name || name), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, p.mine ? null : [s.known.has(p.key) ? 'Your friend, ' : '', h('span', { 'data-code-of': p.key }), ' \u00b7 '], clock(p.t), tag ? ` \u00b7 ${tag}` : ''))),
+    h('p', { class: 'words' }, p.text),
+    p.mine ? h('p', { class: 'dim small' }, 'You can delete it in Pantheon.') : h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Report this post by ${name}`, onclick: () => on.report(p) }, 'Report'), h('button', { type: 'button', class: 'quiet', 'aria-label': `Hide ${name}`, onclick: () => on.hide(p) }, 'Hide this player')));
+}
+// s.pub: { list, next, fresh (there are newer ones), busy, said, hides, tag }.
+export function publicFeed(s, on) {
+  const p = s.pub, tags = [['', 'Everything'], ...PantheonPosts.TAGS.map((t) => [t.id, t.label])];
+  return [h('div', { class: 'stack' }, tabs(s, on),
+    h('p', { class: 'dim' }, 'From players you may not know. A name can be anyone\'s; the code beside it can\'t. Never share your password or meet a trade outside Warframe.'),
+    h('div', { class: 'chips', role: 'group', 'aria-label': 'What to show' }, tags.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(p.tag === id), 'data-show': id || 'all', onclick: () => on.tag(id) }, label))),
+    p.said ? h('p', { class: 'note', role: 'status' }, p.said) : null,
+    p.fresh ? h('button', { type: 'button', class: 'new', onclick: on.fresh }, 'Show new posts') : null,
+    p.list ? (p.list.length ? h('ul', { class: 'stack' }, p.list.map((x) => open(x, s, on))) : h('p', { class: 'card empty dim' }, 'No public posts here yet. Write one in Pantheon: Mitra, then the Feed tab.')) : h('p', { class: 'card empty dim' }, 'Loading...'),
+    p.next ? h('button', { type: 'button', class: 'new', onclick: on.more, disabled: p.busy }, 'Show older posts') : null,
+    p.hides ? h('p', { class: 'dim' }, `${some(p.hides, 'player')} hidden here. `, h('button', { type: 'button', class: 'quiet', onclick: on.unhide }, 'Show them again')) : null),
+  side(s)];
+}
+const REASONS = [['harassment', 'Harassment or hate'], ['sexual', 'Sexual content'], ['threats', 'Threats'], ['child_safety', 'Danger to a child'], ['personal_info', 'Personal information about someone'], ['spam', 'Spam or a scam'], ['rmt', 'Real-money trading or account selling'], ['cheating', 'Cheats or exploits offered'], ['impersonation', 'Pretending to be someone else'], ['other', 'Something else']];
+// The window to report a public post. send(reason, note, hide) sends it, or throws.
+export function reportBox(name, send) {
+  const said = h('p', { role: 'status' }), note = h('textarea', { rows: 3, maxlength: 400, 'aria-label': 'What is wrong with it (optional)', placeholder: 'What is wrong with it (optional)' }), hide = h('input', { type: 'checkbox', checked: true });
+  const go = h('button', { type: 'submit', class: 'main' }, 'Send the report');
+  const box = h('dialog', { 'aria-labelledby': 'report-title', onclose: () => box.remove() }, h('form', { class: 'stack', onsubmit: async (e) => {
+    e.preventDefault();
+    const reason = box.querySelector('input[name=reason]:checked')?.value;
+    if (!reason) { said.textContent = 'Choose what is wrong first.'; return; }
+    go.disabled = true;
+    try { await send(reason, note.value, hide.checked); box.close(); } catch (x) { said.textContent = x.message; go.disabled = false; }
+  } }, h('h2', { id: 'report-title' }, `Report this post by ${name}`),
+  h('p', { class: 'dim' }, 'Pantheon\'s moderators get the post, your reason and your note. The player is not told who reported it.'),
+  h('fieldset', {}, h('legend', { class: 'dim' }, 'What is wrong'), REASONS.map(([id, label]) => h('label', {}, h('input', { type: 'radio', name: 'reason', value: id }), ` ${label}`))),
+  note, h('label', {}, hide, ' Also hide this player here'), said,
+  h('div', { class: 'row' }, go, h('button', { type: 'button', onclick: () => box.close() }, 'Cancel'))));
+  document.body.append(box); box.showModal();
 }
 
 // A link was opened: nothing happens until the player presses. signedIn: whom this browser shows already, if anyone.

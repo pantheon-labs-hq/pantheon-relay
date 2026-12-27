@@ -6,6 +6,8 @@ import { expire } from '../src/cron';
 import { route } from '../src/router';
 import { b64u, hex, randomBytes, utf8 } from '../src/bytes';
 import { sha256 } from '../src/crypto';
+// @ts-expect-error plain JavaScript, for the check from outside
+import { policy } from '../tools/page-policy.mjs';
 import { call, DAYMS, E, edKey, H, j, newId, ready, scopeEnv, sealTo, signList, T0, type Player } from './helpers';
 
 const PAGE = 'https://posts.test', MIN = 60_000;
@@ -61,6 +63,7 @@ describe('the page\'s address', () => {
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('<title>Posts - Pantheon</title>');
     expect(page.headers.get('content-security-policy')).toMatch(/default-src 'none'.*script-src 'self'.*connect-src 'self' wss:\/\/posts\.test;.*frame-ancestors 'none'.*trusted-types 'none'/);
+    expect(page.headers.get('content-security-policy')).toBe(policy(PAGE));
     for (const p of ['/v1/info', '/v1/me', '/v1/mod/me', '/terms', '/mod.js', '/posts/posts.js', '/mod/mod.js']) expect((await hit('', null, { method: 'GET', path: p })).status, p).toBe(404);
     for (const p of ['/', '/posts.js', '/posts/posts.js', '/v1/posts/me']) expect((await call('GET', p)).status, p).toBe(404);
     expect((await call('POST', '/v1/posts/me', { body: {} })).status).toBe(404);

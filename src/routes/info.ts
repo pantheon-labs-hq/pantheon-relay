@@ -10,6 +10,7 @@ import { pagesPublished, pageResponse, pageUrl } from '../pages/render';
 import { tilesOpen } from './tiles';
 import { errorsOpen } from './errors';
 import { TERMS_VERSION } from '../pages/text';
+import { publicOpen } from './public';
 import { postsOpen } from '../posts/browsers';
 
 const keys = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
@@ -28,6 +29,7 @@ export async function getInfo(c: Ctx) {
     termsVersion: pagesPublished(c.env) ? TERMS_VERSION : null, termsDate: pagesPublished(c.env) ? c.env.TERMS_DATE : null,
     tiles: await tilesOpen(c.env, c.now),   // whether map tiles are taken: Pantheon sends none without it
     errors: await errorsOpen(c.env, c.now),   // whether error reports are taken: Pantheon sends none without it
+    publicPosts: publicOpen(c.env),   // players may write public posts
     postsPage: postsOpen(c.env) ? c.env.POSTS_ORIGIN : null,   // the posts page's address: Pantheon offers it only then
     contact: c.env.CONTACT || null, moved: c.env.MOVED_TO || null,
     public: false
