@@ -160,13 +160,17 @@ test('the one who opened it closes it only after a second press', async () => {
   expect(await press('player', `ticket:done:${t.id}`)).toBe('Closed.');
 });
 
-test('a ticket nobody takes is told again after 30 minutes, then to the Admins, and no more', async () => {
+test('a ticket nobody takes is told again after 30 minutes, then to the Admins, then daily, and the one who waits hears of it', async () => {
   await open(); const now = Date.now(), told = (ch: string) => calls.filter((c) => c.path === `/channels/${ch}/messages` && c.body.content?.includes('waiting')).length;
   await care(env, now + 20 * MIN); expect(told(env.CH_MODERATORS)).toBe(0);
   for (const m of [31, 41, 100]) await care(env, now + m * MIN);
   expect([told(env.CH_MODERATORS), told(env.CH_ADMIN)]).toEqual([1, 0]);
-  for (const m of [181, 191, 500]) await care(env, now + m * MIN);
-  expect([told(env.CH_MODERATORS), told(env.CH_ADMIN)]).toEqual([1, 1]);
+  const { room } = await newest(), heard = () => calls.filter((c) => c.path === `/channels/${room}/messages` && c.body.content?.includes('not forgotten')).length;
+  expect(heard()).toBe(1);
+  for (const m of [181, 191, 500, 1600]) await care(env, now + m * MIN);
+  expect([told(env.CH_MODERATORS), told(env.CH_ADMIN), heard()]).toEqual([1, 1, 1]);
+  for (const m of [1621, 1700, 3061]) await care(env, now + m * MIN);
+  expect([told(env.CH_ADMIN), heard()]).toEqual([3, 3]);
 });
 
 async function agreed(kind = 'report'): Promise<{ t: any, c: any }> {

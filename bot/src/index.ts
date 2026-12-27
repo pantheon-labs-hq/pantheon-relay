@@ -15,6 +15,7 @@ import * as calls from './tickets/calls';
 import * as voice from './voice';
 import * as answers from './ask';
 import { everyTenMinutes } from './watch';
+import * as minute from './minute';
 import { on, withSettings, type SwitchName } from './settings';
 import { failed, tally } from './metrics';
 import { link } from './signin';
@@ -81,6 +82,7 @@ async function answer(plain: Env, ctx: ExecutionContext, i: Interaction, now: nu
   const no = await tooMany(env, i, now);
   if (no) return say(no);
   if (i.type === 2) return command(env, ctx, i, now, origin);
+  if (i.type === 3 && i.data.custom_id?.startsWith('raid:')) return minute.pressed(env, ctx, i, now);
   if (i.type === 3 && i.data.custom_id === 'handled') return players.handled(env, i);
   if (i.type === 3 && i.data.custom_id?.startsWith('answer:')) return answers.chosen(env, i);
   if (i.type === 3 && staff.isStaffs(i.data.custom_id)) return staff.pressed(env, ctx, i, now);
@@ -108,6 +110,6 @@ export default {
     return Response.json(await answer(env, ctx, JSON.parse(body) as Interaction, now, origin));
   },
   async scheduled(ev: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(everyTenMinutes(env, ev.scheduledTime));
+    ctx.waitUntil(ev.cron === '* * * * *' ? minute.everyMinute(env, ev.scheduledTime) : everyTenMinutes(env, ev.scheduledTime));
   }
 } satisfies ExportedHandler<Env>;

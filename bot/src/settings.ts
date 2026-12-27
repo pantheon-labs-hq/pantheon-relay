@@ -13,6 +13,7 @@ export const LIMITS = {
   REPORTS_EACH: limitOf('Reports a day, one person', 'Reports about a message or a person.', 10, 1, 50),
   REPORTS_ALL: limitOf('Reports a day, everyone', 'The moderators are told once when it is reached.', 100, 10, 500),
   TICKETS_EACH: limitOf('Tickets a day, one person', 'Private rooms with the staff. One can be open at a time.', 3, 1, 10),
+  RAID_JOINS: limitOf('Joins in ten minutes that raise an alert', 'The moderators and you are told, with a button that pauses joining.', 15, 5, 500),
   REMOVALS_A_DAY: limitOf('Kicks and bans in 24 hours, one staff member', 'So one stolen staff account cannot empty the server.', 25, 1, 100),
   HELPER_TIMEOUT: limitOf('Longest timeout a Helper can give, in minutes', 'Moderators can always give up to 4 weeks.', 60, 10, 1440),
   EACH_A_DAY: limitOf('Questions a day to the AI model, one person', 'After that the bot\'s own word search answers.', 30, 0, 100),
@@ -27,6 +28,8 @@ export const SWITCHES = {
   IDEA: { name: '/idea', about: 'Links to the form for ideas.' },
   NOTIFY: { name: '/notify', about: 'Lets players switch release mentions on and off.' },
   TICKETS: { name: 'Tickets', about: 'Off: nobody can open a new one. Open rooms stay until they are closed.' },
+  RAID: { name: 'Raid alert', about: 'Tells the moderators and you when many people join at once.' },
+  DUTY: { name: 'Voice bot off duty', about: 'Tells the moderators when the voice bot goes away.' },
   RELEASES: { name: 'Post new releases', about: 'In the news channel, within ten minutes. Releases that come while this is off are not posted later.' },
   RELAY: { name: 'Post when the relay is down', about: 'After about 30 minutes, and again when it is back.' },
   BOOST: { name: 'Put up boost art', about: 'When the server reaches a boost level.' }

@@ -122,6 +122,19 @@ owner can change without a deploy. The page is in `assets/dashboard`, the server
   change log says that the owner's own words changed, not what they are.
 - **To try it** with example numbers and a made-up Discord: `npm run dashboard`.
 
+## Every minute, and every week
+
+- **Many joins at once** (`src/minute.ts`): when the server grows by 15 in ten minutes (a limit in the dashboard), or Discord itself
+  sees a raid, the moderators' channel gets a message that mentions the owner, once an hour at most. Its button pauses all
+  invites for an hour, the website's included, for Moderators and up; another opens them again. The bot can't see who
+  joins, only the server's approximate size, which Discord may update late.
+- **The voice bot off duty:** when it hasn't been ready for five minutes, the moderators' channel gets one message. The same
+  message says later when it was back.
+- **The week in numbers,** on Mondays in the admin room: members, tickets and how long they waited, reports, staff actions.
+  Totals only, nobody is named.
+
+The first two have switches in the dashboard.
+
 ## Tickets
 
 Somebody who wants to talk to the staff presses **Talk to staff** in the channel talk-to-staff, or uses `/ticket`, and says
@@ -135,7 +148,8 @@ what it is about. The bot opens a private room (`src/tickets`).
 | a complaint about staff | Admins | admin room, and nowhere else |
 
 - **Claim:** one of the staff takes care of it. Pressing again gives it back, and a Moderator can take it over. A ticket nobody
-  claims is told again after 30 minutes, and to the Admins after 3 hours.
+  claims is told again after 30 minutes, to the Admins after 3 hours, and to them daily after that. With the first reminder
+  and the daily ones, the bot tells the one who waits that they are not forgotten.
 - **Closing** asks for an outcome, which is kept for a year, and whether the person may open another one. The room and
   everything in it is deleted a day later. The bot never reads what is written there.
 - **Voice calls:** in a claimed ticket, one of the two asks and the other agrees. A voice room opens for them alone, and goes

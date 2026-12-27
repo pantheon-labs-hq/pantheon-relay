@@ -69,14 +69,14 @@ export const dropKey = (env: Env) => env.DB.prepare("DELETE FROM voice_settings 
 export const hasKey = async (env: Env) => !!(await env.DB.prepare("SELECT 1 FROM voice_settings WHERE k = 'key'").first());
 
 // ---- What the PC sends ----
-export interface Status { at: number; here: boolean; ready: boolean; rooms: { channel: string, call: boolean, people: number }[] }
+export interface Status { at: number; here: boolean; ready: boolean; off?: boolean; rooms: { channel: string, call: boolean, people: number }[] }
 export const status = async (env: Env): Promise<Status | null> => JSON.parse((await getState(env, 'voice')) ?? 'null') as Status | null;
 
 type Body = Record<string, unknown>;
 async function pulse(env: Env, b: Body, here: boolean, now: number): Promise<Response> {
   const rooms = (Array.isArray(b.rooms) ? b.rooms : []).slice(0, 4).filter((r) => isId(r?.channel)).map((r) => ({ channel: r.channel as string, call: r.call === true, people: Number(r.people) || 0 }));
   const ready = b.ready === true && b.off !== true;
-  await setState(env, 'voice', JSON.stringify({ at: now, here, ready, rooms } satisfies Status));
+  await setState(env, 'voice', JSON.stringify({ at: now, here, ready, off: b.off === true, rooms } satisfies Status));
   // Tickets offer a written-down call only while these two say that somebody can write (src/tickets/calls.ts).
   if (here) {
     await setState(env, 'voice_pulse', String(ready ? now : 0));
