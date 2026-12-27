@@ -2,6 +2,7 @@
 // checks every request (src/mod). Everything is put on the page as text or as elements made here, never as HTML from a
 // string: what players write in a report is shown exactly as they wrote it.
 import { CLOSED, DID, LANES, LOGGED, notice, readNote, REASONS, ruleFor, RULES, span, STANDING, STEPS, tileset } from './words.js';
+import { leave, looking, lookAt, reviewPage } from './tiles.js';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, props = {}, ...kids) {
@@ -350,12 +351,14 @@ async function errorsPage() {
 
 // ---- map tiles ----
 async function tilesPage() {
-  const { sets } = await ask('tilesets'), by = new Map();
+  if (looking()) return reviewPage({ $, h, ask, press, tell, openBox, cancel, some, show, here, utcDay });
+  const { sets } = await ask('tilesets'), by = new Map(), done = me.owner ? (await ask('reviews')).sets : [];
+  const decided = (s) => { const d = done.find((x) => x.name === s.name); return d ? `, ${some(d.decided, 'decision')}${d.waiting ? ` (${d.waiting} not sent yet)` : ''}` : ''; };
   for (const s of sets) { const t = tileset(s.name); if (!by.has(t.place)) by.set(t.place, []); by.get(t.place).push({ ...s, kind: t.kind }); }
   const flip = (s) => async () => { await ask('tilesets', { [s.open ? 'close' : 'open']: [s.name] }); tell(`${s.kind} is ${s.open ? 'closed' : 'open'}.`); await show(); };
   return [h('div', { class: 'stack' }, h('p', { class: 'dim' }, 'The relay takes players\' map tiles only for open tilesets. Closing one stops new tiles; those already sent stay until they are 180 days old. A tileset that is not listed yet is opened in Pantheon, on a PC that has learned it.'),
     !sets.length && h('div', { class: 'card empty' }, 'No tilesets yet.'),
-    [...by].sort((a, b) => a[0].localeCompare(b[0])).map(([place, list]) => h('section', { class: 'card' }, h('h2', {}, place), h('ul', { class: 'lines' }, list.map((s) => h('li', { class: 'row apart' }, h('span', {}, h('b', {}, s.kind), ' ', h('span', { class: `chip ${s.open ? 'good' : 'hint'}` }, s.open ? 'Open' : 'Closed'), h('div', { class: 'dim' }, s.pcs ? `Sent by ${some(s.pcs, 'PC')}, ${some(Math.ceil(s.bytes / 1024), 'KB', 'KB')}` : 'Nothing sent yet')), press(s.open ? 'Close' : 'Open', flip(s))))))))];
+    [...by].sort((a, b) => a[0].localeCompare(b[0])).map(([place, list]) => h('section', { class: 'card' }, h('h2', {}, place), h('ul', { class: 'lines' }, list.map((s) => h('li', { class: 'row apart' }, h('span', {}, h('b', {}, s.kind), ' ', h('span', { class: `chip ${s.open ? 'good' : 'hint'}` }, s.open ? 'Open' : 'Closed'), h('div', { class: 'dim' }, s.pcs ? `Sent by ${some(s.pcs, 'PC')}, ${some(Math.ceil(s.bytes / 1024), 'KB', 'KB')}` : 'Nothing sent yet', decided(s))), h('div', { class: 'row' }, me.owner && (s.pcs > 0 || decided(s)) && press('Look at the tiles', async () => { lookAt(s.name); await show(); }), press(s.open ? 'Close' : 'Open', flip(s)))))))))];
 }
 
 // ---- who has access ----
@@ -395,7 +398,7 @@ async function logPage() {
 }
 
 // ---- going ----
-$('out').addEventListener('click', async () => { await send('signout', '{}').catch(() => {}); me = null; Object.assign(view, { rows: [], open: null }); looked = { find: '', players: null }; one = null; start('You are signed out.'); });
+$('out').addEventListener('click', async () => { await send('signout', '{}').catch(() => {}); me = null; leave(); Object.assign(view, { rows: [], open: null }); looked = { find: '', players: null }; one = null; start('You are signed out.'); });
 $('box').addEventListener('close', () => { $('box').replaceChildren(); });
 // New reports show by themselves every 2 minutes, while the page is in front and someone has used it in the last half hour
 // (reading keeps a sign-in alive, so an empty chair must not).
