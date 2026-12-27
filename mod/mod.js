@@ -266,10 +266,10 @@ async function againPlayer(find) {
 // After a step: the player on the page, read again.
 const again = async () => { if (here() === 'players' && looked.players) looked.players = (await ask('player', { find: looked.find })).players; };
 
-// ---- traffic: how much new players send ----
-// one: the player whose traffic was asked for from another page, shown first.
-let one = null;
-const toTraffic = (p) => h('button', { type: 'button', class: 'link', onclick: () => { one = fpOf(p); location.hash = 'traffic'; } }, 'How much they send');
+// ---- traffic: the whole relay in numbers, its busiest players, and new players near their limit ----
+// one: the player whose traffic was asked for, shown first. span7: the busiest of 7 days instead of today.
+let one = null, span7 = false;
+const toTraffic = (p) => h('button', { type: 'button', class: 'link', onclick: () => { one = fpOf(p); if (here() === 'traffic') { show(); scrollTo(0, 0); } else location.hash = 'traffic'; } }, 'How much they send');
 function bars(hours) {
   const NS = 'http://www.w3.org/2000/svg', H = 36e5, end = Math.floor(Date.now() / H) * H, from = end - 47 * H, most = Math.max(1, ...hours.map((x) => x.n));
   const make = (tag, props, text) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) el.setAttribute(k, v); if (text) el.append(text); return el; };
@@ -282,8 +282,28 @@ function bars(hours) {
   return h('div', {}, svg, h('div', { class: 'row apart dim' }, h('small', {}, when(from)), h('small', {}, 'now')));
 }
 const utcDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const size = (b) => (b < 1e6 ? `${Math.ceil(b / 1e3)} KB` : `${(b / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`);
+const num = (n) => Number(n).toLocaleString();
+const grid = (heads, rows) => h('div', { class: 'scroll' }, h('table', { class: 'nums' }, h('thead', {}, h('tr', {}, heads.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((x) => h('td', {}, x)))))));
+function relayCard(s) {
+  const t = s.week[0], part = t.requests / s.cap, fact = (label, n, more) => h('div', {}, h('span', { class: 'dim' }, label), h('b', {}, n), more && h('small', {}, more));
+  return h('article', { class: 'card stack' }, h('h2', {}, 'The relay today'),
+    h('div', { class: 'figures' }, fact('Requests', num(t.requests), `${part > 0 && part < 0.01 ? 'under 1' : Math.round(part * 100)}% of ${num(s.cap)} a day`), fact('Messages', num(t.send), `${some(t.req, 'friend request')} among them`),
+      fact('Updates shared', num(t.publish)), fact('Players sending', num(t.players)), fact('Data sent', size(t.bytes))),
+    h('meter', { min: 0, max: s.cap, high: s.cap * 0.7, optimum: 0, value: Math.min(t.requests, s.cap), 'aria-label': 'Requests today, of the day\'s allowance' }),
+    h('p', { class: 'dim' }, h('small', {}, 'Requests are every call to the relay, this page included; the count can run a little low. The Discord bot and the website use the same daily allowance and are not in this number.')),
+    h('div', {}, h('h3', {}, 'Messages and updates, the last 48 hours'), s.hours.length ? bars(s.hours) : h('p', { class: 'dim' }, 'Nothing sent.')),
+    h('div', {}, h('h3', {}, 'The last 7 days'), grid(['Day', 'Requests', 'Messages', 'Friend requests', 'Updates shared', 'Players sending', 'Data sent'], s.week.map((d) => [utcDay(d.day), num(d.requests), num(d.send), num(d.req), num(d.publish), num(d.players), size(d.bytes)]))));
+}
+function topCard(s) {
+  const tab = (label, on) => h('button', { type: 'button', 'aria-pressed': String(span7 === on), onclick: () => { if (span7 !== on) { span7 = on; show(); } } }, label);
+  return h('article', { class: 'card stack' }, h('div', { class: 'row apart' }, h('h2', {}, 'The 10 busiest players'), h('div', { class: 'seg', role: 'group', 'aria-label': 'Which days' }, tab('Today', false), tab('7 days', true))),
+    s.top.length ? grid(['', 'Player', 'Messages', 'Friend requests', 'Updates shared', 'Of all traffic', ''], s.top.map((p, i) => [String(i + 1), h('div', {}, h('b', {}, nameOf(p)), ' ', p.fresh && h('span', { class: 'chip' }, 'New'), p.standing !== 'good' && chip(p.standing, p.until)), num(p.send), num(p.req), num(p.publish), `${Math.round((p.send + p.publish) / Math.max(1, s.all) * 100)}%`, toTraffic(p)]))
+      : h('p', { class: 'dim' }, span7 ? 'Nobody has sent anything in the last 7 days.' : 'Nobody has sent anything today.'),
+    h('p', { class: 'dim' }, h('small', {}, 'By messages and updates shared together. Every player counts, new or not. Requests to the relay are not counted by player.')));
+}
 async function trafficPage() {
-  const wanted = one, rows = []; let r;
+  const s = await ask('stats', { days: span7 ? 7 : 1 }), wanted = one, rows = []; let r;
   do { r = await ask('traffic', { skip: rows.length }); rows.push(...r.players.filter((x) => !rows.some((y) => y.fp === x.fp))); } while (r.players.length && rows.length < Math.min(r.total, 100));
   near = r.near; drawNav();
   const extra = wanted ? (await ask('traffic', { fp: wanted })).players : [], rest = rows.filter((p) => p.fp !== wanted);
@@ -299,8 +319,9 @@ async function trafficPage() {
       t.days.length > 0 && h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Day', 'Messages', 'Friend requests', 'Updates shared'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, t.days.map((d) => h('tr', {}, [utcDay(d.day), d.send, d.req, d.publish].map((x) => h('td', {}, String(x)))))))),
       h('div', { class: 'row' }, left && [more.map((n) => press(`Allow ${n} a day`, set(p, n), { class: n === more[0] && p.open ? 'main' : null })), t.grant && press(`Back to ${t.usual}`, set(p, 0)), p.open && press('Leave it as it is', set(p))], toPlayer(p)));
   };
-  return [h('div', { class: 'stack' }, h('div', { class: 'row apart' }, h('p', { class: 'dim grow' }, `New players who came near their daily limit for messages. The relay can't read what they send, only count it. Days begin at midnight UTC. A new friend takes about six messages.`), press('Read again', show)),
-    extra.map(card), wanted && !extra.length && h('div', { class: 'card empty' }, 'That player is no longer on the relay.'), wanted && press('Show only the list', async () => { one = null; await show(); }),
+  return [h('div', { class: 'stack' }, h('div', { class: 'row apart' }, h('p', { class: 'dim grow' }, `The relay can't read what players send, only count it. Days begin at midnight UTC.`), press('Read again', show)),
+    extra.map(card), wanted && !extra.length && h('div', { class: 'card empty' }, 'That player is no longer on the relay.'), wanted && press('Close this player', async () => { one = null; await show(); }), relayCard(s), topCard(s),
+    h('div', { class: 'close part' }, h('h2', {}, 'New players near their limit'), h('p', { class: 'dim' }, 'Who came near the daily limit for messages of the first week. A new friend takes about six messages.')),
     !rest.length && !wanted && h('div', { class: 'card empty close' }, h('h2', {}, 'Nobody came near the limit'), h('p', { class: 'dim' }, 'In the last 14 days.')), rest.map(card))];
 }
 
