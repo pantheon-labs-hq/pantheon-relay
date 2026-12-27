@@ -10,6 +10,9 @@ import type { Env } from './env';
 
 export interface Note { t: 'mail' | 'feed' | 'notice', from?: string }
 
+/** Version tags held in memory; the others are read from storage when asked for. */
+const TAGS_KEPT = 20_000;
+
 export class Hub extends DurableObject<Env> {
   private vers = new Map<string, number>();
 
@@ -24,9 +27,13 @@ export class Hub extends DurableObject<Env> {
     const hit = this.vers.get(k);
     if (hit !== undefined) return hit;
     const row = this.ctx.storage.sql.exec<{ n: number }>('SELECT n FROM ver WHERE k = ?', k).toArray()[0];
-    const n = row ? row.n : 0;
+    if (!row) return 0;   // not remembered: only tags that exist take memory
+    this.keep(k, row.n);
+    return row.n;
+  }
+  private keep(k: string, n: number) {
     this.vers.set(k, n);
-    return n;
+    for (const oldest of this.vers.keys()) { if (this.vers.size <= TAGS_KEPT) break; this.vers.delete(oldest); }
   }
   // (Security review, 2026-12-25) Each change gives a new random tag, not the next number: a count told anyone who asked
   // how often a player had published or got mail. 0 stays "nothing yet". Readers only compare tags.
@@ -35,7 +42,7 @@ export class Hub extends DurableObject<Env> {
     let n = 0;
     while (!n || n === old) { crypto.getRandomValues(r); n = (r[0] & 0x1fffff) * 0x100000000 + r[1]; }
     this.ctx.storage.sql.exec('INSERT INTO ver (k, n) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET n = excluded.n', k, n);
-    this.vers.set(k, n);
+    this.keep(k, n);
     return n;
   }
 

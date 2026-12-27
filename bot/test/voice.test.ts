@@ -25,6 +25,8 @@ beforeEach(async () => {
     calls.push(c);
     const no = refuse(c);
     if (no) return Response.json({ code: 1 }, { status: no });
+    const user = /^\/users\/(\d+)$/.exec(c.path)?.[1];
+    if (user) return Response.json({ id: user, username: 'x', bot: user.startsWith('80') });
     const who = /\/members\/(\d+)$/.exec(c.path)?.[1];
     if (who && c.method === 'GET') return Response.json({ user: { id: who, username: 'somebody' }, roles: Object.values(people).find((p) => p.id === who)?.roles ?? [] });
     return c.method === 'DELETE' || c.method === 'PUT' ? new Response(null, { status: 204 }) : Response.json({ id: String(next++) });
@@ -87,6 +89,20 @@ test('a sign of life gives back the settings, and calls only for this server', a
   expect(await rows("SELECT v FROM state WHERE k = 'voice_pulse'")).toEqual([{ v: '0' }]);
   expect((await send('alert', { ...alertOf(), guild: '2' })).status).toBe(409);
   expect((await send('transcript', { call: '3', text: 'x', guild: '2' })).status).toBe(409);
+});
+
+test('only bot accounts count as the voice bot, and each is looked up once', async () => {
+  const kept = async () => (await rows("SELECT v FROM state WHERE k = 'voice_bots'"))[0]?.v, asked = () => calls.filter((c) => c.path.startsWith('/users/')).length;
+  await send('pulse', { bots: ['801', '106'], ready: true });
+  expect(await kept()).toBe('801');
+  await send('pulse', { bots: ['801', '802'], ready: true });
+  expect(await kept()).toBe('801 802');
+  const n = asked();
+  await send('pulse', { bots: ['801', '802'], ready: true });
+  expect(asked()).toBe(n);
+  refuse = () => 500;
+  expect((await send('pulse', { bots: ['803'], ready: true })).status).toBe(200);
+  expect(await kept()).toBe('');
 });
 
 test('nothing public is listened to, and no alert taken, before the privacy notice covers it', async () => {
