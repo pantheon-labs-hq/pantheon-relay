@@ -99,7 +99,8 @@ export class Hub extends DurableObject<Env> {
       // One for each browser: the tab opened last is the live one.
       for (const old of this.ctx.getWebSockets('b:' + browser)) { try { old.close(4000, 'opened in another tab'); } catch { /* */ } }
       const pair = new WebSocketPair();
-      this.ctx.acceptWebSocket(pair[1], ['w:' + fp, 'b:' + browser]);
+      // One that waits to be let in hears only that, and connects again after it.
+      this.ctx.acceptWebSocket(pair[1], req.headers.get('x-pnth-waits') ? ['b:' + browser] : ['w:' + fp, 'b:' + browser]);
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     // One socket per device: an older one for the same device is closed.

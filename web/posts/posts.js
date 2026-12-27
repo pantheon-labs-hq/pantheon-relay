@@ -5,7 +5,7 @@
 // Pantheon sealed the keys of their friends' posts for this one browser. It is kept in the browser's storage in a form
 // that no script can read out, and signing out deletes it. Opened posts are kept in memory only.
 // What it refuses: a part that isn't from the friend it says, or that the app's own checks (engine/) don't take.
-import { door, feed, needsNames, when } from './view.js';
+import { door, feed, needsNames, waiting, when } from './view.js';
 
 const $ = (id) => document.getElementById(id), X = window.PantheonSocialCrypto, V = window.PantheonEnvelope, P = window.PantheonPosts, C = window.PantheonSocialCodes;
 const PART_MAX = 2e6, ASK_MAX = 200, PAGES_MAX = 20, HIDDEN_MS = 5 * 60000;
@@ -41,13 +41,16 @@ const opened = new Map();      // a part's hash -> what was in it
 const s = { me: {}, names: null, open: new Set(), hidden: new Set(), known: new Map(), list: [], show: 'all', waiting: [], tab: 'friends', tabs: null };
 
 async function readBox() {
-  const o = await ask('me'), raw = C.fromB64u(o.box);
+  const o = await ask('me');
+  if (o.number) { box = null; say('', ''); $('page').className = 'one'; $('page').replaceChildren(waiting(o.number)); setTimeout(() => { if (key && !box) later(['box']); }, 11 * 60000); return; }
+  const raw = C.fromB64u(o.box), before = box;
   let text;
   try { text = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: new TextEncoder().encode(`pantheon/v1/browser|${o.id}`) }, key, raw.slice(12)); } catch { throw new Refused(401, { error: 'box' }); }
   const b = JSON.parse(new TextDecoder().decode(text));
   if (b.v !== 1 || !Array.isArray(b.friends)) throw new Refused(401, { error: 'box' });
   box = b; me = o.fp; s.me = b.me; s.hidden = new Set(b.hide); s.known = new Map(b.friends.map((f) => [f.id, f.name]));
   feeds = new Map(); opened.clear();   // the keys may be others: everything is opened anew
+  if (!before && line) { const w = line; line = null; clearInterval(beat); w.close(); connect(); }   // just let in: the line now also brings news
 }
 // Whose posts these are, with the keys held for each of their lists: { id, scopes: { list: keys } }.
 const owner = (fp) => (fp === me ? { id: box.me.id, scopes: box.mine } : box.friends.find((f) => f.fp === fp));
@@ -104,6 +107,7 @@ function refresh(what) {
         const now = wants; wants = new Set();
         try {
           if (now.has('box')) await readBox();
+          if (!box) continue;
           await look(now.has('box') || now.has('all') ? everyone() : [...now]);
         } catch (e) { for (const w of now) wants.add(w); throw e; }   // asked again when the line is back
         draw();
@@ -166,7 +170,7 @@ function connect(wait) {
   w.onopen = () => {
     clearInterval(beat); beat = setInterval(() => w.send('ping'), 50000);
     // What came before the line was open would be missed: one look at everything.
-    refresh(['all']).then(() => { if (line === w) { tries = 0; say('on', 'Live'); } }).catch(trouble);
+    refresh([box ? 'all' : 'box']).then(() => { if (line === w) { tries = 0; if (box) say('on', 'Live'); } }).catch(trouble);
   };
   w.onmessage = (e) => {
     let o; try { o = JSON.parse(e.data); } catch { return; }
@@ -225,7 +229,7 @@ async function start() {
     if (signedOut(e)) { leave(why || (e.code === 'box' ? 'This browser\'s key no longer fits. Make a new link in Pantheon.' : 'You were signed out.')); return; }
     $('page').textContent = e.message;
   }
-  $('out').hidden = false; say('', 'Connecting');
+  $('out').hidden = false; if (box) say('', 'Connecting');
   connect();
 }
 // A new link opened in a tab that already shows the page changes only the part after the #.
