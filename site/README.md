@@ -6,6 +6,7 @@ The pages on `pantheon-labs-hq.com`:
 | --- | --- |
 | `/` | What Pantheon is |
 | `/download` | The newest release, how to set it up, and how to check the file |
+| `/news` | New versions in a few lines, and the clips, newest first |
 | `/help` | About 80 answers with a search box |
 | `/builds`, `/rivens`, `/missions`, `/map`, `/goals`, `/overlay` | One page for each thing players look for, to be found by a search |
 | `/forma`, `/sell`, `/drops`, `/mastery`, `/resets`, `/eelog`, `/allowed` | Guides: questions players ask about the game itself, answered whether or not they use Pantheon |
@@ -43,7 +44,8 @@ Deploy: the `deploy-site` workflow, started by hand from `main`, waits for the o
 2. Compare the zip's size with the one on `/download`.
 3. Go through `bot/src/answers.ts`, which `/help` is made from.
 4. Look at the two pictures of the app: do they still look like it?
-5. Merge, then run `deploy-site`, and `deploy-bot` when an answer changed.
+5. Add the version to the top of `/news`: up to five lines, with the date and the link to the full notes.
+6. Merge, then run `deploy-site`, and `deploy-bot` when an answer changed.
 
 The download button needs nothing: it follows the newest release by itself.
 
