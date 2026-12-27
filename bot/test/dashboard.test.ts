@@ -402,3 +402,14 @@ test('the voice bot\'s settings: own words and the key stay out of every log', a
   await post('voice', { do: 'nokey' }, c);
   expect(await (await get('voice', c.Cookie)).json()).toMatchObject({ key: false });
 });
+
+test('only voice channels that players see can be picked for listening', async () => {
+  const c = { Cookie: await enter() }, picked = async () => (await (await get('voice', c.Cookie)).json<any>()).channels;
+  expect(await picked()).toEqual([]);
+  for (const id of ['24', '21', '999', '', undefined]) expect((await post('voice', { do: 'channel', id, on: true }, c)).status).toBe(400);
+  expect((await post('voice', { do: 'channel', id: '25', on: true }, c)).status).toBe(200);
+  expect(await picked()).toEqual(['25']);
+  await post('voice', { do: 'channel', id: '25', on: false }, c);
+  expect(await picked()).toEqual([]);
+  expect((await rows('SELECT what FROM changes ORDER BY id')).map((r) => r.what).slice(-2)).toEqual(['Voice: may listen in <#25>', 'Voice: no longer listens in <#25>']);
+});
