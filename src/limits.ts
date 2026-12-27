@@ -13,6 +13,10 @@ export const DEFAULT_LIMITS = {
   // everyone. Pantheon sends its reader lists every 6 hours and when a list changes.
   // feed_rows: parts one feed holds at a time (a slot's new version takes the place of the old one).
   acl: 200, acl_rows: 6000, refuse: 3000, feed_store_bytes: 200 * 1024 * 1024, feed_rows: 2000,
+  // The posts page: browsers a player may have signed in, links made and sealed boxes sent a day (src/posts).
+  browsers: 5, browser: 20, browser_box: 200,
+  // Public posts: written a day, kept at a time, and pages of 25 read and players hidden a day (src/routes/public.ts).
+  public_day: 5, public_kept: 20, public_read: 300, public_hide: 100,
   // Map tiles: uploads from one network a day, from everyone a day (0 turns them off), and PCs kept for each tileset.
   tiles_net: 20, tiles_day: 5000, tiles_set: 200,
   // Error reports: from one network a day, kinds not seen before from one network a day, errors from everyone a day (0 turns them off), and kinds kept in all.

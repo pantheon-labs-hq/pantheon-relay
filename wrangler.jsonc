@@ -10,10 +10,11 @@
   // and one public address is easier to watch).
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [ { "pattern": "relay.pantheon-labs-hq.com", "custom_domain": true }, { "pattern": "mod.pantheon-labs-hq.com", "custom_domain": true } ],
-  // The moderation page's files (mod/). The Worker runs first for every request, so they are served on that page's own
-  // address only (src/mod), with its headers.
-  "assets": { "directory": "./mod", "binding": "ASSETS", "run_worker_first": true },
+  "routes": [ { "pattern": "relay.pantheon-labs-hq.com", "custom_domain": true }, { "pattern": "mod.pantheon-labs-hq.com", "custom_domain": true },
+    { "pattern": "posts.pantheon-labs-hq.com", "custom_domain": true } ],
+  // The files of the moderation page (web/mod/) and the posts page (web/posts/). The Worker runs first for every request,
+  // so each page's files are served on its own address only (src/http.ts, pageFile), with its headers.
+  "assets": { "directory": "./web", "binding": "ASSETS", "run_worker_first": true },
   // (Moderation, 2026-12-22) Workers Logs keep the relay's own lines (console.error for an unexpected error, which
   // carries no IP address or header) for 7 days. Invocation logs are off: they would keep each request's headers,
   // and so the player's IP address (cf-connecting-ip), for 7 days. Cloudflare's docs, Workers Logs.
@@ -45,6 +46,12 @@
     // The one GitHub workflow that may read players' map tiles, to merge them once a week (src/github.ts): the repository's id,
     // then its workflow file and branch. Empty: none may.
     "TILES_READER": "1475327928 pantheon-labs-hq/pantheon/.github/workflows/tiles.yml@refs/heads/master",
+    // The posts page's address (src/posts), where players read friends' posts in a browser. Empty: there is no page, and
+    // Pantheon doesn't offer it.
+    "POSTS_ORIGIN": "https://posts.pantheon-labs-hq.com",
+    // "on": players may write posts that every signed-in player can read (src/routes/public.ts). Turned on only on the
+    // owner's word: these are the only words of players that the relay itself can read.
+    "PUBLIC_POSTS": "",
     // The day the terms and privacy pages (/terms, /privacy; src/pages/text.ts) are published, YYYY-MM-DD. Empty: both
     // answer 404 and /v1/info says terms null. Setting it and deploying is publishing them: on the owner's word only.
     "TERMS_DATE": "2026-12-27",
