@@ -1,10 +1,11 @@
 // Difficult cases: /case opens a post in the staff's cases forum with what was done about the person before, so that the
 // staff can decide together. A button closes it with the outcome.
-import { DAY, type Env, type Interaction } from '../env';
+import { DAY, MINUTE, type Env, type Interaction } from '../env';
 import { call, post, say } from '../discord';
 import { card, FIGURE } from '../look';
 import { history, log, type Ask } from '../moderation';
 import { HELPER, MODERATOR, rank, refusal } from '../roles';
+import { exists } from '../tickets/rooms';
 import { noticed } from './area';
 
 /** Closing asks for the outcome in a small form. */
@@ -21,10 +22,18 @@ export async function openCase(env: Env, a: Ask): Promise<string> {
   const no = refusal(env, { id: a.me.id, rank: a.rank }, them);
   if (no) return `${no} For anything about a staff member, write to an Admin.`;
   const now = await env.DB.prepare('SELECT thread_id FROM open_cases WHERE user_id = ? AND closed IS NULL').bind(them.id).first<{ thread_id: string }>();
-  if (now) return `There is an open case about them: <#${now.thread_id}>`;
+  if (now?.thread_id) {
+    if (await exists(env, now.thread_id)) return `There is an open case about them: <#${now.thread_id}>`;
+    await env.DB.prepare('DELETE FROM open_cases WHERE thread_id = ?').bind(now.thread_id).run();   // somebody deleted the post by hand
+  }
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM open_cases WHERE staff_id = ? AND at > ?').bind(a.me.id, a.now - DAY).first<{ n: number }>();
   if (n!.n >= CASES_A_DAY) return `You have opened ${CASES_A_DAY} cases in the last 24 hours, which is my limit.`;
-  const thread = await call<{ id: string }>(env, 'POST', `/channels/${env.CH_CASES}/threads`, {
+  // Written down before the post is made, so that two of the staff at once make one post. A row without a post that is older than a minute was cut off.
+  await env.DB.prepare("DELETE FROM open_cases WHERE thread_id = '' AND at < ?").bind(a.now - MINUTE).run();
+  const row = await env.DB.prepare("INSERT INTO open_cases (thread_id, user_id, staff_id, at) SELECT '', ?1, ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM open_cases WHERE user_id = ?1 AND closed IS NULL) RETURNING id").bind(them.id, a.me.id, a.now).first<{ id: number }>();
+  if (!row) return 'Somebody else is opening a case about them right now. Look in the cases forum.';
+  const drop = async (e: unknown): Promise<never> => { await env.DB.prepare('DELETE FROM open_cases WHERE id = ?').bind(row.id).run(); throw e; };
+  const thread = await (async () => call<{ id: string }>(env, 'POST', `/channels/${env.CH_CASES}/threads`, {
     name: `About ${them.name}`.slice(0, 100), applied_tags: await tagged(env, 'Open'),
     message: {
       embeds: [
@@ -33,8 +42,8 @@ export async function openCase(env: Env, a: Ask): Promise<string> {
       ],
       components: CLOSE, allowed_mentions: { parse: [] }
     }
-  });
-  await env.DB.prepare('INSERT INTO open_cases (thread_id, user_id, staff_id, at) VALUES (?, ?, ?, ?)').bind(thread.id, them.id, a.me.id, a.now).run();
+  }))().catch(drop);
+  await env.DB.prepare('UPDATE open_cases SET thread_id = ? WHERE id = ?').bind(thread.id, row.id).run();
   return `Opened <#${thread.id}>. Write there what else matters, and decide together.`;
 }
 

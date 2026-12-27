@@ -1,9 +1,10 @@
 // Keeps the staff's handbook on the server: one card for each section of staff_docs, in the channel for its level, changed
 // in place when its words change, and taken away with its section. The words are only in the database, never here.
 import type { Env } from '../env';
-import { call, DiscordError, post } from '../discord';
+import { call, clearNo, DiscordError, enough, post } from '../discord';
 import { card, FIGURE } from '../look';
 import { ADMIN, HELPER, MODERATOR } from '../roles';
+import { failed } from '../metrics';
 import { getState, setState } from '../state';
 import { GUIDE } from './docs';
 
@@ -29,23 +30,31 @@ export async function guides(env: Env): Promise<void> {
     await there(call(env, 'DELETE', path(channel, message)));
     await env.DB.prepare('DELETE FROM state WHERE k = ?').bind(k).run();
   }
-  // Below them all stands the way to the parts for one's own role: taken away before a new section, and put back after the last.
+  // Below them all stands the way to the parts for one's own role: taken away after a new section, and put back after the last.
   const BUTTON = 'handbook_button';
   const takeButton = async () => {
     const [at, id] = (await getState(env, BUTTON))?.split(' ') ?? [];
     if (id) { await there(call(env, 'DELETE', path(at, id))); await env.DB.prepare('DELETE FROM state WHERE k = ?').bind(BUTTON).run(); }
   };
   for (const d of results) {
+    if (enough(env)) return;
     const channel = channelFor(env, d.level);
     if (!channel) continue;
     const key = `handbook:${d.id}`, now = await print(d), [was, , message] = (await getState(env, key))?.split(' ') ?? [];
     if (was === now) continue;
-    if (!left--) return;
+    if (left <= 0) return;
     const embeds = [card(`${FIGURE.scales} ${d.title}`, d.text)];
     // A card somebody deleted by hand comes back when its words change.
-    const kept = message && await there(call(env, 'PATCH', path(channel, message), { embeds }));
-    if (!kept && channel === env.CH_GUIDE_HELPER) await takeButton();
-    await setState(env, key, `${now} ${channel} ${kept ? message : (await post(env, channel, { embeds })).id}`);
+    try {
+      const kept = message && await there(call(env, 'PATCH', path(channel, message), { embeds }));
+      await setState(env, key, `${now} ${channel} ${kept ? message : (await post(env, channel, { embeds })).id}`);
+      if (!kept && channel === env.CH_GUIDE_HELPER) await takeButton();
+      left--;
+    } catch (e) {
+      // One card that Discord doesn't take must not stop the ones after it.
+      if (!clearNo(e) || e.status === 429) throw e;
+      await failed(env, 'handbook card', e);
+    }
   }
   const at = (await getState(env, BUTTON))?.split(' ')[0];
   if (results.length && at === env.CH_GUIDE_HELPER) return;

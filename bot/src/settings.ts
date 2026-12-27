@@ -74,7 +74,7 @@ export async function withSettings(env: Env): Promise<Env> {
     else if (has(SWITCHES, k)) { if (v === '0') off.add(k); }
     else if ((has(CHANNELS, k) || has(ROLES, k)) && /^\d{1,20}$/.test(v)) ids[k as IdName] = v;
   }
-  return { ...env, ...ids, set: { limits, off } };
+  return { ...env, ...ids, set: { limits, off }, spent: 0 };
 }
 
 // ---- Checking a change ----
