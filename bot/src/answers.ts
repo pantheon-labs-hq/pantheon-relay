@@ -39,6 +39,7 @@ It never clicks, types or reads the game's memory.`, README),
   a('smartscreen', 'Windows, a browser or an antivirus warns about it or blocks it; is it safe or a virus',
     'Windows warns me about Pantheon. Is it a virus?', 'smartscreen, windows protected your pc, unknown publisher, malware, antivirus, defender, trojan, is it safe to run, blocked, unsafe, security warning, unsigned, false positive, flagged',
     `Windows warns on the first start because Pantheon is plain scripts, not a signed program. In SmartScreen choose **More info**, then **Run anyway**.
+No **Run anyway**? Windows 11's Smart App Control blocks downloaded scripts. Delete the extracted folder, tick **Unblock** in the zip's **Properties**, and extract it again.
 To check that your zip is the real one, compare its SHA-256 code with the checksum file beside it on the release page. The install page shows the command. If the codes differ, don't use the zip.
 Later, **Settings > About Pantheon > Check Pantheon's files** lists anything missing or changed.`, INSTALL),
   a('systems', 'Which computers, phones and operating systems it runs on: Windows, Linux, Steam Deck, Mac, Android, iPhone, Chromebook',
@@ -88,16 +89,16 @@ To pin it: open Start, find Pantheon, right-click it, then **More > Pin to taskb
     `Partly. What you own, your builds and your missions are kept on your PC. The first start needs the internet to download the game data, and what is on in the game now (Kairos) needs it too. If a download fails, Pantheon keeps using the data it already has.`, SECURITY),
 
   // Something is wrong
-  a('helper', '"Helper not connected"; the black console window was closed',
+  a('helper', '"Helper not connected"; Pantheon was quit or stopped',
     'The page says "Helper not connected"', 'helper disconnected, helper not running, lost connection to helper, console window closed, black window closed',
-    'The helper was closed. Start Pantheon again with **Start-Pantheon.cmd**.', TROUBLE),
+    'Pantheon was quit or stopped. Start Pantheon again with **Start-Pantheon.cmd**.', TROUBLE),
   a('nostart', "Pantheon won't start or open, a window flashes and disappears, \"port in use\"",
     "Pantheon won't start", 'does not open, nothing happens, crash on start, not launching, port in use, 47811, cannot start, stuck, wont open, doesnt load, blank, failed to start, start error, wont open, open it',
     `Try these in order:
 1. Extract the whole zip first. Don't start Pantheon from inside the zip.
-2. Tick **Unblock** in the zip's **Properties** before you extract it.
+2. Tick **Unblock** in the zip's **Properties** before you extract it. If Windows blocked the start with no **Run anyway**, do this and extract it again.
 3. Double-click **Start-Pantheon.cmd** in the extracted folder.
-4. If the console says **Port in use**, another program uses port 47811. Close it, or set \`PANTHEON_PORT\` to another number before starting.
+4. If Pantheon says that its **port is in use**, another program uses port 47811. Restarting the PC usually helps. Or close that program, or set \`PANTHEON_PORT\` to another number before starting.
 Still stuck? Use **/report** and say what you see.`, TROUBLE),
   a('browser', 'It opens in the web browser instead of its own window',
     'Pantheon opens in my browser, not in its own window', 'opens in chrome, opens in edge, webview2, webview, own window, web page instead of app, separate window missing',
