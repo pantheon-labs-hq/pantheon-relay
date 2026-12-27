@@ -45,6 +45,7 @@ button:disabled{opacity:.5;cursor:default}
 .comment{display:flex;gap:10px}.comment+.comment{margin-top:10px}
 .comment>div{min-width:0}
 .side{align-self:start;position:sticky;top:84px}
+.number{font-size:2.6rem;font-weight:700;letter-spacing:.18em;text-align:center;color:var(--bright)}
 .empty{padding:40px 16px;text-align:center}
 .steps{display:grid;gap:8px;padding-left:20px;list-style:decimal}
 @media(max-width:900px){main{display:block;max-width:680px;padding-inline:12px}.side{position:static;margin-top:20px}header{padding-inline:14px}}

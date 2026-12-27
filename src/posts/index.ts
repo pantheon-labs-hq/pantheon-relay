@@ -2,7 +2,7 @@
 // (web/posts/). It has nothing of the players' API, and the players' address has nothing of this one.
 //   POST /v1/posts/<step>, JSON, from the page itself only:
 //     join { code }     the link from Pantheon: signs this browser in
-//     me                the sealed box for this browser, and whose it is
+//     me                the sealed box for this browser, and whose it is; { number } until the player has let it in
 //     feeds { have }    which friends' feeds changed, as POST /v1/feeds
 //     more { of, after } the next page of one feed
 //     blob { hash }     a part over 4 KB
@@ -43,14 +43,16 @@ async function answer(env: Env, req: Request, url: URL, ctx: ExecutionContext, n
   const c: Ctx = { env, req, url, now, body, ctx, json: () => (parsed ??= parseJson(body)) };
   if (step === 'join') return json({ ok: true }, 200, { 'set-cookie': await join(c) });
   const me = await whoReads(c);
+  if (step === 'signout') { await endBrowsers(env, me.fp, [me.id]); return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) }); }
+  if (step === 'me' && !me.box) return json({ number: me.number });
+  if (!live && !me.box) fail(403, 'waiting', 'Let this browser in from Pantheon first.');
   if (step === 'me') return json({ id: me.id, fp: me.fp, box: me.box, now }, 200, { 'set-cookie': again(c) });
   if (step === 'feeds') return json({ feeds: await feedsFor(c, me.fp, c.json().have) });
   if (step === 'more') return json(await feedAfter(c, me.fp, c.json().of, c.json().after));
   if (step === 'blob') return feedBlob(c, me.fp, c.json().hash);
-  if (step === 'signout') { await endBrowsers(env, me.fp, [me.id]); return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) }); }
   if (live) {
     if (req.headers.get('upgrade') !== 'websocket') fail(426, 'upgrade', 'This is a WebSocket.');
-    return hubFor(env, me.fp).fetch(new Request('https://hub/live', { headers: { upgrade: 'websocket', 'x-pnth-fp': me.fp, 'x-pnth-browser': me.id } }));
+    return hubFor(env, me.fp).fetch(new Request('https://hub/live', { headers: { upgrade: 'websocket', 'x-pnth-fp': me.fp, 'x-pnth-browser': me.id, ...(me.box ? {} : { 'x-pnth-waits': '1' }) } }));
   }
   return fail(404, 'not_found', 'No such step.');
 }

@@ -98,6 +98,12 @@ export function feed(s, on) {
     h('p', { class: 'dim' }, 'On a shared computer, sign out when you are done.'))];
 }
 
+// Waiting for the player's yes in Pantheon.
+export function waiting(number) {
+  return h('div', { class: 'card stack' }, h('h2', {}, 'One more step, in Pantheon'), h('p', {}, 'Pantheon on your PC now asks whether to let this browser in. Check that it shows the same number:'),
+    h('p', { class: 'number' }, number), h('p', { class: 'dim' }, 'Then press "Yes, let it in" there. This page goes on by itself.'));
+}
+
 // Not signed in. why: what happened, if something did.
 export function door(why) {
   return h('div', { class: 'card stack' }, h('h2', {}, 'See your friends\' posts'), why ? h('p', { class: 'note', role: 'status' }, why) : null,

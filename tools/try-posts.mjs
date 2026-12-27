@@ -47,11 +47,12 @@ export async function sealBox(me, friends, k, id, hide = []) {
   const iv = randomBytes(12), key = await webcrypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt']);
   return b64(Buffer.concat([iv, Buffer.from(await webcrypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: Buffer.from(`pantheon/v1/browser|${id}`) }, key, Buffer.from(JSON.stringify(box))))]));
 }
-/** The link that Pantheon would show, for one more browser of this player. */
+/** The link that Pantheon would show, for one more browser of this player. letIn: the player's yes, once it is open. */
 export async function link(me, friends, hide) {
   const id = b64(randomBytes(16)), code = b64(randomBytes(32)), k = randomBytes(32);
-  const { url } = await api(me, 'POST', '/v1/browsers', { id, code: sha(code), box: await sealBox(me, friends, k, id, hide) });
-  return { id, k, url: `${url}#${code}.${b64(k)}` };
+  const { url } = await api(me, 'POST', '/v1/browsers', { id, code: sha(code) });
+  const opened = async () => (await api(me, 'GET', '/v1/browsers')).browsers.find((b) => b.id === id);
+  return { id, k, url: `${url}#${code}.${b64(k)}`, opened, letIn: async () => api(me, 'POST', '/v1/browsers', { id, box: await sealBox(me, friends, k, id, hide) }) };
 }
 export const stop = () => mf.dispose();
 
@@ -68,6 +69,8 @@ export async function example() {
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { me, friends, sol } = await example();
-  console.log(`Made-up players, no real relay. Open this once, within 10 minutes:\n${(await link(me, friends, [sol])).url}`);
+  const l = await link(me, friends, [sol]);
+  console.log(`Made-up players, no real relay. Open this once, within 10 minutes (it is let in after 5 seconds):\n${l.url}`);
+  const look = setInterval(async () => { if (await l.opened()) { clearInterval(look); setTimeout(l.letIn, 5000); } }, 1000);
   setInterval(async () => { await post(friends[0], `Example: posted at ${new Date().toLocaleTimeString()}.`, 'other'); await send(friends[0]); }, 30000);
 }

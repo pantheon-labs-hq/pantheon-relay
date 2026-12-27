@@ -20,14 +20,16 @@ async function hit(step: string, body: unknown = {}, o: { cookie?: string, now?:
 const box = () => b64u(randomBytes(200));
 const cookieOf = (r: Response) => r.headers.get('set-cookie')!.split(';')[0];
 async function link(p: Player, now = T0) {
-  const id = newId(), code = b64u(randomBytes(32)), sealed = box();
-  const r = await call('POST', '/v1/browsers', { as: p, now, body: { id, code: hex(await sha256(utf8(code))), box: sealed } });
-  return { r, id, code, sealed };
+  const id = newId(), code = b64u(randomBytes(32));
+  const r = await call('POST', '/v1/browsers', { as: p, now, body: { id, code: hex(await sha256(utf8(code))) } });
+  return { r, id, code };
 }
 async function browser(p: Player, now = T0) {
   const l = await link(p, now), r = await hit('join', { code: l.code }, { now });
   if (r.status !== 200) throw new Error(await r.text());
-  return { ...l, cookie: cookieOf(r) };
+  const sealed = box(), yes = await call('POST', '/v1/browsers', { as: p, now, body: { id: l.id, box: sealed } });
+  if (yes.status !== 200) throw new Error(await yes.text());
+  return { ...l, sealed, cookie: cookieOf(r) };
 }
 const alive = async (b: { cookie: string }, now = T0) => (await hit('me', {}, { cookie: b.cookie, now })).status === 200;
 // from publishes a part in a scope that these players may read.
@@ -97,9 +99,29 @@ describe('signing in', () => {
     expect(cookie).toMatch(/^__Host-posts=[\w-]{43}; Path=\/; Max-Age=2592000; Secure; HttpOnly; SameSite=Strict$/);
     const row = JSON.stringify(await E.DB.prepare('SELECT * FROM browsers WHERE id = ?').bind(l.id).first());
     expect(row).not.toContain(l.code); expect(row).not.toContain(cookie.slice(13, 56));
-    expect(await j(await hit('me', {}, { cookie: cookie.split(';')[0] }))).toMatchObject({ id: l.id, fp: a.fp, box: l.sealed });
+    expect(await j(await hit('me', {}, { cookie: cookie.split(';')[0] }))).toEqual({ number: expect.stringMatching(/^\d{4}$/) });
     const late = await link(a);
     expect((await hit('join', { code: late.code }, { now: T0 + 10 * MIN })).status).toBe(401);
+  });
+  it('whoever opened the link gets nothing until the player lets that browser in', async () => {
+    const a = await ready('Ana'), z = await ready('Zed'), f = await ready('Fen'), scope = newId(), l = await link(a), sealed = box();
+    await publish(f, scope, [a]);
+    const yes = (as: Player, now = T0) => call('POST', '/v1/browsers', { as, now, body: { id: l.id, box: sealed } });
+    expect((await yes(a)).status).toBe(404);   // nobody has opened it yet
+    const r = await hit('join', { code: l.code }, { headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' } }), b = { cookie: cookieOf(r) };
+    const { number } = await j<O>(await hit('me', {}, b)), w = await listen(b);
+    expect((await j<{ browsers: O[] }>(await call('GET', '/v1/browsers', { as: a }))).browsers).toEqual([{ id: l.id, about: 'Chrome on Android', made: T0, seen: T0, used: false, number, exp: T0 + 10 * MIN }]);
+    for (const [s, body] of [['feeds', { have: { [f.fp]: '' } }], ['more', { of: f.fp, after: '0.x' }], ['blob', { hash: '0'.repeat(64) }]] as const) expect((await hit(s, body, b)).status, s).toBe(403);
+    await publish(f, scope, [a]);
+    await new Promise(r => setTimeout(r, 50));
+    expect(w.got).toEqual([]);   // not even that a friend posted
+    expect((await yes(z)).status).toBe(404);
+    expect((await yes(a)).status).toBe(200);
+    expect(await until(() => w.got.length > 0)).toBe(true);
+    expect(await j(await hit('me', {}, b))).toMatchObject({ id: l.id, fp: a.fp, box: sealed });
+    expect((await j<{ browsers: O[] }>(await call('GET', '/v1/browsers', { as: a }))).browsers[0]).toEqual({ id: l.id, about: 'Chrome on Android', made: T0, seen: T0, used: true, exp: T0 + 30 * DAYMS });
+    const late = await link(a), c = { cookie: cookieOf(await hit('join', { code: late.code })) };
+    expect((await hit('me', {}, { ...c, now: T0 + 10 * MIN })).status).toBe(401);
   });
   it('is not a relay session, and a relay session is not one', async () => {
     const a = await ready('Ana'), b = await browser(a);
@@ -114,7 +136,7 @@ describe('signing in', () => {
     expect((await link(a)).r.status).toBe(409);
     const list = (await j<{ browsers: O[] }>(await call('GET', '/v1/browsers', { as: a }))).browsers;
     expect(list.map(x => x.id).sort()).toEqual(five.map(x => x.id).sort());
-    expect(list[0]).toEqual({ id: expect.any(String), made: T0, seen: T0, used: true, exp: T0 + 30 * DAYMS });
+    expect(list[0]).toEqual({ id: expect.any(String), about: 'A browser', made: T0, seen: T0, used: true, exp: T0 + 30 * DAYMS });
     expect(await j(await call('POST', '/v1/browsers', { as: z, body: { end: [five[0].id] } }))).toEqual({ ended: 0 });
     expect(await j(await call('POST', '/v1/browsers', { as: a, body: { end: [five[0].id] } }))).toEqual({ ended: 1 });
     expect(await alive(five[0])).toBe(false); expect(await alive(five[1])).toBe(true);
@@ -201,7 +223,7 @@ describe('what signs it out', () => {
   });
   it('signing out everywhere, and being forgotten', async () => {
     const a = await ready('Ana'), b = await browser(a);
-    expect((await j<O>(await call('GET', '/v1/export', { as: a }))).browsers).toEqual([{ id: b.id, dev: a.devs[0].pub, made: T0, seen: T0, exp: T0 + 30 * DAYMS }]);
+    expect((await j<O>(await call('GET', '/v1/export', { as: a }))).browsers).toEqual([{ id: b.id, about: 'A browser', dev: a.devs[0].pub, made: T0, seen: T0, exp: T0 + 30 * DAYMS }]);
     await call('POST', '/v1/session', { as: a, token: null, body: { all: true } });
     expect(await alive(b)).toBe(false);
     const z = await ready('Zed'), c = await browser(z);

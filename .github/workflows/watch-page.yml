@@ -1,0 +1,20 @@
+# Compares the live posts page with this repository every hour (tools/check-page.mjs). It holds no secret. A failed run means
+# that the page players get is not one from here: GitHub mails the owner. Off until the repository variable WATCH_POSTS is
+# "on", because the page has to be online first.
+name: watch-page
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: vars.WATCH_POSTS == 'on' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: node tools/check-page.mjs

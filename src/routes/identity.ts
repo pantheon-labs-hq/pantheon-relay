@@ -254,7 +254,7 @@ export async function getExport(c: Ctx) {
     devices: await all('SELECT dev, added, removed FROM devices WHERE fp = ?'),
     boxes: await all('SELECT box_pub, until FROM boxes WHERE fp = ?'),
     sessions: await all('SELECT dev, made, exp FROM sessions WHERE fp = ?'),
-    browsers: await all('SELECT id, dev, made, seen, exp FROM browsers WHERE fp = ?'),
+    browsers: await all('SELECT id, about, dev, made, seen, exp FROM browsers WHERE fp = ?'),
     names: await all('SELECT name, since FROM names WHERE fp = ?'),
     mailToMe: await all('SELECT id, from_fp, rt, exp, size, is_req, filtered, sys FROM mail WHERE to_fp = ?'),
     mailFromMe: await all('SELECT to_fp, id, rt, size FROM mail WHERE from_fp = ?'),

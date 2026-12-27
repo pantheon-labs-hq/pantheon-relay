@@ -98,7 +98,7 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `GET /v1/export` | session | everything the relay holds for my key (once a day) |
 | `POST /v1/forget` | device | delete everything for my key (refused during cooling-off) |
 | `GET /v1/log/head`, `GET /v1/log?after=` | none | the transparency log |
-| `GET /v1/browsers`, `POST /v1/browsers` | session | the browsers that may read posts: list them; `{ id, code, box }` lets one in, `{ id, box }` sends a newer box, `{ end: [id] }` or `{ end: "all" }` signs out (The posts page, below) |
+| `GET /v1/browsers`, `POST /v1/browsers` | session | the browsers that may read posts: list them; `{ id, code }` makes a link, `{ id, box }` lets the browser that opened it in and later sends a newer box, `{ end: [id] }` or `{ end: "all" }` signs out (The posts page, below) |
 | `POST /v1/tiles` | a tag | `{ v: 1, tag, set, tiles }`: a PC's best version of each map tile of one tileset, in place of its last one; no identity. Refused (403) while the privacy page is not published or `tiles_day` is 0; `{ kept: 0, full: true }` when the tileset has enough |
 | `POST /v1/tiles/forget` | a tag | `{ list: [{ set, tag }] }`: the PC's own tiles go |
 | `POST /v1/errors` | none | `{ v: 1, app, win, errors }`: what went wrong in a Pantheon, up to 20 kinds; no identity and no tag. Cleaned of names, paths and ids again here, then only counted by kind; new kinds have a limit of their own a day (`errors_new`). Refused (403) while the privacy page is not published or `errors_day` is 0 |
@@ -201,10 +201,11 @@ Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, an
 the same Worker on an address of its own (`POSTS_ORIGIN`; empty: there is no such page). Its files are in `web/posts/`, its
 routes (`/v1/posts/<step>`) in `src/posts/`. `npm run posts` runs it on your PC with made-up players.
 
-**Signing in.** Only from Pantheon, and there is no password. Pantheon sends the relay the SHA-256 of a code and a sealed box
+**Signing in.** Only from Pantheon, and there is no password. Pantheon sends the relay the SHA-256 of a code
 (`POST /v1/browsers`), and makes the link `https://posts.pantheon-labs-hq.com/#<code>.<key>`. The page trades the code, once and
 within 10 minutes, for a cookie, and keeps the key in the browser in a form no script can read out. What stands after the `#`
-isn't part of any request, so the relay never sees the key.
+isn't part of any request, so the relay never sees the key. The browser then shows a number and waits: only when the player
+has compared it in Pantheon and said yes does Pantheon send the sealed box, and until then the relay answers it nothing.
 
 **What such a browser can do.** Read the feeds the player may read, and nothing else: no sending, no publishing, no mail, no
 devices. The relay checks the sign-in anew for every request. The box holds only the keys to parts named "posts", so the
@@ -214,7 +215,9 @@ other parts of a feed stay sealed to it. Pantheon sends a newer box when friends
 without a visit.
 
 **What it doesn't protect from.** The page's script comes from this relay, so somebody who can change what the relay serves can
-read what the page opens. Pantheon itself doesn't have that weakness. The strict content policy keeps every other script out.
+read what the page opens. Pantheon itself doesn't have that weakness. The strict content policy keeps every other script out,
+and `watch-page` compares the live page with this repository every hour from GitHub's machines (`tools/check-page.mjs`), so a
+change made only at Cloudflare is noticed. After the first deploy, set the repository variable `WATCH_POSTS` to `on`.
 
 **The app's code in it.** `web/posts/engine/` holds copies of the app's own files for opening and checking posts, made by
 `node tools/copy-engine.mjs <the app's folder>`; the tests check that nobody edits them here. `names.json` has the game's item
