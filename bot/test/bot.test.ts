@@ -39,6 +39,7 @@ beforeEach(async () => {
   guild = { premium_tier: 0, features: [], icon: 'today', splash: null, banner: null, roles: [{ id: '12' }, { id: '11', unicode_emoji: 'x' }], stickers: [] };
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === 'https://github.com/pantheon-labs-hq/pantheon/releases/latest') return new Response(null, { status: 302, headers: { Location: `https://github.com/pantheon-labs-hq/pantheon/releases/tag/${release.tag}` } });
+    if (url.includes('/releases?per_page=')) return Response.json([]);   // src/downloads.ts has its own tests
     if (url.startsWith('https://api.github.com')) { expect(url).toMatch(new RegExp(`/releases/tags/${release.tag}$`)); return Response.json({ body: release.body, published_at: '2026-02-01T00:00:00Z' }, { status: apiOk ? 200 : 403 }); }
     if (url === env.RELAY_INFO) return Response.json({ termsVersion: noticeVersion }, { status: relayOk ? 200 : 503 });
     const h = new Headers(init.headers), path = url.replace('https://discord.com/api/v10', '');

@@ -122,3 +122,4 @@ dialog::backdrop{background:#0009}
 dialog .row{margin-top:18px}
 @media(max-width:760px){#open table{min-width:560px}#write{grid-template-columns:1fr}.group{grid-template-columns:1fr}.tiles{grid-template-columns:1fr 1fr}header,nav,main{padding-inline:14px}.split{grid-template-columns:1fr}.list{max-height:40vh}.set.wide{flex-direction:column;align-items:stretch}.set select{width:100%}.set.wide .act{flex:auto;flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.whole{white-space:nowrap}
