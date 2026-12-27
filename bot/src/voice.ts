@@ -12,6 +12,7 @@ import { log, moderate, why, type Ask } from './moderation';
 import { HELPER, MODERATOR, rank } from './roles';
 import { getState, setState } from './state';
 import { newCode, sha } from './signin';
+import { keepLibrary, LARGEST_LIBRARY, libraryId, readLibrary } from './library';
 import { keepSummary, keepTranscript, openCalls } from './tickets/calls';
 import * as meetings from './staff/meetings';
 import { plain, readMinutes, readSummary } from './notes';
@@ -87,9 +88,10 @@ async function pulse(env: Env, b: Body, here: boolean, now: number): Promise<Res
     await setState(env, 'voice_pulse', String(ready ? now : 0));
     await setState(env, 'voice_bots', (Array.isArray(b.bots) ? b.bots : []).filter(isId).slice(0, 2).join(' '));
   }
-  if (!here) return reply({ controls: await controls(env), calls: [], public: true });   // there the PC's own list counts
+  const library = await libraryId(env);
+  if (!here) return reply({ controls: await controls(env), calls: [], public: true, library });   // there the PC's own list counts
   const open = await covered(env);
-  return reply({ controls: await controls(env), calls: [...await openCalls(env), ...await meetings.openMeetings(env)], public: open, channels: open ? await channels(env) : [] });
+  return reply({ controls: await controls(env), calls: [...await openCalls(env), ...await meetings.openMeetings(env)], public: open, channels: open ? await channels(env) : [], library });
 }
 
 interface Alert { id: string; kind: string; urgent: boolean; checked: boolean; title: string; note: string; user: string; lines: { name: string, text: string, flagged: boolean }[]; room?: string }
@@ -135,7 +137,7 @@ export const practiceAlert = (env: Env, me: string, now: number): Promise<Respon
   lines: [{ name: 'Example One', text: 'I think we should wait for the others.', flagged: false }, { name: 'Example Two', text: '(an insult would stand here)', flagged: true }, { name: 'Example One', text: 'Let us just play.', flagged: false }]
 }, now, true);
 
-const LARGEST: Record<string, number> = { pulse: 4_000, alert: 80_000, more: 80_000, transcript: 2_500_000, summary: 40_000 };
+const LARGEST: Record<string, number> = { pulse: 4_000, alert: 80_000, more: 80_000, transcript: 2_500_000, summary: 40_000, library: LARGEST_LIBRARY };
 /** POST /voice/<path>, from the voice bot only. */
 export async function voice(req: Request, env: Env, path: string, now: number): Promise<Response> {
   const most = Object.hasOwn(LARGEST, path) ? LARGEST[path] : 0;
@@ -150,6 +152,12 @@ export async function voice(req: Request, env: Env, path: string, now: number): 
     // On another server, where the owner tries the voice bot, it gets its settings here, but nothing said there comes in.
     const here = b.guild === env.GUILD_ID;
     if (path === 'pulse') return await pulse(env, b, here, now);
+    if (path === 'library') {   // the same program and the same lists, whatever server it is on
+      const l = readLibrary(b.library, Object.keys(KINDS), now);
+      if (!l) return no('Not understood.', 400);
+      await keepLibrary(env, l);
+      return reply({ ok: true });
+    }
     if (!here) return no('That is another server.', 409);
     if (path === 'transcript' || path === 'summary') {
       const [, meeting, digits] = /^(m?)(\d{1,12})$/.exec(String(b.call)) ?? [], id = Number(digits);
