@@ -17,7 +17,7 @@ From top to bottom, as they must stand in Server Settings > Roles:
 | **Admin** | everything below, and `/role` (gives and takes Helper and Moderator, never Admin) | Manage Server, Roles, Channels; Kick, Ban, Time out; Manage Messages and Threads; View Audit Log |
 | *the bot's own role* | | the permissions in the invite link below |
 | **Moderator** | `/kick` `/ban` `/unban` `/untimeout` `/clear` `/pardon` `/known`, and timeouts up to 4 weeks | Manage Messages, Manage Threads, View Audit Log |
-| **Helper** | `/warn`, `/timeout` up to 1 hour, `/history`, `/mark`, `/case`, and `/sop`, `/rights`, `/training` | View Audit Log |
+| **Helper** | `/warn`, `/timeout` up to 1 hour, `/history`, `/mark`, `/case`, `/meeting`, and `/sop`, `/rights`, `/training` | View Audit Log |
 | **Release news** | none; players switch it with `/notify` | none |
 
 - Nobody can act on someone on their own rung or above. The bot checks this on every use (`src/roles.ts`).
@@ -122,6 +122,19 @@ owner can change without a deploy. The page is in `assets/dashboard`, the server
   change log says that the owner's own words changed, not what they are.
 - **To try it** with example numbers and a made-up Discord: `npm run dashboard`.
 
+## Every minute, and every week
+
+- **Many joins at once** (`src/minute.ts`): when the server grows by 15 in ten minutes (a limit in the dashboard), or Discord itself
+  sees a raid, the moderators' channel gets a message that mentions the owner, once an hour at most. Its button pauses all
+  invites for an hour, the website's included, for Moderators and up; another opens them again. The bot can't see who
+  joins, only the server's approximate size, which Discord may update late.
+- **The voice bot off duty:** when it hasn't been ready for five minutes, the moderators' channel gets one message. The same
+  message says later when it was back.
+- **The week in numbers,** on Mondays in the admin room: members, tickets and how long they waited, reports, staff actions.
+  Totals only, nobody is named.
+
+The first two have switches in the dashboard.
+
 ## Tickets
 
 Somebody who wants to talk to the staff presses **Talk to staff** in the channel talk-to-staff, or uses `/ticket`, and says
@@ -135,7 +148,8 @@ what it is about. The bot opens a private room (`src/tickets`).
 | a complaint about staff | Admins | admin room, and nowhere else |
 
 - **Claim:** one of the staff takes care of it. Pressing again gives it back, and a Moderator can take it over. A ticket nobody
-  claims is told again after 30 minutes, and to the Admins after 3 hours.
+  claims is told again after 30 minutes, to the Admins after 3 hours, and to them daily after that. With the first reminder
+  and the daily ones, the bot tells the one who waits that they are not forgotten.
 - **Closing** asks for an outcome, which is kept for a year, and whether the person may open another one. The room and
   everything in it is deleted a day later. The bot never reads what is written there.
 - **Voice calls:** in a claimed ticket, one of the two asks and the other agrees. A voice room opens for them alone, and goes
@@ -143,9 +157,22 @@ what it is about. The bot opens a private room (`src/tickets`).
 - **Written calls:** while Pantheon's voice bot is there, both are told that it writes the call down before they say yes, and
   without both yeses there is no call. The text is a file in the moderators' channel, or in the admin room for private
   matters and complaints about staff. It is deleted after 30 days. The voice bot leaves its last sign of life in the state
-  `voice_pulse` and its Discord ids in `voice_bots`; without them calls are not written down, and the bot says so.
-- **It starts by itself** once the live privacy notice is version 11 or newer and the bot has the right Manage Channels: then the
+  `voice_pulse` and its Discord ids in `voice_bots`; X- **It starts by itself** once the live privacy notice is version 11 or newer and the bot has the right Manage Channels: then the
   bot makes talk-to-staff, beside welcome. The switch "Tickets" in the dashboard stops new ones.
+
+## Staff meetings
+
+`/meeting`, in any of the staff's channels, starts a meeting in Staff voice that the voice bot writes down (`src/staff/meetings.ts`).
+
+- **Only those who press Agree are written down**; starting it counts as agreeing. Anybody can stop it for themselves. The bot can't
+  see who sits in a voice channel, so it can't ask each one.
+- **The notes come to the channel where it was started**, for everyone who can see that channel: who led, who spoke when, the leader's main
+  points, what the others brought up, what was decided and what is to do, with the text as a file.
+- **The leader** is the one who agreed with the highest role. The one who started it, the leader or a Moderator can choose somebody
+  else, in the command, during the meeting or under the notes. When the words say that somebody else ran it, the notes suggest that.
+- The file goes after 30 days, and with it the bot's own copy of the summary, so the leader can't be changed any more. The
+  message goes after a year.
+- Both wait until the live privacy notice is version 14, like the corrections and summaries above, and meetings also until the voice bot says that it can sum up.
 
 ## The voice bot
 
@@ -213,7 +240,7 @@ limits and does not bill.
 The database holds what the staff did (who, about whom, why, when), the timed bans, the known problems and how many reports
 and questions someone sent today. It also holds which case
 posts are open, the bans for good that wait for a second person, and the tickets: who, what kind, who took care of it, when,
-and the outcome. It holds no messages, and no transcript of a call. Reports and mod-log lines are messages in the two staff channels. Cases, case
+and the outcome. For 30 days it also holds the corrections of a call and the summary of a staff meeting. It holds no messages, and no transcript of a call. Reports and mod-log lines are messages in the two staff channels. Cases, case
 posts, tickets, ban requests, reports and mod-log lines are deleted after a year.
 
 For the dashboard it also holds the owner's settings and changed answers, daily totals and the server's size each hour (400

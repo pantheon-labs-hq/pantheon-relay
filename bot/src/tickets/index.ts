@@ -236,16 +236,20 @@ export async function desk(env: Env): Promise<void> {
   await setState(env, 'tickets_desk', id);
 }
 
-/** Tickets that nobody took, rooms whose day is over, and rows older than a year. Few at a time: the next run goes on. */
+/** Tickets that nobody took (told after half an hour, to the Admins after three, then daily), rooms whose day is over, and rows older than a year. Few at a time: the next run goes on. */
 export async function care(env: Env, now: number): Promise<void> {
   const { results: waiting } = await env.DB.prepare(`SELECT * FROM tickets WHERE closed IS NULL AND staff_id IS NULL AND room IS NOT NULL
-    AND ((reminded = 0 AND at <= ?) OR (reminded = 1 AND at <= ?)) ORDER BY at LIMIT 5`).bind(now - REMIND, now - TELL_ADMINS).all<Ticket>();
+    AND ((reminded = 0 AND at <= ?1) OR (reminded = 1 AND at <= ?2) OR (reminded > 1 AND at <= ?2 - (reminded - 1) * ?3)) ORDER BY at LIMIT 5`).bind(now - REMIND, now - TELL_ADMINS, DAY).all<Ticket>();
   for (const t of waiting) {
     const where = t.reminded ? env.CH_ADMIN : staffChannel(env, t.kind);
-    const told = await staffPost(env, where, { content: `${FIGURE.hourglass} Ticket ${t.id} has been waiting since <t:${Math.floor(t.at / 1000)}:R>: <#${t.room}>`, components: row(button('Claim', `ticket:claim:${t.id}`, 3)) }, now);
-    if (told) await env.DB.prepare('UPDATE tickets SET reminded = reminded + 1 WHERE id = ?').bind(t.id).run();
+    const told = await staffPost(env, where, { content: `${FIGURE.hourglass} Ticket ${t.id} is still waiting for one of the staff. It was opened <t:${Math.floor(t.at / 1000)}:R>: <#${t.room}>`, components: row(button('Claim', `ticket:claim:${t.id}`, 3)) }, now);
+    if (!told) continue;
+    await env.DB.prepare('UPDATE tickets SET reminded = reminded + 1 WHERE id = ?').bind(t.id).run();
+    // The one who waits hears of it at the first reminder and then once a day.
+    if (t.reminded !== 1) await post(env, t.room!, { content: `<@${t.user_id}> You are not forgotten: nobody was free to take this yet, and I have just reminded the staff. You can already write down everything that matters.`, users: [t.user_id] }).catch((e) => failed(env, 'telling someone who waits', e));
   }
-  const { results: over } = await env.DB.prepare('SELECT id, room FROM tickets WHERE closed <= ? AND room_gone = 0 ORDER BY closed LIMIT 5').bind(now - DAY).all<{ id: number, room: string | null }>();
+  // A call's text can be corrected for a day, so its room stays that long.
+  const { results: over } = await env.DB.prepare('SELECT id, room FROM tickets t WHERE closed <= ?1 AND room_gone = 0 AND NOT EXISTS (SELECT 1 FROM ticket_calls c WHERE c.ticket_id = t.id AND c.note_at > ?1) ORDER BY closed LIMIT 5').bind(now - DAY).all<{ id: number, room: string | null }>();
   for (const t of over) {
     try { if (t.room) await drop(env, t.room, `ticket ${t.id} was closed a day ago`); } catch (e) { await failed(env, 'old ticket room', e); continue; }
     await env.DB.prepare('UPDATE tickets SET room_gone = 1 WHERE id = ?').bind(t.id).run();

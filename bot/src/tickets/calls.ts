@@ -9,12 +9,16 @@ import { why } from '../moderation';
 import { getState } from '../state';
 import { button, mayHandle, row, ticketOf, type Ticket } from './index';
 import { drop, voiceRoom } from './rooms';
+import { shown, type Summary } from '../notes';
+import { summarizes } from '../voice';
+import { asFile, numbered, share, shared, shareLate } from './fixes';
 
 export const TRANSCRIPT_KEPT = 30 * DAY;
 /** An unanswered question is over after a while, and so is a room nobody is in. */
 const ANSWER_BY = 30 * MINUTE, JOIN_BY = 10 * MINUTE;
-const SILENT = 3 * MINUTE, LONGEST = 600_000;
-interface Call { id: number; ticket_id: number; asked_by: string; staff_id: string | null; written: number; warned: number; state: string; room: string | null; at: number; opened: number | null }
+export const SILENT = 3 * MINUTE;
+const LONGEST = 600_000;
+export interface Call { id: number; ticket_id: number; asked_by: string; staff_id: string | null; written: number; warned: number; state: string; room: string | null; at: number; opened: number | null; note_channel: string | null; note_id: string | null; note_at: number | null; room_note: string | null; summed: number }
 
 /**
  * The voice bot's accounts, when it is there to write a call down; otherwise none. It reports every minute, and leaves the
@@ -25,16 +29,21 @@ export async function listeners(env: Env, now: number): Promise<string[]> {
   return now - Number(pulse ?? 0) < SILENT ? (bots ?? '').split(' ').filter((id) => /^\d{1,20}$/.test(id)) : [];
 }
 /** The calls the voice bot should join now: only those where both agreed to it. */
-export async function openCalls(env: Env): Promise<{ call: number, channel: string, people: string[] }[]> {
-  const { results } = await env.DB.prepare("SELECT c.id, c.room, c.staff_id, t.user_id FROM ticket_calls c JOIN tickets t ON t.id = c.ticket_id WHERE c.state = 'open' AND c.written = 1 AND c.room IS NOT NULL")
-    .all<{ id: number, room: string, staff_id: string, user_id: string }>();
-  return results.map((c) => ({ call: c.id, channel: c.room, people: [c.user_id, c.staff_id] }));
+export async function openCalls(env: Env): Promise<{ call: number, channel: string, people: string[], summary?: true }[]> {
+  const { results } = await env.DB.prepare("SELECT c.id, c.written, c.room, c.staff_id, t.user_id FROM ticket_calls c JOIN tickets t ON t.id = c.ticket_id WHERE c.state = 'open' AND c.written > 0 AND c.room IS NOT NULL")
+    .all<{ id: number, written: number, room: string, staff_id: string, user_id: string }>();
+  return results.map((c) => ({ call: c.id, channel: c.room, people: [c.user_id, c.staff_id], ...(c.written === 2 && { summary: true as const }) }));
 }
 
 const WRITTEN = "Pantheon's voice bot joins, and writes down what both of you say. The staff get the text; it is deleted after 30 days. No sound is kept.";
+const BOTH_SEE = 'You both see it in this room too, and can correct it for 24 hours.';
+const IN_SHORT = "An AI model on the voice bot's computer adds a short summary for the staff.";
+/** What the voice bot does with this call, in the words both agree to. written: 0 no, 1 the text, 2 a summary too. */
+const terms = async (env: Env, written: number): Promise<string> => !written ? NOT_WRITTEN
+  : [WRITTEN, ...(written === 2 ? [IN_SHORT] : []), ...(await shared(env) ? [BOTH_SEE] : [])].join(' ');
 const NOT_WRITTEN = 'Nobody else joins, and our bots record nothing and write nothing down.';
 /** Discord's own feature, which no server can switch off. The setting's name is from Discord's help, article 16861982215703. */
-const CLIPS = 'Our bots keep no sound, but the other person may still record a call with Discord\'s Clips. To keep your voice out of their clips, turn off **Use my voice in others\' Clips** in your Discord settings, under **Data & Privacy**.';
+export const CLIPS = 'Our bots keep no sound, but the other person may still record a call with Discord\'s Clips. To keep your voice out of their clips, turn off **Use my voice in others\' Clips** in your Discord settings, under **Data & Privacy**.';
 
 async function ask(env: Env, i: Interaction, t: Ticket, written: number, now: number): Promise<string> {
   const me = i.member!.user.id, theirs = me === t.user_id;
@@ -43,7 +52,7 @@ async function ask(env: Env, i: Interaction, t: Ticket, written: number, now: nu
   const other = theirs ? t.staff_id! : t.user_id;
   await post(env, t.room!, {
     content: `<@${other}>`, users: [other],
-    embeds: [card(`${FIGURE.hermes} A voice call?`, `<@${me}> would like to talk.\n${written ? WRITTEN : NOT_WRITTEN}\n${CLIPS}`)],
+    embeds: [card(`${FIGURE.hermes} A voice call?`, `<@${me}> would like to talk.\n${await terms(env, written)}\n${CLIPS}`)],
     components: row(button(written ? 'Agree to the call and the text' : 'Agree', `call:yes:${c!.id}`, 3), button('Not now', `call:no:${c!.id}`))
   });
   return 'Asked. The room opens when they agree.';
@@ -60,7 +69,7 @@ async function open(env: Env, i: Interaction, t: Ticket, c: Call, now: number): 
   try {
     if (c.written) bots = await listeners(env, now);   // it may have stopped since the question
     room = await voiceRoom(env, t.id, [t.user_id, won.staff_id, ...bots]);
-    await env.DB.prepare('UPDATE ticket_calls SET room = ?, written = ? WHERE id = ?').bind(room, bots.length ? 1 : 0, c.id).run();
+    await env.DB.prepare('UPDATE ticket_calls SET room = ?, written = ? WHERE id = ?').bind(room, bots.length ? c.written : 0, c.id).run();
   } catch (e) {
     if (room) await drop(env, room, 'a call that failed').catch(() => undefined);
     await env.DB.prepare("UPDATE ticket_calls SET state = 'over' WHERE id = ?").bind(c.id).run();
@@ -89,8 +98,8 @@ export async function offer(env: Env, i: Interaction, now: number): Promise<obje
   if (!t || t.closed) return say('This ticket is closed already.');
   if (me !== t.user_id && !mayHandle(env, i, t)) return say("You can't do that in this ticket.");
   if (!t.staff_id) return say('One of the staff has to take care of this ticket first.');
-  const written = (await listeners(env, now)).length > 0;
-  return { type: 4, data: { flags: 64, content: `A voice room opens for the two of you, once ${me === t.user_id ? 'the staff member agrees' : 'they agree'}.\n${written ? WRITTEN : NOT_WRITTEN}\n${CLIPS}`, components: row(button(written ? 'Ask, and agree to the text' : 'Ask', `call:ask:${t.id}:${written ? 1 : 0}`, 1)) } };
+  const written = !(await listeners(env, now)).length ? 0 : await shared(env) && await summarizes(env, now) ? 2 : 1;
+  return { type: 4, data: { flags: 64, content: `A voice room opens for the two of you, once ${me === t.user_id ? 'the staff member agrees' : 'they agree'}.\n${await terms(env, written)}\n${CLIPS}`, components: row(button(written ? 'Ask, and agree to the text' : 'Ask', `call:ask:${t.id}:${written}`, 1)) } };
 }
 
 /** Buttons whose id begins with "call:". */
@@ -101,7 +110,7 @@ export async function pressed(env: Env, i: Interaction, now: number): Promise<st
     const t = await ticketOf(env, c ? c.ticket_id : Number(id));
     if (!t || t.closed || (what !== 'ask' && !c)) return 'This ticket is closed already.';
     if (me !== t.user_id && !mayHandle(env, i, t)) return "You can't do that in this ticket.";
-    if (what === 'ask') return t.staff_id ? await ask(env, i, t, written === '1' ? 1 : 0, now) : 'One of the staff has to take care of this ticket first.';
+    if (what === 'ask') return t.staff_id ? await ask(env, i, t, written === '2' ? 2 : written === '1' ? 1 : 0, now) : 'One of the staff has to take care of this ticket first.';
     if (what === 'yes') return await open(env, i, t, c!, now);
     if (what === 'no') {
       if (!(await env.DB.prepare("UPDATE ticket_calls SET state = 'over' WHERE id = ? AND state = 'asked' RETURNING id").bind(c!.id).first())) return 'That question is over.';
@@ -113,21 +122,34 @@ export async function pressed(env: Env, i: Interaction, now: number): Promise<st
   } catch (e) { await failed(env, 'call', e); return why(e); }
 }
 
+/** The staff's message above the text. */
+const note = (t: Ticket, c: Call, at: number, summary?: Summary): object => card(`${FIGURE.hermes} The call in ticket ${t.id}`,
+  `**With:** <@${t.user_id}> and <@${c.staff_id}>\n**When:** <t:${Math.floor(c.opened! / 1000)}:f>${summary ? `\n${shown(summary)}` : ''}\n-# Written down by a program, so words can be wrong. Deleted <t:${Math.floor((at + TRANSCRIPT_KEPT) / 1000)}:R>.`);
+/** The summary comes some minutes after the text, or never. Only for a call where both agreed to one. */
+export async function keepSummary(env: Env, id: number, s: Summary | null): Promise<boolean> {
+  const c = await env.DB.prepare('SELECT * FROM ticket_calls WHERE id = ? AND written = 2 AND note_id IS NOT NULL AND summed = 0').bind(id).first<Call>();
+  const t = c && await ticketOf(env, c.ticket_id);
+  if (!c || !t) return false;
+  if (s) await call(env, 'PATCH', `/channels/${c.note_channel}/messages/${c.note_id}`, { embeds: [note(t, c, c.note_at!, s)] });
+  await env.DB.prepare('UPDATE ticket_calls SET summed = 1 WHERE id = ?').bind(c.id).run();
+  return true;
+}
+
 /**
  * The words of a call, from the voice bot (src/voice.ts checks that it is really the voice bot). False when there is no such
  * call, when they didn't agree to it, or when its text is there already.
  */
 export async function keepTranscript(env: Env, id: number, text: string, now: number): Promise<boolean> {
-  const c = await env.DB.prepare('SELECT * FROM ticket_calls WHERE id = ? AND written = 1 AND note_id IS NULL AND opened > ?').bind(id, now - DAY).first<Call>();
+  const c = await env.DB.prepare('SELECT * FROM ticket_calls WHERE id = ? AND written > 0 AND note_id IS NULL AND opened > ?').bind(id, now - DAY).first<Call>();
   const t = c && await ticketOf(env, c.ticket_id);
   if (!c || !t) return false;
   // What was told in private goes to the Admins, like a complaint about staff.
   const where = t.kind === 'staff' || t.kind === 'private' ? env.CH_ADMIN : env.CH_MODERATORS;
-  const m = await post(env, where, {
-    embeds: [card(`${FIGURE.hermes} The call in ticket ${t.id}`, `**With:** <@${t.user_id}> and <@${c.staff_id}>\n**When:** <t:${Math.floor(c.opened! / 1000)}:f>\n-# Written down by a program, so words can be wrong. Deleted <t:${Math.floor((now + TRANSCRIPT_KEPT) / 1000)}:R>.`)]
-  }, { name: `call-${t.id}.txt`, about: '', file: new Blob([text.slice(0, LONGEST)], { type: 'text/plain' }) });
+  const lines = numbered(text.slice(0, LONGEST));
+  const m = await post(env, where, { embeds: [note(t, c, now)] }, asFile(t.id, lines));
   await env.DB.prepare('UPDATE ticket_calls SET note_channel = ?, note_id = ?, note_at = ? WHERE id = ?').bind(where, m.id, now, c.id).run();
   if (c.state === 'open') await end(env, c);
+  await share(env, { ...c, note_channel: where, note_id: m.id, note_at: now }, t, now, lines);
   return true;
 }
 
@@ -151,10 +173,15 @@ export async function callsOver(env: Env, now: number): Promise<void> {
       }
     } catch (e) { await failed(env, 'empty voice room', e); }
   }
-  const { results: old } = await env.DB.prepare('SELECT id, note_channel, note_id FROM ticket_calls WHERE note_id IS NOT NULL AND note_at <= ? LIMIT 5').bind(now - TRANSCRIPT_KEPT).all<{ id: number, note_channel: string, note_id: string }>();
+  await shareLate(env, now);
+  const { results: old } = await env.DB.prepare('SELECT c.*, t.room AS ticket_room FROM ticket_calls c LEFT JOIN tickets t ON t.id = c.ticket_id WHERE c.note_id IS NOT NULL AND c.note_at <= ? LIMIT 5').bind(now - TRANSCRIPT_KEPT).all<Call & { ticket_room: string | null }>();
   for (const n of old) {
-    try { await call(env, 'DELETE', `/channels/${n.note_channel}/messages/${n.note_id}`); } catch (e) { if (!(e instanceof DiscordError && e.status === 404)) { await failed(env, 'old transcript', e); continue; } }
-    await env.DB.prepare('DELETE FROM ticket_calls WHERE id = ?').bind(n.id).run();
+    const remove = async (channel: string | null, id: string | null) => {
+      if (channel && id) try { await call(env, 'DELETE', `/channels/${channel}/messages/${id}`); } catch (e) { if (!(e instanceof DiscordError && e.status === 404)) throw e; }
+    };
+    // A ticket may be open for longer than 30 days, and then its room still holds the text.
+    try { await remove(n.note_channel, n.note_id); await remove(n.ticket_room, n.room_note); } catch (e) { await failed(env, 'old transcript', e); continue; }
+    await env.DB.batch([env.DB.prepare('DELETE FROM call_fixes WHERE call_id = ?').bind(n.id), env.DB.prepare('DELETE FROM ticket_calls WHERE id = ?').bind(n.id)]);
   }
   await env.DB.batch([
     env.DB.prepare("UPDATE ticket_calls SET state = 'over' WHERE state = 'asked' AND at <= ?").bind(now - ANSWER_BY),

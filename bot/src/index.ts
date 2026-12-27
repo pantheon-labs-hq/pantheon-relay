@@ -9,12 +9,15 @@ import { NEEDS, RANK_NAMES, rank } from './roles';
 import { COMMANDS, REPORT } from './commands';
 import type { Ask } from './moderation';
 import * as staff from './staff/index';
+import * as meetings from './staff/meetings';
 import * as players from './players';
 import * as tickets from './tickets/index';
 import * as calls from './tickets/calls';
+import * as fixes from './tickets/fixes';
 import * as voice from './voice';
 import * as answers from './ask';
 import { everyTenMinutes } from './watch';
+import * as minute from './minute';
 import { on, withSettings, type SwitchName } from './settings';
 import { failed, tally } from './metrics';
 import { link } from './signin';
@@ -81,10 +84,14 @@ async function answer(plain: Env, ctx: ExecutionContext, i: Interaction, now: nu
   const no = await tooMany(env, i, now);
   if (no) return say(no);
   if (i.type === 2) return command(env, ctx, i, now, origin);
+  if (i.type === 3 && i.data.custom_id?.startsWith('raid:')) return minute.pressed(env, ctx, i, now);
   if (i.type === 3 && i.data.custom_id === 'handled') return players.handled(env, i);
   if (i.type === 3 && i.data.custom_id?.startsWith('answer:')) return answers.chosen(env, i);
   if (i.type === 3 && staff.isStaffs(i.data.custom_id)) return staff.pressed(env, ctx, i, now);
+  if (i.type === 3 && i.data.custom_id?.startsWith('meeting:')) return meetings.pressed(env, i);
   if (i.type === 3 && i.data.custom_id?.startsWith('ticket:call:')) return calls.offer(env, i, now);
+  if (i.type === 3 && i.data.custom_id?.startsWith('call:fix:')) return fixes.form(env, i, now);
+  if (i.type === 5 && i.data.custom_id?.startsWith('call:fixed:')) return later(env, ctx, i, fixes.fix(env, i, now));
   if (i.type === 3 && i.data.custom_id?.startsWith('call:')) return later(env, ctx, i, calls.pressed(env, i, now));
   if (i.data.custom_id?.startsWith('ticket:')) { const p = tickets.pressed(env, i, now); return 'now' in p ? p.now : later(env, ctx, i, p.later); }
   if (i.type === 3 && i.data.custom_id?.startsWith('voice:')) return voice.pressed(env, i, now);
@@ -108,6 +115,6 @@ export default {
     return Response.json(await answer(env, ctx, JSON.parse(body) as Interaction, now, origin));
   },
   async scheduled(ev: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(everyTenMinutes(env, ev.scheduledTime));
+    ctx.waitUntil(ev.cron === '* * * * *' ? minute.everyMinute(env, ev.scheduledTime) : everyTenMinutes(env, ev.scheduledTime));
   }
 } satisfies ExportedHandler<Env>;

@@ -7,13 +7,13 @@
 // version 9 the website's box that shows who is online there (only the privacy notice).
 // version 11 the private rooms with the staff on the Discord server, and written-down calls in them (only the privacy notice),
 // version 12 the voice bot in public voice channels there (only the privacy notice),
-// version 13 Discord's own Clips (only the privacy notice).
+// version 13 Discord's own Clips, version 14 corrections and summaries of calls, and staff meetings (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 13;
+export const TERMS_VERSION = 14;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -309,8 +309,14 @@ identity on the relay.
   deletes it a day after it is closed. The bot does not read it. For a year, it keeps your Discord id, what kind of
   request it was, who handled it, when, and the outcome the staff write.
 - **If you and a staff member agree to a voice call there**, a voice room opens for you two. If you were both asked and
-  agreed, our voice bot joins and turns what you say into text on the maintainer's computer. No sound is kept. The text
-  goes to a private staff channel and is deleted after 30 days.
+  agreed, our voice bot joins and turns what you say into text on the maintainer's computer. No sound is kept. You
+  both see the text in your private room, and for 24 hours each of you can correct it. Your correction goes under the
+  line, with your name. An AI model on that computer may also write a short summary for the staff, which can be wrong.
+  The staff get all of this in a private channel. It is deleted after 30 days, with the corrections our bot keeps on
+  Cloudflare. Your room stays for at least a day after the text arrives.
+- **Staff meetings.** Our voice bot can write down a staff meeting, but only what those say who agreed. The text goes to
+  a staff channel, with a summary by the same AI model: who led, who spoke when, and the main points. The text is deleted
+  after 30 days, and the summary after a year.
 - **Voice channels.** In voice channels marked as moderated, a bot turns what is said into text, on a PC of the server's
   owner, to find threats, hate speech, harassment and loud noise. A note in the channel's text chat tells you so when you
   join, and nobody is listened to before it. No sound is recorded or kept. What nobody flagged is forgotten after two
