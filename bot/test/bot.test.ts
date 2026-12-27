@@ -341,7 +341,7 @@ test('a new release is posted once; the one that was there first is not', async 
   const news = did('POST', '/channels/20/');
   expect(news).toHaveLength(1);
   expect(news[0].body).toMatchObject({ content: '<@&10>', allowed_mentions: { roles: ['10'] }, embeds: [{ title: expect.stringMatching(/Pantheon 0\.1\.10 is out$/), color: 0xC9A24A, description: expect.stringContaining('- Faster\n') }] });
-  expect(news[0].body.components[0].components.at(-1)).toMatchObject({ label: 'Website', url: 'https://pantheon-labs-hq.com' });
+  expect(news[0].body.components[0].components.at(-1)).toMatchObject({ label: 'News', url: 'https://pantheon-labs-hq.com/news' });
   expect(JSON.stringify(news[0].body)).not.toContain('SHA-256');
 });
 
