@@ -4,6 +4,7 @@
 //   answer:<id>     which written answer was given  
 //   reported        reports that reached the staff     relay:up, relay:down   checks of the relay
 //   voice:alert:<kind>, voice:dismissed:<kind>   alerts of the voice bot, and those that were nothing
+//   dl:zip:<version>, dl:check:<version>   files of a release that were downloaded (src/downloads.ts)
 //   error:<where>:<what>   something failed
 import { DAY, HOUR, type Env } from './env';
 import { call, DiscordError } from './discord';

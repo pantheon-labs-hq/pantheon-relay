@@ -63,7 +63,7 @@ const settings = async () => withSettings(env);
 
 test('nothing is given or changed without a sign-in', async () => {
   for (const c of ['', '__Host-dashboard=', `__Host-dashboard=${'A'.repeat(43)}`, "__Host-dashboard=' OR 1=1 --"]) {
-    for (const p of ['numbers', 'server', 'answers', 'handbook', 'templates', 'tickets', 'voice', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
+    for (const p of ['numbers', 'downloads', 'server', 'answers', 'handbook', 'templates', 'tickets', 'voice', 'nothing']) expect((await get(p, c)).status, p).toBe(401);
     for (const p of ['setting', 'known', 'answer', 'news', 'template', 'draft', 'handbook', 'tickets', 'voice', 'signout']) expect((await post(p, {}, { Cookie: c })).status, p).toBe(401);
   }
   expect(calls).toEqual([]);
