@@ -13,6 +13,7 @@ import * as templates from './templates';
 import { overview } from './tickets/overview';
 import * as voice from './voice';
 import { library } from './library';
+import { decide, nominations } from './staff/nominate';
 import { NO_COOKIE, open, signedIn, signOut } from './signin';
 import { getState } from './state';
 import { failed } from './metrics';
@@ -63,7 +64,7 @@ async function numbers({ env, plain, now, url }: Ask): Promise<Response> {
     limits: Object.entries(LIMITS).map(([k, l]) => ({ ...setting(k, l, limit(env, k as LimitName)), def: l.def, min: l.min, max: l.max })),
     switches: Object.entries(SWITCHES).map(([k, s]) => setting(k, s, on(env, k as SwitchName))),
     channels: Object.entries(CHANNELS).map(([k, c]) => ({ ...setting(k, c, env[k as keyof typeof CHANNELS]), def: plain[k as keyof typeof CHANNELS] })),
-    roles: Object.entries(ROLES).map(([k, r]) => ({ ...setting(k, r, env[k as keyof typeof ROLES]), def: plain[k as keyof typeof ROLES] }))
+    roles: Object.entries(ROLES).map(([k, r]) => ({ ...setting(k, r, env[k as keyof typeof ROLES]), def: plain[k as keyof typeof ROLES], none: 'none' in r ? r.none : undefined }))
   });
 }
 
@@ -123,7 +124,7 @@ async function setSetting(a: Ask): Promise<Response> {
   // The default is not stored: when a later version of the bot has a better one, it counts.
   await (c.v === def ? env.DB.prepare('DELETE FROM settings WHERE k = ?').bind(k)
     : env.DB.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').bind(k, c.v)).run();
-  const say = (v: string) => (k in SWITCHES ? (v === '1' ? 'on' : 'off') : k in CHANNELS ? `<#${v}>` : k in ROLES ? `<@&${v}>` : v);
+  const say = (v: string) => (k in SWITCHES ? (v === '1' ? 'on' : 'off') : k in CHANNELS ? `<#${v}>` : k in ROLES ? (v ? `<@&${v}>` : 'only the owner') : v);
   await changed(a, `${name}: ${say(old)} to ${say(c.v)}`, old, c.v);
   return reply({ ok: true });
 }
@@ -274,7 +275,7 @@ async function setTickets(a: Ask): Promise<Response> {
   return reply({ ok: true });
 }
 
-const showVoice = async ({ env, now }: Ask): Promise<Response> => reply({ ...await voice.overview(env, now), library: await library(env) });
+const showVoice = async ({ env, now }: Ask): Promise<Response> => reply({ ...await voice.overview(env, now), library: await library(env), nominated: await nominations(env) });
 const MOST_ROOMS = 10;
 const VOICE: Record<string, string> = { strictness: 'strictness', speak: 'speaks aloud', reminders: 'reminders', quiet_hours: 'quiet hours', own_words: 'own words' };
 async function setVoice(a: Ask): Promise<Response> {
@@ -282,6 +283,11 @@ async function setVoice(a: Ask): Promise<Response> {
   if (todo === 'key') { const key = await voice.newKey(env); await changed(a, 'Voice: a new key for the PC'); return reply({ ok: true, key }); }
   if (todo === 'nokey') { await voice.dropKey(env); await changed(a, 'Voice: the PC was signed out'); return reply({ ok: true }); }
   if (todo === 'practice') return voice.practiceAlert(env, a.me, a.now);
+  if (todo === 'takeout') {
+    if (!(await decide(env, Number(b.id), 'out'))) return no('That is not in the library any more.');
+    await changed(a, 'Library: nominated words taken out');
+    return reply({ ok: true });
+  }
   if (todo === 'channel') {
     const id = String(b.id), on = b.on === true, picked = await voice.channels(env);
     // One that is gone, or that the staff have closed since, can always be taken off the list.

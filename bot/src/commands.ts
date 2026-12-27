@@ -16,6 +16,10 @@ export const TIMEOUTS: Record<string, number> = { '10 minutes': 10, '1 hour': 60
 export const BAN_DAYS: Record<string, number> = { '1 day': 1, '1 week': 7, '30 days': 30, 'For good': 0 };
 export const MARKS = ['Answered', 'Planned', 'Fixed', 'Released', 'Closed'];
 
+/** What nominated words can be about, in the words of the voice alerts (src/voice.ts). */
+const ABOUT = pick({ 'Insult': 'insult', 'Heated or rude talk': 'rude', 'Threat': 'threat', 'Hate speech': 'hate', 'Sexual talk about a minor': 'minor', 'Private details of a person': 'private_details',
+  'Selling or advertising': 'advertising', 'Somebody may want to hurt themselves (voice only)': 'self_harm', 'Something else': 'own_word' });
+
 export const COMMANDS = [
   open('ask', 'Ask anything about Pantheon, in your own words', [{ type: STRING, name: 'question', description: 'Your question', required: true, min_length: 2, max_length: 200 }]),
   open('help', 'Common questions about Pantheon', [{ type: STRING, name: 'about', description: 'What about?', required: true, choices: Object.entries(HELP).map(([value, h]) => ({ name: h.name, value })) }]),
@@ -44,6 +48,11 @@ export const COMMANDS = [
   staff('rights', 'What each staff role may do', []),
   staff('training', 'Practise with made-up cases', []),
   staff('meeting', 'Start a staff meeting that the voice bot writes down and sums up', [{ type: USER, name: 'leader', description: 'Who leads it; left out, the one with the highest role' }]),
+  staff('nominate', 'Nominate words that the bots missed for the library', [
+    { type: STRING, name: 'words', description: 'The word or phrase, as it was said or written', required: true, min_length: 2, max_length: 60 },
+    { type: STRING, name: 'kind', description: 'What it is', required: true, choices: ABOUT },
+    { type: STRING, name: 'where', description: 'Where it was missed', required: true, choices: [{ name: 'Voice', value: 'voice' }, { name: 'Written chat', value: 'chat' }, { name: 'Both', value: 'both' }] },
+    { type: STRING, name: 'reason', description: 'Why it belongs there. Please name nobody.', required: true, min_length: 3, max_length: 300 }]),
   staff('known', 'The known problems /status shows', [
     { type: SUB, name: 'add', description: 'Add one', options: [{ type: STRING, name: 'text', description: 'In one line', required: true, min_length: 5, max_length: 200 }] },
     { type: SUB, name: 'remove', description: 'Remove one', options: [{ type: INTEGER, name: 'number', description: 'Its number in /status', required: true, min_value: 1 }] }]),

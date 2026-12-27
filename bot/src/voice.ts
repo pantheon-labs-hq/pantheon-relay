@@ -14,6 +14,7 @@ import { getState, setState } from './state';
 import { newCode, sha } from './signin';
 import { keepLibrary, LARGEST_LIBRARY, libraryId, readLibrary } from './library';
 import { keepSummary, keepTranscript, openCalls } from './tickets/calls';
+import { added } from './staff/nominate';
 import * as meetings from './staff/meetings';
 import { plain, readMinutes, readSummary } from './notes';
 
@@ -91,7 +92,7 @@ async function pulse(env: Env, b: Body, here: boolean, now: number): Promise<Res
   const library = await libraryId(env);
   if (!here) return reply({ controls: await controls(env), calls: [], public: true, library });   // there the PC's own list counts
   const open = await covered(env);
-  return reply({ controls: await controls(env), calls: [...await openCalls(env), ...await meetings.openMeetings(env)], public: open, channels: open ? await channels(env) : [], library });
+  return reply({ controls: await controls(env), calls: [...await openCalls(env), ...await meetings.openMeetings(env)], public: open, channels: open ? await channels(env) : [], library, ...await added(env, b.added) });
 }
 
 interface Alert { id: string; kind: string; urgent: boolean; checked: boolean; title: string; note: string; user: string; lines: { name: string, text: string, flagged: boolean }[]; room?: string }

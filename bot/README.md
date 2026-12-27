@@ -16,7 +16,7 @@ From top to bottom, as they must stand in Server Settings > Roles:
 | Owner | everything, and the dashboard (`/dashboard`) | everything |
 | **Admin** | everything below, and `/role` (gives and takes Helper and Moderator, never Admin) | Manage Server, Roles, Channels; Kick, Ban, Time out; Manage Messages and Threads; View Audit Log |
 | *the bot's own role* | | the permissions in the invite link below |
-| **Moderator** | `/kick` `/ban` `/unban` `/untimeout` `/clear` `/pardon` `/known`, and timeouts up to 4 weeks | Manage Messages, Manage Threads, View Audit Log |
+| **Moderator** | `/kick` `/ban` `/unban` `/untimeout` `/clear` `/pardon` `/known` `/nominate`, and timeouts up to 4 weeks | Manage Messages, Manage Threads, View Audit Log |
 | **Helper** | `/warn`, `/timeout` up to 1 hour, `/history`, `/mark`, `/case`, `/meeting`, and `/sop`, `/rights`, `/training` | View Audit Log |
 | **Release news** | none; players switch it with `/notify` | none |
 
@@ -161,6 +161,21 @@ what it is about. The bot opens a private room (`src/tickets`).
   matters and complaints about staff. It is deleted after 30 days. The voice bot leaves its last sign of life in the state
   `voice_pulse` and its Discord ids in `voice_bots`; X- **It starts by itself** once the live privacy notice is version 11 or newer and the bot has the right Manage Channels: then the
   bot makes talk-to-staff, beside welcome. The switch "Tickets" in the dashboard stops new ones.
+
+## Nominating words for the library
+
+When the voice bot or Discord's filter missed something, a Moderator uses `/nominate` in one of the staff's channels: the words, what
+they are, where they were missed (voice, written chat or both), and why (`src/staff/nominate.ts`).
+
+- **Who decides:** the owner, with the buttons under the request in the moderators' channel. On the dashboard, under Settings > Roles, the
+  owner can hand it to a role as well; it counts only for staff, and not for their own nominations. The nominator hears the outcome.
+- **For voice,** approved words go to the voice bot with its next sign of life, each under its kind. They are a list of their own, up to
+  1,000, beside the owner's 200 own words.
+- **For written chat,** the bot reads no messages. It keeps one rule of its own, "Pantheon's library", in Discord's AutoMod, which blocks
+  messages with these words. The staff are left out. It needs Manage Server, which the bot has. Changes made to that rule by hand are
+  written over. Words about hurting oneself are taken for voice only: a blocked message would hide that somebody needs help.
+- **Taking out again:** the button under the request, or the dashboard's page Voice.
+- The database holds the words, their kind and place, not who nominated them. Every decision has a line in mod-log.
 
 ## Staff meetings
 
