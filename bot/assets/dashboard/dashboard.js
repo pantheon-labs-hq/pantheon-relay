@@ -439,10 +439,16 @@ async function voice() {
     try { newKey = (await api('voice', { do: 'key' })).key; await draw(); } catch (e) { note(e.message, true); }
   });
   const count = (what, k) => total(`voice:${what}:${k}`), kinds = Object.keys(v.kinds).map((k) => [k, count('alert', k), count('dismissed', k)]).filter(([, a, d]) => a || d).sort((a, b) => b[1] - a[1]);
+  const places = [...(S?.channels.filter((x) => x.type === 2 && !x.hidden) ?? []), ...v.channels.filter((id) => !S?.channels.some((x) => x.id === id && !x.hidden)).map((id) => ({ id, name: 'A channel that is gone or closed to players' }))];
+  const listen = (x) => { const was = v.channels.includes(x.id), box = h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: was, 'aria-label': `Listen in ${x.name}`, onchange: async () => {
+    box.disabled = true;
+    const sure = was || await confirmBox(`Listen in ${x.name}?`, v.covered ? 'The bot joins as soon as somebody is there, and turns what everybody says into text. The staff get to see what sounds like trouble.' : 'It starts when the new privacy notice is online.', 'Listen here');
+    if (!sure || !(await change('voice', { do: 'channel', id: x.id, on: !was }, was ? `It no longer listens in ${x.name}` : `It may listen in ${x.name}`))) { box.checked = was; box.disabled = false; }
+  } }); return setting({ name: x.name, about: was ? v.covered ? 'It listens here when somebody is in it.' : 'Picked. It starts when the new privacy notice is online.' : 'Nobody listens.' }, box); };
   const place = (r) => S?.channels.find((x) => x.id === r.channel)?.name ?? 'a voice channel', listening = s?.there && s.ready && s.rooms.length > 0;
   return [
     heading('Voice', h('button', { class: 'plain', onclick: press(draw) }, 'Load again')),
-    !v.covered && h('p', { class: 'wait' }, 'Public voice channels on this server are not listened to yet: the privacy notice does not cover it. Calls that both sides agreed to in a ticket work already.'),
+    !v.covered && h('p', { class: 'wait' }, 'Public voice channels on this server are not listened to yet: the privacy notice that covers it is not online. Calls that both sides agreed to in a ticket work already.'),
     h('section', { class: 'grid' },
       cardOf('Now', null, h('div', {},
         state(s?.there, !s ? 'The voice bot has never connected' : s.there ? 'The voice bot is connected' : `Not connected since ${time(s.at)}`, s && !s.here ? 'It runs on another server, for trying it out.' : 'It runs on your PC and reports once a minute.'),
@@ -453,6 +459,8 @@ async function voice() {
           h('p', { class: 'row' }, h('input', { readonly: true, value: key, 'aria-label': 'The new key', onclick: (e) => e.target.select() }), h('button', { class: 'plain', onclick: async () => { try { await navigator.clipboard.writeText(key); note('Copied'); } catch { note('Copying did not work. Mark it and copy it yourself.', true); } } }, 'Copy'))),
         h('div', { class: 'row' }, h('button', { onclick: make }, v.key ? 'Make a new key' : 'Make a key'),
           v.key && h('button', { class: 'danger', onclick: press(async () => { if (await confirmBox('Sign the PC out?', 'The voice bot can send no alerts here until you make a new key.', 'Sign it out', true)) await change('voice', { do: 'nokey' }, 'The PC is signed out'); }) }, 'Sign the PC out')))),
+    h('section', { class: 'card', id: 'where' }, h('h3', {}, 'Where it listens'), h('small', {}, 'In the busiest of these, and in a second one while no private call needs it. Whoever joins gets a note first, and the line under the channel\'s name says that a bot listens.'),
+      S ? places.length ? places.map(listen) : empty('There is no voice channel that players can see.') : empty(serverProblem)),
     h('section', { class: 'card' }, h('h3', {}, 'How it behaves'), h('small', {}, 'The voice bot takes a change over within a minute. It only ever tells or reminds: a warning or a timeout is always given by a person.'),
       setting({ name: 'Strictness', about: `${STRICT[c.strictness][1]}. Threats, hate speech and danger to somebody are always told.` }, strict, true),
       flip('speak', 'May speak aloud', 'Off: its reminders are written into the channel\'s text chat.'),
