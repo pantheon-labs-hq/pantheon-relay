@@ -7,13 +7,14 @@
 // version 9 the website's box that shows who is online there (only the privacy notice).
 // version 11 the private rooms with the staff on the Discord server, and written-down calls in them (only the privacy notice),
 // version 12 the voice bot in public voice channels there (only the privacy notice),
-// version 13 Discord's own Clips, version 14 corrections and summaries of calls, and staff meetings (only the privacy notice).
+// version 13 Discord's own Clips, version 14 corrections and summaries of calls, and staff meetings (only the privacy notice),
+// version 15 who sees how much an identity sends, and the message about new players near their limit (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 14;
+export const TERMS_VERSION = 15;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -170,12 +171,13 @@ name, folders and account id before it sends one (see Error reports).
 | **Linking a second PC**: a few sealed messages between your own PCs | only your PCs can open them | 10 minutes, deleted within a day after |
 | **What you share** (arsenal, mastery, presence, help lines, squad posts and searches, posts with their cards, comments and reactions...), each part with the friends the Sharing tab names for it (some parts start as "all my friends"; you can change each) | only the friends you gave it to; the relay sees whose it is, when, its size and which friends may read it | until a newer one replaces it; at most 180 days |
 | **Sessions**: that your PC is signed in | the relay | 24 hours each, deleted within a day after |
-| **The send log**: for each message sent, a fingerprint of it (a hash, not the content), the sender, the PC and the time | the relay; the moderators, for a reported message | 30 days; a year when a report names it |
+| **The send log**: for each message sent, a fingerprint of it (a hash, not the content), the sender, the PC and the time | the relay; the moderators, for a reported message; how many an hour, the maintainer and admins they trust (see Near the limit) | 30 days; a year when a report names it |
 | **The key log**: a public record of card, PC-list and name changes, as hashes, so nobody can swap your keys unseen | anyone | kept for good (hashes only) |
 | **Reports** you make or that name you: the reason, the note, the words of a reported request or squad post, the first 200 characters of a reported post (with what its card says) or comment, the time, and a daily-scrambled form of the first part of the reporter's network address (used only to count several reports from one network once) | the moderators; who made a report and child-safety reports, only the maintainer and admins they trust | until the report is closed, then 1 year |
 | **Moderation actions** on your identity and the statements of reasons | you (in Pantheon and in your download) and the moderators | kept, so that deleting your data does not lift a ban |
-| **The moderation log**: which moderator looked you up or decided something about you, and when (not in your download: it is there to check the moderators' work) | the maintainer and admins they trust | 1 year |
-| **Daily counts** for the limits, with a daily-scrambled form of the IP address (or, for IPv6, of its first half) when an identity is made, a PC is linked, or map tiles or an error report are sent (changed every day, never the address itself) | the relay | 14 days |
+| **The moderation log**: which moderator looked you up, looked at how much you send, or decided something about you, and when (not in your download: it is there to check the moderators' work) | the maintainer and admins they trust | 1 year |
+| **Daily counts** for the limits, with a daily-scrambled form of the IP address (or, for IPv6, of its first half) when an identity is made, a PC is linked, or map tiles or an error report are sent (changed every day, never the address itself) | the relay; how many messages, requests and shares your identity sent, the maintainer and admins they trust (see Near the limit) | 14 days |
+| **Near the limit**: that you came near your daily limit for messages in your first week, when and at how many, and a higher limit if you were given one | the maintainer and admins they trust | 14 days; the higher limit, until your first week ends |
 
 **Presence** ("online now") is off unless you turn it on, for friends only, and each one lasts 15 minutes. While it
 is on, it shows your friends whether you are in a mission or a hub, and which. The relay can infer from it when you play, but
@@ -215,6 +217,11 @@ not, with counts and mod ranks but without prices.
 
 **Profile picture.** Your friends get the id of the glyph you chose in Warframe, and so does a player you send a friend
 request to, unless you change that on the Sharing tab. It travels sealed.
+
+**Near the limit.** In its first week an identity may send fewer messages a day. When one comes near that limit, Pantheon's
+maintainer is told, and can see how much it sent by day and by hour, to tell a busy new player from a flood and to allow more.
+They can look at the same numbers for any identity, for example one that was reported. They see how much and when, not what
+or to whom. The message that tells them comes from Pantheon's bot, through Discord, and doesn't say who it is about.
 
 **What the relay learns anyway.** Even with everything sealed, the relay learns who exchanges messages with whom and
 when, when you are online, and how many PCs you use. It never learns what is inside sealed messages or shares.
@@ -295,7 +302,8 @@ requires.
 ## The Discord server
 
 **Discord** hosts Pantheon's server, under its own privacy policy. Pantheon's bot there works only when someone uses a
-command or a button. It does not read or store the server's messages, and it is not connected to your Pantheon or your
+command or a button. It does not read or store the server's messages, and, apart from the message about the limit
+described under Near the limit, it is not connected to your Pantheon or your
 identity on the relay.
 
 - **What it keeps**, on Cloudflare: when the staff warn, time out, remove or ban someone, or ask for a ban, that
