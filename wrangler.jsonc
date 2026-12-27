@@ -42,6 +42,9 @@
     // The moderation page's address (src/mod). Empty: there is no page. Passkeys are made for this host name: after a change
     // of it, everyone needs a new link.
     "MOD_ORIGIN": "https://mod.pantheon-labs-hq.com",
+    // The one GitHub workflow that may read players' map tiles, to merge them once a week (src/github.ts): the repository's id,
+    // then its workflow file and branch. Empty: none may.
+    "TILES_READER": "1475327928 pantheon-labs-hq/pantheon/.github/workflows/tiles.yml@refs/heads/master",
     // The day the terms and privacy pages (/terms, /privacy; src/pages/text.ts) are published, YYYY-MM-DD. Empty: both
     // answer 404 and /v1/info says terms null. Setting it and deploying is publishing them: on the owner's word only.
     "TERMS_DATE": "2026-12-27",

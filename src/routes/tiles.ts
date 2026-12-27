@@ -1,11 +1,13 @@
 // Map tiles: a room's outline, inner walls and doors, as a player's Pantheon learned them (docs: the design "Shared map
-// tiles"). The relay checks and keeps them; matching and merging happen when a Pantheon release is built, not here.
+// tiles"). The relay checks and keeps them; matching and merging happen once a week on GitHub (tools/Publish-Tiles.ps1 of
+// Pantheon), not here.
 // No session and no device signature on purpose: tiles are never tied to a Mitra identity. A PC proves that a sample is
 // its own with a random tag it makes for each tileset, so nothing here says which tilesets came from the same PC.
 // What it refuses: any tile while the privacy page is not published; a tileset no admin has opened; free text.
 import { DAY } from '../env';
 import { isB64u, lp, concat, utf8, fromB64u } from '../bytes';
 import { adminAuth } from '../auth';
+import { tilesReader } from '../github';
 import { sha256Hex } from '../crypto';
 import { fail, json } from '../http';
 import { hmacHex, ipNet, ipSalt } from '../iphash';
@@ -103,7 +105,7 @@ export async function postTilesForget(c: Ctx) {
 }
 
 // POST /v1/admin/tilesets { open?: [names], close?: [names] }: which tilesets are taken; answers with all of them.
-// POST /v1/admin/tiles { set, after? }: the samples kept for a tileset, a page at a time, for building the library.
+// POST /v1/admin/tiles { set, after? }: the samples kept for a tileset, a page at a time, to look at them.
 export async function postAdminTilesets(c: Ctx) {
   const caller = await adminAuth(c.env, c.req, c.url, c.body, c.now);
   if (caller.role !== 'admin') fail(403, 'not_admin', 'Only an admin can do that.');
@@ -132,6 +134,22 @@ export async function postAdminTiles(c: Ctx) {
     .all<{ who: string, net: string, day: string }>()).results;
   const page = rows.slice(0, PAGE), bodies = await Promise.all(page.map(r => c.env.BLOBS.get(keyOf(set as string, r.who)).then(b => b?.json())));
   return json({ samples: page.map((r, i) => ({ pc: r.who.slice(0, 16), net: r.net.slice(0, 16), day: r.day, tiles: bodies[i] || [] })), next: rows.length > PAGE ? page[page.length - 1].who : null });
+}
+
+// GET /v1/tiles/samples: { sets } the tilesets that hold samples. GET /v1/tiles/samples?set=&after=: { samples, next }, a page of
+// one. For the weekly workflow that merges them (src/github.ts), and only while tiles are taken at all. The relay's marks
+// for a PC and a network stay here: it gets numbers instead, good for this tileset and this day's reading, which is all
+// that counting the networks that agree needs.
+export async function getTilesSamples(c: Ctx) {
+  await tilesReader(c.env, c.req, c.now);
+  if (!pagesPublished(c.env)) fail(403, 'tiles_closed', 'This relay does not take map tiles now.');
+  const set = c.url.searchParams.get('set'), after = Number(c.url.searchParams.get('after') || '0');
+  if (set === null) return json({ sets: (await c.env.DB.prepare('SELECT DISTINCT name FROM tile_samples ORDER BY name').all<{ name: string }>()).results.map(r => r.name) });
+  if (!SET.test(set) || !int(after, 0, 1e6)) fail(400, 'bad_request', 'Give a "set", and "after" from the page before.');
+  const rows = (await c.env.DB.prepare('SELECT who, day, DENSE_RANK() OVER (ORDER BY net) AS net FROM tile_samples WHERE name = ? ORDER BY who LIMIT ? OFFSET ?').bind(set, PAGE + 1, after)
+    .all<{ who: string, net: number, day: string }>()).results;
+  const page = rows.slice(0, PAGE), bodies = await Promise.all(page.map(r => c.env.BLOBS.get(keyOf(set, r.who)).then(b => b?.json())));
+  return json({ samples: page.map((r, i) => ({ pc: 'p' + (after + i + 1), net: 'n' + r.net, day: r.day, tiles: bodies[i] || [] })), next: rows.length > PAGE ? after + PAGE : null });
 }
 
 // Once a day: samples no newer one replaced for 180 days.

@@ -8,7 +8,7 @@ import { getInbox, MAX_SEND_BODY, postAck, postRefuse, postSend } from './routes
 import { getBlob, getFeed, postAcl, postDelete, postFeeds, postPublish } from './routes/feed';
 import { getLink, postLink, postLinkMsg } from './routes/link';
 import { postAdmin, postReport } from './routes/reports';
-import { MAX_TILES_BODY, postAdminTiles, postAdminTilesets, postTiles, postTilesForget } from './routes/tiles';
+import { getTilesSamples, MAX_TILES_BODY, postAdminTiles, postAdminTilesets, postTiles, postTilesForget } from './routes/tiles';
 import { MAX_ERRORS_BODY, postAdminErrors, postErrors } from './routes/errors';
 import { isModHost, modSite } from './mod';
 import { getInfo, getLog, getLogHead, getLive, getPrivacy, getTerms } from './routes/info';
@@ -50,6 +50,7 @@ const ROUTES: [string, RegExp, Handler, number][] = [
   ['GET', /^\/v1\/log\/head$/, getLogHead, 0],
   ['GET', /^\/v1\/log$/, getLog, 0],
   ['POST', /^\/v1\/tiles$/, postTiles, MAX_TILES_BODY],
+  ['GET', /^\/v1\/tiles\/samples$/, getTilesSamples, 0],
   ['POST', /^\/v1\/tiles\/forget$/, postTilesForget, SMALL],
   ['POST', /^\/v1\/errors$/, postErrors, MAX_ERRORS_BODY],
   ['POST', /^\/v1\/admin\/errors$/, postAdminErrors, SMALL],

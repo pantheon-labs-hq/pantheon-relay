@@ -98,11 +98,12 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `POST /v1/forget` | device | delete everything for my key (refused during cooling-off) |
 | `GET /v1/log/head`, `GET /v1/log?after=` | none | the transparency log |
 | `POST /v1/tiles` | a tag | `{ v: 1, tag, set, tiles }`: a PC's best version of each map tile of one tileset, in place of its last one; no identity. Refused (403) while the privacy page is not published or `tiles_day` is 0; `{ kept: 0, full: true }` when the tileset has enough |
+| `GET /v1/tiles/samples?set=&after=` | GitHub's identity token | only for the weekly workflow of the public Pantheon repository that merges players' tiles (`TILES_READER`, `src/github.ts`): the tilesets, or one's tiles 20 PCs at a time, with plain numbers in place of the PCs' and networks' marks |
 | `POST /v1/tiles/forget` | a tag | `{ list: [{ set, tag }] }`: the PC's own tiles go |
 | `POST /v1/errors` | none | `{ v: 1, app, win, errors }`: what went wrong in a Pantheon, up to 20 kinds; no identity and no tag. Cleaned of names, paths and ids again here, then only counted by kind; new kinds have a limit of their own a day (`errors_new`). Refused (403) while the privacy page is not published or `errors_day` is 0 |
 | `POST /v1/admin/errors` | admin key | `{ state?, skip? }`: the kinds of error with their counts by version, 50 at a time; `{ set, to, version? }` marks some fixed, ignored or open. A fixed one reported by that version or a later one opens again |
 | `POST /v1/admin/tilesets` | admin key | `{ open?, close? }`: the tilesets taken, with how many PCs sent each |
-| `POST /v1/admin/tiles` | admin key | `{ set, after? }`: the tiles kept for a tileset, 20 PCs at a time, for building a release's library |
+| `POST /v1/admin/tiles` | admin key | `{ set, after? }`: the tiles kept for a tileset, 20 PCs at a time |
 | `POST /v1/admin/door` | admin key | a link that works once, for 10 minutes, and adds a device to the moderation page: `{ url, exp }` |
 | `POST /v1/admin/{reports,actions,warn,limit,ban,unban,resolve,limits,erase}` | admin or moderator key | moderation; only an admin changes the limits or erases an identity. `reports` gives 100 at a time with the `total`; `{ skip }` gives the next ones |
 
@@ -176,7 +177,7 @@ node tools/make-key.mjs admin <the USB stick>/pantheon-admin-spare.key        # 
 
 Both public keys go into `ADMIN_KEYS`, comma-separated. If the PC is lost or stolen, the spare signs the change that removes the lost key (a pull request to `ADMIN_KEYS`). `MOD_KEYS` takes more keys in the same way, but stays empty: moderators get their access on the moderation page, where each has a name, a role and a log.
 
-Once the moderation page is set up, the admin key is only needed to get back into it, to build the tile library, and to open new tilesets.
+Once the moderation page is set up, the admin key is only needed to get back into it, and to open new tilesets.
 It can then live on the USB stick alone.
 
 ### A mailbox key named by two cards
