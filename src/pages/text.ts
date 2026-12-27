@@ -9,13 +9,15 @@
 // version 12 the voice bot in public voice channels there (only the privacy notice),
 // version 13 Discord's own Clips, version 14 corrections and summaries of calls, and staff meetings (only the privacy notice),
 // version 15 who sees how much an identity sends, and the message about new players near their limit (only the privacy notice),
-// version 16 the posts page, where a player reads posts in a browser, public posts, and the age of 18 (both).
+// version 16 the posts page, where a player reads posts in a browser, public posts, and the age of 18 (both),
+// version 17 map tiles merged once a week on GitHub and fetched by every Pantheon, not only with a new version, and the sound
+// Pantheon listens to, which never leaves the PC (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 16;
+export const TERMS_VERSION = 17;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -175,6 +177,9 @@ a whole; your keys and your recovery kit (except inside the encrypted kit you sa
 your friend list as a whole (both except what a browser you let read posts gets, sealed: see Posts in a browser); the game's log (EE.log) itself and the **People you played
 with** list; your PC's folders, screen size and Windows user name.
 
+Also the sound your PC plays. Pantheon listens to it only in a Spy mission on Fornax, for the chime of a vault's Joker, and
+does not save it.
+
 A few things Pantheon learns from the game's log can go out, each described below: where you are playing (presence), a rare
 drop (automatic posts), and a room's name and planet (map tiles).
 
@@ -283,9 +288,12 @@ Pantheon learns the rooms of Warframe's levels from your maps, and shares them s
   the day it came; and a scrambled form of the first part of your network address, also different for each tileset, used
   only to see that tiles come from different networks. The address itself is not stored.
 - **How long**: until your PC sends a better one, at most 180 days. You can delete it from Pantheon at any time. Rooms that
-  several players agree on are merged into the maps that come with Pantheon. Those hold nothing about who sent them, so
+  several players agree on are merged into Pantheon's common map tiles. Those hold nothing about who sent them, so
   they can't be taken out again.
-- **Who can see it**: Pantheon's maintainer. The merged rooms are in every copy of Pantheon.
+- **Where they are merged**: once a week, on GitHub's computers, by a program of Pantheon's that anyone can read. It gets the
+  tiles, the day each came, and plain numbers that tell PCs and networks apart; not the tag and not the scrambled address.
+- **Who can see it**: Pantheon's maintainer. The merged rooms are public: they are published on GitHub, and every copy of
+  Pantheon fetches them.
 
 ## Error reports
 
@@ -343,6 +351,9 @@ requires.
   gets your IP address and details of your browser and of how you use the page, and may set a cookie. Tally also sees
   your IP address, as any website does. Both work under their own privacy policies. We keep answers until we delete
   them; write to us to have yours deleted.
+- **GitHub** runs the weekly program that merges map tiles (see Map tiles) and publishes the merged rooms. When your Pantheon
+  looks for newer ones, or for a new version, GitHub sees your IP address, as any website does. It works under its own
+  privacy policy.
 - **Digital Extremes**: the relay sends nothing to DE.
 
 ## The Discord server
