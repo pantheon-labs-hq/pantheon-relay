@@ -221,7 +221,6 @@ without a visit, and 90 days in any case. Emptying `POSTS_ORIGIN` and deploying 
 **What it doesn't protect from.** The page's script comes from this relay, so somebody who can change what the relay serves can
 read what the page opens. Pantheon itself doesn't have that weakness. The strict content policy keeps every other script out,
 and `watch-page` compares the live page with this repository every hour from GitHub's machines (`tools/check-page.mjs`).
-After the first deploy, set the repository variable `WATCH_POSTS` to `on`.
 
 **The app's code in it.** `web/posts/engine/` holds copies of the app's own files for opening and checking posts, made by
 `node tools/copy-engine.mjs <the app's folder>`; the tests check that nobody edits them here. `names.json` has the game's item
