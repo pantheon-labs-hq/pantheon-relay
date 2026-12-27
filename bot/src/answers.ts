@@ -127,13 +127,14 @@ Pantheon also fetches new game data by itself when it starts after a game update
   // The account
   a('account', 'Loading or connecting my Warframe account and what I own; the arsenal is empty',
     'How do I load my account?', 'inventory, import, read my items, connect my account, link account, sync, my warframes dont show, arsenal empty, show what i own, get my inventory in, log in, login, sign in',
-    `Open **Inventory** (Muninn) in the sidebar.
-- **With AlecaFrame:** Pantheon reads its inventory file by itself, and again when it changes. **Read AlecaFrame now** does it at once.
-- **Without it:** choose an inventory JSON file under **Or import an inventory JSON file**, or link your account to see DE's public profile (Mastery Rank, lifetime stats, what's equipped).`, MUNINN),
+    `Open **Inventory** (Muninn) in the sidebar, or press **Load your account** on **Home**. There are three ways:
+- **With AlecaFrame:** shows everything you own. Start AlecaFrame and Warframe once; Pantheon then finds the file by itself and reads it again when it changes.
+- **With your Warframe sign-in:** shows your Mastery Rank, lifetime stats and what you have equipped, not everything you own. Press **Sign in to Warframe**, sign in on warframe.com, then come back and press the button in Pantheon. Pantheon never sees your password.
+- **With an inventory file:** a JSON file of your inventory from another tool.`, MUNINN),
   a('alecaframe', 'Is AlecaFrame or Overwolf needed; Pantheon compared with AlecaFrame',
     'Do I need AlecaFrame?', 'aleca, overwolf, without alecaframe, instead of alecaframe, alternative to alecaframe, is alecaframe required, need alecaframe',
     `No. Building, planning and looking things up work without it. But it is the easiest way to show Pantheon everything you own: with AlecaFrame on the PC, Pantheon reads its inventory file by itself (read only).
-Without it, import an inventory JSON in **Muninn**.`, MUNINN),
+Without it, sign in to Warframe or choose an inventory file in **Inventory** (Muninn).`, MUNINN),
   a('notfound', "Pantheon can't find AlecaFrame's file or the game's log (EE.log)",
     "Pantheon can't find AlecaFrame's file or the game's log", 'isnt on this pc yet, ee.log not found, file not found, alecaframe not detected, alecaframe not working, lastdata.dat, choose file, let pantheon find it, wrong path, log missing',
     `**Settings > Data and sites > Game files** shows where Pantheon looks.
@@ -199,7 +200,7 @@ The sidebar shows the plain names; the mythic one stands beside each page's titl
   a('tour', 'Tour, tutorial, guide, where a new user begins',
     'Is there a tour or a guide?', 'tutorial, how to use, beginner, help me learn, documentation, manual, walkthrough, new user, confused, where do i start',
     `Yes. In Pantheon, press **Ctrl+K** and choose **Take the tour** at the bottom. The user guide goes through each page.
-Good first steps: load your account in **Muninn**, then set a goal in **Ganesha**.`, guide('the-tour')),
+Good first steps: follow **Start here** on **Home**, then set a goal in **Goals** (Ganesha).`, guide('the-tour')),
   a('theme', 'Look, dark mode, colours, text size, turning off background motion',
     'Can I change the look or the text size?', 'dark mode, light mode, theme, colours, color scheme, font size, bigger text, zoom, animation, motion, watercolour, appearance',
     `**Settings > Theme** has seven looks, among them **Watercolour** (light) and **Quiet** (plain, no motion).
