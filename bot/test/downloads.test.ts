@@ -7,7 +7,7 @@ import { downloads, PAGE, readDownloads } from '../src/downloads';
 
 const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1] };
 const DAY = 864e5, DAY1 = 20_000 * DAY + 5000, today = (now: number) => Math.floor(now / DAY);
-let github: { tag: string, zips: number, checks: number, signed?: number }[], ok: boolean, asked: string[];
+let github: { tag: string, zips: number, checks: number, signed?: number }[], ok: boolean, most: number, asked: string[];
 const release = (r: (typeof github)[number]) => ({ tag_name: r.tag, published_at: '2026-12-01T00:00:00Z', assets: [
   { name: `Pantheon-${r.tag.slice(1)}.zip`, download_count: r.zips }, { name: `Pantheon-${r.tag.slice(1)}.zip.sha256.txt`, download_count: r.checks },
   ...(r.signed ? [{ name: `Pantheon-${r.tag.slice(1)}.zip.signed.txt`, download_count: r.signed }] : []), { name: 'notes.pdf', download_count: 99 }] });
@@ -15,10 +15,10 @@ const release = (r: (typeof github)[number]) => ({ tag_name: r.tag, published_at
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   for (const t of ['state', 'counts', 'releases']) await env.DB.exec(`DELETE FROM ${t}`);
-  ok = true; asked = []; github = [{ tag: 'v0.1.2', zips: 5, checks: 3 }, { tag: 'v0.1.1', zips: 9, checks: 9 }];
+  ok = true; most = 99; asked = []; github = [{ tag: 'v0.1.2', zips: 5, checks: 3 }, { tag: 'v0.1.1', zips: 9, checks: 9 }];
   vi.stubGlobal('fetch', async (url: string) => {
     asked.push(url); const page = Number(new URL(url).searchParams.get('page'));
-    return ok ? Response.json(github.slice((page - 1) * PAGE, page * PAGE).map(release)) : new Response('limit', { status: 403 });
+    return ok && asked.length <= most ? Response.json(github.slice((page - 1) * PAGE, page * PAGE).map(release)) : new Response('limit', { status: 403 });
   });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -54,10 +54,10 @@ test('an update read halfway is still one update', async () => {
 
 test('many releases are read page by page, and days begin after the last page', async () => {
   github = Array.from({ length: PAGE + 5 }, (_, i) => ({ tag: `v0.1.${99 - i}`, zips: 2, checks: 1 }));
-  await readDownloads(env, DAY1);
+  most = 1; await readDownloads(env, DAY1);   // GitHub says no after the first page
   expect((await view(DAY1)).from).toBeNull();
-  await readDownloads(env, DAY1 + 6e5); await readDownloads(env, DAY1 + 12e5);
-  expect(asked.map((u) => new URL(u).searchParams.get('page'))).toEqual(['1', '2', '1']);
+  most = 99; await readDownloads(env, DAY1 + 6e5); await readDownloads(env, DAY1 + 12e5);
+  expect(asked.map((u) => new URL(u).searchParams.get('page'))).toEqual(['1', '2', '2', '1', '2']);   // on from where it stopped
   const v = await view(DAY1); expect(v.releases).toHaveLength(PAGE + 5); expect(v.days).toEqual([]);
 });
 
