@@ -6,13 +6,14 @@
 // version 8 adds the staff's case posts, ban requests and monthly count on the Discord server (only the privacy notice),
 // version 9 the website's box that shows who is online there (only the privacy notice).
 // version 11 the private rooms with the staff on the Discord server, and written-down calls in them (only the privacy notice),
-// version 12 the voice bot in public voice channels there (only the privacy notice).
+// version 12 the voice bot in public voice channels there (only the privacy notice),
+// version 13 Discord's own Clips (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 12;
+export const TERMS_VERSION = 13;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -316,6 +317,8 @@ identity on the relay.
   minutes. When something is flagged, the staff get the words from half a minute before and after it, with your Discord
   name. They are deleted after 14 days, or at once when it was nothing. A person decides about every warning or timeout.
   If you don't want this, use a channel that is not marked, or text.
+- **Discord's Clips.** Our bots keep no sound. Other people in a call may still record it with Discord's Clips. To keep
+  your voice out of their clips, turn off "Use my voice in others' Clips" in your Discord settings, under Data & Privacy.
 - **Our website's Discord page** shows a box made by Discord, with who is online on the server: the name and picture
   they use there. Discord gets your IP address when you open that page, as any website does.
 - **If you ask the bot a question**, an AI model at Cloudflare picks which of our written answers fits. It gets your
