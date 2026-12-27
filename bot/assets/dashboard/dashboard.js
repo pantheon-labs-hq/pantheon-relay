@@ -161,11 +161,11 @@ function switchRow(x) {
   return setting(x, box);
 }
 function pickRow(x, list, kind) {
-  const name = (id) => list.find((c) => c.id === id)?.name ?? 'Gone from the server';
+  const name = (id) => (!id && x.none) || (list.find((c) => c.id === id)?.name ?? 'Gone from the server');
   const select = h('select', { 'aria-label': `${x.name} ${kind}`, onchange: async () => {
     const id = select.value;
-    if (!(await confirmBox(`Use ${name(id)} for ${x.name}?`, h('p', {}, `Until now this was ${name(x.v)}. It counts from the next command on.`), 'Change it')) || !(await change('setting', { k: x.k, v: id }, `${x.name} is now ${name(id)}`))) select.value = x.v;
-  } }, !list.some((c) => c.id === x.v) && h('option', { value: x.v }, 'Gone from the server'), list.map((c) => h('option', { value: c.id }, c.name)));
+    if (!(await confirmBox(`Use ${name(id)} for ${x.name}?`, h('p', {}, `Until now this was ${name(x.v)}. It counts from the next command on.`), 'Change it')) || !(await change('setting', { k: x.k, v: id || null }, `${x.name} is now ${name(id)}`))) select.value = x.v;
+  } }, x.none && h('option', { value: '' }, x.none), !(x.none && !x.v) && !list.some((c) => c.id === x.v) && h('option', { value: x.v }, 'Gone from the server'), list.map((c) => h('option', { value: c.id }, c.name)));
   select.value = x.v;
   const back = x.v !== x.def && h('button', { class: 'plain', onclick: press(() => change('setting', { k: x.k, v: null }, `${x.name} is back to ${name(x.def)}`)) }, 'Undo');
   return setting(x, [back, select], true);
@@ -437,6 +437,9 @@ function listensFor(v) {
       h('p', {}, k.catches), line('After a hit:', k.after), k.missed.length > 0 && h('div', { class: 'gaps' }, h('b', {}, 'Gets through:'), h('ul', {}, k.missed.map((m) => h('li', {}, m)))), lists.map((x) => x.el));
     return { el, lists, about: `${name} ${k.catches}`.toLowerCase() };
   });
+  const staffs = v.nominated.length > 0 && h('div', { class: 'grid' }, h('div', { class: 'card' }, h('h3', {}, 'Nominated by the staff'), h('small', {}, 'What the bots missed. You decide in the moderators\u2019 channel, or the role you pick under Settings.'),
+    v.nominated.map((n) => setting({ name: n.word, about: `${n.about}, for ${n.place}, ${time(n.at)}${n.state === 'yes' ? '' : '. Waits for a decision'}` },
+      n.state === 'yes' && h('button', { class: 'plain', onclick: press(() => change('voice', { do: 'takeout', id: n.id }, 'Taken out of the library')) }, 'Take out')))));
   const none = h('p', { class: 'empty', hidden: true }, 'Nothing on the lists matches. The AI may still catch it from what is said around it.');
   const find = h('input', { type: 'search', placeholder: 'Is this word on a list?', 'aria-label': 'Search what it listens for', oninput: () => {
     const q = find.value.trim().toLowerCase(); let any = false;
@@ -453,7 +456,7 @@ function listensFor(v) {
   } });
   return h('section', { id: 'library' }, h('div', { class: 'card' }, h('h3', {}, 'What it listens for'),
     h('small', {}, l ? `Sent by the voice bot on your PC on ${time(l.at)}, from the lists it really uses. A new version sends its new lists by itself.` : 'The voice bot on your PC has not sent its lists yet. It does so by itself once its newest version has started there. Until then, only your own words stand here.'),
-    find, l?.missed.length > 0 && h('div', { class: 'gaps' }, h('b', {}, 'What it misses'), h('ul', {}, l.missed.map((m) => h('li', {}, m)))), none), h('div', { class: 'grid' }, cards.map((c) => c.el)));
+    find, l?.missed.length > 0 && h('div', { class: 'gaps' }, h('b', {}, 'What it misses'), h('ul', {}, l.missed.map((m) => h('li', {}, m)))), none), staffs, h('div', { class: 'grid' }, cards.map((c) => c.el)));
 }
 const STRICT = { calm: ['Calm', 'One insult is not told, only when it adds up'], normal: ['Normal', 'A single insult is told too, and heated talk gets a reminder'], strict: ['Strict', 'Reminds and tells after fewer heated lines, with more false alarms'] };
 async function voice() {

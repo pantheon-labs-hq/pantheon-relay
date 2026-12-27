@@ -9,7 +9,7 @@ export interface Env {
   BACKUPS?: R2Bucket;
   PERSON_BURST?: RateLimit; STAFF_BURST?: RateLimit; SERVER_BURST?: RateLimit;
   APP_ID: string; PUBLIC_KEY: string; GUILD_ID: string;
-  ROLE_ADMIN: string; ROLE_MODERATOR: string; ROLE_HELPER: string; ROLE_NEWS: string;
+  ROLE_ADMIN: string; ROLE_MODERATOR: string; ROLE_HELPER: string; ROLE_NEWS: string; ROLE_LIBRARY: string;
   CH_NEWS: string; CH_HELP: string; CH_MODERATORS: string; CH_LOG: string;
   CAT_STAFF: string; CH_CASES: string; CH_TRAINING: string; CH_ADMIN: string; CH_GUIDE_HELPER: string; CH_GUIDE_MODERATOR: string; CH_GUIDE_ADMIN: string; CH_WELCOME: string; CH_STAFF_VOICE: string;
   RELEASES_REPO: string; NOTICE_WITH_VOICE: string; RELAY_INFO: string; CONTACT: string;
