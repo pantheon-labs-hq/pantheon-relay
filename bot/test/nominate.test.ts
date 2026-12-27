@@ -48,7 +48,7 @@ test('a nomination goes to the owner, once for each word, and says who made it o
   expect(m.content).toBe('<@101>'); expect(m.allowed_mentions.users).toEqual(['101']);
   expect(m.embeds[0].description).toContain('Blurp face'); expect(m.embeds[0].description).toContain('<@103>');
   expect(await say('blurp face')).toContain('nominated that already');
-  expect(JSON.stringify((await env.DB.prepare('SELECT * FROM nominations').all()).results)).not.toContain('103');
+  expect(JSON.stringify((await env.DB.prepare('SELECT * FROM nominations').all()).results)).not.toMatch(/\b103\b/);
   expect(await say('*blurp*')).toContain('without a *'); expect(await say('x')).toContain('too short');
   expect(await say('blorp', { kind: 'self_harm' })).toContain('only take words for voice');
   expect(await say('blorp', { kind: 'noise' })).toContain('Something is missing');

@@ -332,7 +332,7 @@ test('tickets: the open ones, the usual times without outliers, and a block can 
   calls = []; await post('tickets', { do: 'allow', id: '607' }, { Cookie }); await post('tickets', { do: 'allow', id: '607' }, { Cookie });
   expect(await rows('SELECT user_id FROM ticket_blocks')).toEqual([{ user_id: '608' }]);
   expect(await rows("SELECT what, old, new FROM changes WHERE what LIKE '%tickets%'")).toEqual([{ what: 'Somebody may open tickets again', old: null, new: null }]);
-  expect(JSON.stringify(calls)).not.toContain('607');
+  expect(JSON.stringify(calls)).not.toMatch(/\b607\b/);   // whole number: a time's thousandths can be .607Z
   expect([middle([]), middle([5]), middle([1, 1000, 3])]).toEqual([null, 5, 3]);
 });
 

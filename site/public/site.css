@@ -40,10 +40,11 @@ footer p{max-width:710px;margin:.3rem auto}
 h2{margin:0 0 .5rem;font-size:clamp(1.25rem,3.2vw,1.6rem);font-weight:600;line-height:1.25;text-wrap:balance}
 code{font:.92em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 pre{margin:1rem 0;padding:14px 16px;overflow-x:auto;border:1px solid var(--edge);border-radius:8px;background:var(--panel)}
-pre code{overflow-wrap:normal}
+pre code{white-space:pre-wrap}
 .get{display:inline-block;padding:14px 28px;border:0;border-radius:6px;background:var(--gold);color:var(--ink);font-weight:600;font-size:1.1rem;line-height:1.2;text-decoration:none;cursor:pointer}
 a.get:hover{background:var(--bright);color:var(--ink)}
 .first{margin:.6rem 0 .8rem}
+.said+.first{margin-top:1.8rem}
 .said{margin:0;color:var(--dim)}
 /* The front page. */
 .hero{background:url(/art/sky.svg) center bottom/cover no-repeat var(--night)}
@@ -70,7 +71,7 @@ h3{margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--edge);color:v
 .house p,.rooms p{margin:0}
 .house b,.rooms b{display:block;font-weight:600;font-size:1.05rem;line-height:1.4}
 .oath{display:flex;gap:34px;align-items:center}
-.oath img{flex:none;width:120px}
+.oath img{flex:none;width:120px;height:auto}
 .oath p{max-width:66ch;margin:.5rem 0}
 .wide .ways{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}
 .wide .uses .ways{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
@@ -88,12 +89,25 @@ main .note h2{margin:0}
 .shot figcaption{margin-top:.5rem;color:var(--dim);font-size:.92rem}
 .feature>ul:not(.ways){padding-left:1.4rem}
 .feature>ul:not(.ways) li{margin:.35rem 0}
+.feature td span,.feature th span{color:var(--dim);font-weight:400;font-size:.92em}
+.scroll{overflow-x:auto;margin:1rem 0 1.4rem;border:1px solid var(--edge);border-radius:8px}
+.scroll:focus-visible{outline:3px solid var(--bright);outline-offset:3px}
+table{width:100%;border-collapse:collapse;font-size:.96rem;line-height:1.4}
+th,td{padding:10px 14px;text-align:left;vertical-align:top}
+thead th{background:var(--panel);color:var(--dim);font-weight:600}
+tbody th{font-weight:600}
+tbody tr{border-top:1px solid var(--edge)}
+.guides ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px 40px;margin:20px 0 0;padding:0;list-style:none}
+.guides a{font-weight:600;font-size:1.05rem}
+.guides span{display:block;color:var(--dim);font-size:.94rem}
 /* Discord. */
 .square{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:0 36px}
 .online{height:470px;border:1px solid var(--edge);border-radius:8px;background:var(--panel)}
 input:focus-visible,summary:focus-visible{outline:3px solid var(--bright);outline-offset:3px}
 /* Help. */
 [hidden]{display:none!important}
+/* help.js shows the search box: its room is kept from the start, so the answers do not jump. */
+@media(scripting:enabled){.find[hidden]{display:block!important;visibility:hidden}}
 .find label{display:block;margin-bottom:6px}
 .find input{width:100%;padding:12px 14px;border:1px solid var(--field);border-radius:6px;background:var(--night);color:var(--pale);font:inherit}
 .find input::placeholder{color:var(--dim);opacity:1}
