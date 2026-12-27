@@ -10,6 +10,9 @@ import type { Env } from './env';
 
 export interface Note { t: 'mail' | 'feed' | 'notice', from?: string }
 
+/** scopes: the parts that changed, of those this player may read. own: the player's own feed, for their browsers only. */
+export interface Item { fp: string, note: Note, scopes?: string[], own?: boolean }
+
 /** Version tags held in memory; the others are read from storage when asked for. */
 const TAGS_KEPT = 20_000;
 
@@ -58,9 +61,12 @@ export class Hub extends DurableObject<Env> {
 
   // "Something new" for each player: bumps their mailbox version (for mail and notices) and tells their sockets.
   // No content ever goes out: only which kind, and for feeds whose.
-  async notify(items: { fp: string, note: Note }[]): Promise<number> {
+  async notify(items: Item[]): Promise<number> {
     let sent = 0;
-    for (const { fp, note } of items) {
+    for (const { fp, note, scopes, own } of items) {
+      // A browser on the posts page hears of feeds only, and which part changed: it asks again only for posts.
+      if (note.t === 'feed') for (const ws of this.ctx.getWebSockets('w:' + fp)) { try { ws.send(JSON.stringify({ ...note, s: scopes || [] })); } catch { /* a closing socket */ } }
+      if (own) continue;
       if (note.t !== 'feed') this.bump('m:' + fp);
       const msg = JSON.stringify(note);
       for (const ws of this.ctx.getWebSockets('p:' + fp)) {
@@ -70,6 +76,13 @@ export class Hub extends DurableObject<Env> {
     return sent;
   }
   async online(fp: string): Promise<number> { return this.ctx.getWebSockets('p:' + fp).length; }
+  // The posts page (src/posts): one browser, by its id.
+  async tellBrowsers(ids: string[], note: { t: 'box' }): Promise<void> {
+    for (const id of ids) for (const ws of this.ctx.getWebSockets('b:' + id)) { try { ws.send(JSON.stringify(note)); } catch { /* a closing socket */ } }
+  }
+  async closeBrowsers(ids: string[]): Promise<void> {
+    for (const id of ids) for (const ws of this.ctx.getWebSockets('b:' + id)) { try { ws.close(4001, 'signed out'); } catch { /* already closed */ } }
+  }
   // Closes a player's sockets (sign out everywhere, a removed device, forget, a ban).
   async closeSockets(fp: string, dev?: string): Promise<void> {
     for (const ws of this.ctx.getWebSockets(dev ? 'd:' + fp + ':' + dev : 'p:' + fp)) {
@@ -80,7 +93,15 @@ export class Hub extends DurableObject<Env> {
   // The socket itself: the Worker has checked the session and passes who it is in headers.
   async fetch(req: Request): Promise<Response> {
     const fp = req.headers.get('x-pnth-fp') || '', dev = req.headers.get('x-pnth-dev') || '';
-    if (req.headers.get('upgrade') !== 'websocket' || !fp || !dev) return new Response('expected a WebSocket', { status: 426 });
+    const browser = req.headers.get('x-pnth-browser') || '';
+    if (req.headers.get('upgrade') !== 'websocket' || !fp || (!dev && !browser)) return new Response('expected a WebSocket', { status: 426 });
+    if (browser) {
+      // One for each browser: the tab opened last is the live one.
+      for (const old of this.ctx.getWebSockets('b:' + browser)) { try { old.close(4000, 'opened in another tab'); } catch { /* */ } }
+      const pair = new WebSocketPair();
+      this.ctx.acceptWebSocket(pair[1], ['w:' + fp, 'b:' + browser]);
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
     // One socket per device: an older one for the same device is closed.
     for (const old of this.ctx.getWebSockets('d:' + fp + ':' + dev)) { try { old.close(4000, 'replaced by a newer connection'); } catch { /* */ } }
     const pair = new WebSocketPair();
@@ -118,8 +139,8 @@ export async function versionsOf(env: Env, keys: { fp: string, k: string }[]): P
   return out;
 }
 // Notes grouped by shard: one request per shard involved.
-export async function notifyAll(env: Env, items: { fp: string, note: Note }[]): Promise<void> {
-  const by = new Map<string, { stub: DurableObjectStub<Hub>, items: { fp: string, note: Note }[] }>();
+export async function notifyAll(env: Env, items: Item[]): Promise<void> {
+  const by = new Map<string, { stub: DurableObjectStub<Hub>, items: Item[] }>();
   const shards = Math.max(1, Math.min(64, Number(env.HUB_SHARDS) || 1));
   for (const it of items) {
     const s = String(parseInt(it.fp.slice(0, 4), 16) % shards);

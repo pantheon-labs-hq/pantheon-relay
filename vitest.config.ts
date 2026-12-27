@@ -21,6 +21,7 @@ export default defineConfig(async () => ({
         IP_SALT: 'test-salt',
         RELAY_HOST: 'relay.test',
         MOD_ORIGIN: 'https://mod.test',
+        POSTS_ORIGIN: 'https://posts.test',
         TERMS_DATE: ''   // the tests that need the pages published set their own date
       }
     }

@@ -1,0 +1,108 @@
+// Draws the posts page. Everything is put on the page as text or as elements made here, never as HTML from a string:
+// what a friend writes is shown exactly as they wrote it, and nothing in a post is ever a link or a picture to load.
+// What it draws has already gone through the app's own checks (engine/social-posts.js and social-cards.js, clean()).
+
+export function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat(9).filter((x) => x !== null && x !== undefined && x !== false && x !== ''));
+  return el;
+}
+const some = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+export function when(ms, now = Date.now()) {
+  const min = Math.floor((now - ms) / 60000), d = new Date(ms), today = new Date(now);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === today.toDateString()) return `today, ${time}`;
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }) + `, ${time}`;
+}
+// A time that stays right while the page is open: posts.js writes it anew every minute.
+const clock = (ms) => h('time', { 'data-at': ms, datetime: new Date(ms).toISOString() }, when(ms));
+// The round letter beside a name: the same letter and color as in the app when no profile picture is known.
+function face(id, name, small) {
+  const el = h('span', { class: small ? 'face s' : 'face', 'aria-hidden': 'true' }, PantheonProfile.letter(name));
+  el.style.background = `hsl(${PantheonProfile.hue(id)} 45% 38%)`;
+  return el;
+}
+
+// ---- cards ----
+// names: { id without /Lotus/: English name }, or null while it loads. A name it doesn't have is said, never the id.
+const nameOf = (names, id) => (names && names[String(id).replace('/Lotus/', '')]) || '';
+function mods(names, list) {
+  if (!list.length) return null;
+  if (!names) return h('p', { class: 'dim' }, some(list.length, 'mod'));
+  const known = list.map((m) => [nameOf(names, m.id), m.rank]).filter((x) => x[0]), rest = list.length - known.length;
+  return h('ul', {}, known.map(([n, r]) => h('li', { class: 'tag' }, n, r ? h('span', { class: 'dim' }, ` rank ${r}`) : null)), rest ? h('li', { class: 'tag dim' }, `${rest} more`) : null);
+}
+const SLOT = { frame: 'Warframe', primary: 'Primary', secondary: 'Secondary', melee: 'Melee', companion: 'Companion', companionWeapon: 'Companion weapon' };
+const goods = (title, list, mine) => (list.length ? h('div', {}, h('h3', {}, title), h('ul', {}, list.map((x) => h('li', { class: 'tag' }, x.n > 1 ? `${x.n} x ` : '', x.t, x.r ? ` (rank ${x.r})` : '', mine && x.g ? ' - to give away' : '')))) : null);
+function thing(card, names) {
+  if (!card) return null;
+  const C = PantheonCards, box = (what, ...kids) => h('div', { class: 'thing' }, h('p', { class: 'dim small' }, what), ...kids);
+  if (card.k === 'riven') {
+    const facts = [card.mr ? `Mastery Rank ${card.mr}` : '', `rank ${card.rank}`, card.rerolls ? some(card.rerolls, 'roll') : 'never rolled'].filter(Boolean).join(', ');
+    return box('Riven', h('h3', {}, card.name), h('ul', {}, card.stats.map((s) => h('li', { class: s.curse ? 'tag curse' : 'tag' }, s.text, s.curse ? ' (curse)' : ''))), h('p', { class: 'dim small' }, facts));
+  }
+  if (card.k === 'item') return box('Item', h('h3', {}, card.name));
+  if (card.k === 'alert') return box('Alert', h('h3', {}, card.text), card.to ? h('p', { class: 'dim small' }, (card.to > Date.now() ? 'Until ' : 'Ended ') + new Date(card.to).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : null);
+  if (card.k === 'trade') return h('div', { class: 'thing' }, h('p', { class: 'dim small' }, 'Trade'), h('div', { class: card.want.length && card.have.length ? 'two' : '' }, goods('Wants', card.want), goods('Has', card.have, true)));
+  if (card.k === 'loadout') {
+    const l = C.loadout(card);
+    return l && box('Loadout', h('h3', {}, l.name || 'Loadout', l.focus ? h('span', { class: 'dim' }, ` - ${l.focus}`) : null),
+      l.slots.map((s) => h('details', {}, h('summary', {}, h('span', { class: 'dim' }, `${SLOT[s.slot]}: `), s.name || nameOf(names, s.item) || 'an item', s.mods.length ? h('span', { class: 'dim' }, `, ${some(s.mods.length, 'mod')}`) : null), mods(names, s.mods))));
+  }
+  const b = C.build(card);
+  if (!b) return null;
+  const item = nameOf(names, b.item), kind = { W: 'Weapon build', F: 'Warframe build', G: 'Companion or vehicle build' }[b.kind];
+  return box(kind, h('h3', {}, b.name, item && !b.name.includes(item) ? h('span', { class: 'dim' }, ` - ${item}`) : null), mods(names, b.mods));
+}
+export const needsNames = (list) => list.some((x) => x.post.card && (x.post.card.k === 'build' || x.post.card.k === 'loadout'));
+
+// ---- posts ----
+const LAST = 3;   // comments shown before "Show all"
+// x: one of PantheonPosts.timeline()'s entries. s: { me, names, open (the posts whose comments are all shown), hidden (keys) }.
+function post(x, s, on) {
+  const p = x.post, T = PantheonThreads, name = x.mine ? 'You' : x.name;
+  const about = [PantheonPosts.tagLabel(p.tag), p.edited ? 'edited' : '', p.auto ? 'posted by Pantheon' : ''].filter(Boolean).map((t) => ` \u00b7 ${t}`);
+  const counts = T.REACTIONS.filter((r) => (p.reacts || {})[r.id]).map((r) => h('span', {}, `${r.label} ${p.reacts[r.id]}`));
+  const all = (p.comments || []).filter((c) => !s.hidden.has(c.from)).sort((a, b) => a.at - b.at), shown = s.open.has(p.id) ? all : all.slice(-LAST);
+  const by = (c) => (c.from === s.me.id ? 'You' : s.known.get(c.from) || c.name || 'A player');
+  return h('li', { class: 'card stack', 'data-post': p.id },
+    h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
+    p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s.names),
+    counts.length ? h('p', { class: 'counts', 'aria-label': 'Reactions' }, counts) : null,
+    all.length ? h('div', { class: 'thread stack' },
+      all.length > shown.length ? h('button', { type: 'button', onclick: () => on.open(p.id) }, `Show all ${all.length} comments`) : null,
+      h('ul', { 'aria-label': 'Comments' }, shown.map((c) => h('li', { class: 'comment' }, face(c.from, c.from === s.me.id ? s.me.name || 'You' : by(c), true),
+        h('div', {}, h('b', {}, by(c)), ' ', h('span', { class: 'dim small' }, clock(c.at)), h('p', { class: 'words' }, c.text)))))) : null);
+}
+
+// The page once signed in. s, beside what post() takes: { list, show, waiting (names of friends whose newest posts this
+// browser has no key for), tab, tabs }.
+export function feed(s, on) {
+  const views = [['all', 'Everything'], ['mine', 'My posts'], ...PantheonPosts.TAGS.map((t) => [t.id, t.label])];
+  const none = { all: 'Nothing here yet. When a friend posts in Pantheon, it shows here at once.', mine: 'You have not posted anything yet.' }[s.show] || 'No posts about this yet.';
+  return [h('div', { class: 'stack' },
+    s.tabs ? h('div', { class: 'tabs', role: 'tablist' }, s.tabs.map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(s.tab === id), onclick: () => on.tab(id) }, label))) : h('h2', {}, 'Your friends\' posts'),
+    h('div', { class: 'chips', role: 'group', 'aria-label': 'What to show' }, views.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(s.show === id), 'data-show': id, onclick: () => on.show(id) }, label))),
+    s.waiting.length ? h('p', { class: 'note', role: 'status' }, `New posts from ${s.waiting.join(', ')} can't be opened here yet. Start Pantheon on your PC once, and they show here.`) : null,
+    s.list.length ? h('ul', { class: 'stack' }, s.list.map((x) => post(x, s, on))) : h('p', { class: 'card empty dim' }, none)),
+  h('aside', { class: 'side card stack' }, h('h2', {}, 'This browser'),
+    h('p', {}, 'Signed in as ', h('b', {}, s.me.name || 'you'), '.'),
+    h('p', { class: 'dim' }, 'It only reads posts. To post, comment or react, open Mitra in Pantheon on your PC.'),
+    h('p', { class: 'dim' }, 'Friends\' posts are sealed. They are opened here, in your browser. Our server can\'t read them.'),
+    h('p', { class: 'dim' }, 'On a shared computer, sign out when you are done.'))];
+}
+
+// Not signed in. why: what happened, if something did.
+export function door(why) {
+  return h('div', { class: 'card stack' }, h('h2', {}, 'See your friends\' posts'), why ? h('p', { class: 'note', role: 'status' }, why) : null,
+    h('p', {}, 'You sign in from Pantheon on your PC. There is no password.'),
+    h('ul', { class: 'steps' }, h('li', {}, 'In Pantheon, open Mitra, then the You tab.'), h('li', {}, 'Under "Posts in your browser", press "Open in this PC\'s browser", or "Show a code for my phone" and point your phone\'s camera at it.')),
+    h('p', { class: 'dim' }, 'You stay signed in here until you sign out, or until 30 days pass without a visit.'),
+    h('p', { class: 'dim' }, 'No Pantheon yet? ', h('a', { href: 'https://pantheon-labs-hq.com/download' }, 'Get it here'), '.'));
+}

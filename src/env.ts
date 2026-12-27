@@ -14,6 +14,7 @@ export interface Env {
   REPORT_KEY: string;
   MOVED_TO: string;
   MOD_ORIGIN: string;
+  POSTS_ORIGIN: string;
   ASSETS: Fetcher;
   HUB_SHARDS: string;
   DAILY_CAP: string;

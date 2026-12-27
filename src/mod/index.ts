@@ -1,5 +1,5 @@
 // The moderation page's server side: everything on the page's own address (MOD_ORIGIN). The page itself is plain files
-// (mod/). It has nothing of the players' API, and the players' address has nothing of this one.
+// (web/mod/). It has nothing of the players' API, and the players' address has nothing of this one.
 //   POST /v1/mod/<step>, JSON, from the page itself only. Before signing in: challenge, signin, door, join.
 //   Reading: me, reports, player, traffic, log, staff, errors, tilesets. Steps: warn, limit, ban, unban, erase, resolve,
 //   grant, and changes to staff, errors and tilesets.
@@ -9,7 +9,7 @@
 import { fromHex, friendCode, isB64u, readCode } from '../bytes';
 import { DAY, type Env } from '../env';
 import { nameKey } from '../format';
-import { errorResponse, fail, HttpError, json, parseJson, readBody } from '../http';
+import { errorResponse, fail, HttpError, json, pageFile, pageHeaders, parseJson, readBody } from '../http';
 import type { Ctx } from '../router';
 import { adminAction } from '../routes/reports';
 import { listErrors } from '../routes/errors';
@@ -25,21 +25,13 @@ const FP = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$
 const int = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 const skipOf = (v: unknown) => (int(v) ? v : 0);
 
-// Sent with everything from this address. The page may run only its own script and style and talk only to itself.
-const HEADERS: Record<string, string> = {
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'",
-  'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
-  'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin', 'strict-transport-security': 'max-age=31536000',
-  'permissions-policy': 'publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=()'
-};
-
 export const isModHost = (env: Env, url: URL) => !!env.MOD_ORIGIN && url.host === new URL(env.MOD_ORIGIN).host;
 
 export async function modSite(env: Env, req: Request, url: URL, ctx: ExecutionContext, now: number): Promise<Response> {
   let res: Response;
   try { res = await answer(env, req, url, ctx, now); } catch (e) { res = errorResponse(e); }
   const out = new Response(res.body, res);
-  for (const [k, v] of Object.entries(HEADERS)) out.headers.set(k, v);
+  for (const [k, v] of Object.entries(pageHeaders(env.MOD_ORIGIN, true))) out.headers.set(k, v);
   return out;
 }
 
@@ -47,8 +39,7 @@ async function answer(env: Env, req: Request, url: URL, ctx: ExecutionContext, n
   const step = /^\/v1\/mod\/([a-z]{2,12})$/.exec(url.pathname)?.[1];
   if (!step) {
     if (url.pathname.startsWith('/v1/')) fail(404, 'not_found', 'No such route.');
-    if (req.method !== 'GET' && req.method !== 'HEAD') fail(405, 'method', 'That method is not allowed here.');
-    return env.ASSETS.fetch(new Request(url, { method: req.method }));
+    return pageFile(env, req, url, 'mod');
   }
   // Another site can neither send this type nor hide where it comes from.
   if (req.method !== 'POST' || req.headers.get('origin') !== env.MOD_ORIGIN || req.headers.get('content-type') !== 'application/json') fail(403, 'origin', 'Only the moderation page itself can ask this.');
