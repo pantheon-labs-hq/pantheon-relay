@@ -3,6 +3,7 @@
 // Pantheon), not here.
 // No session and no device signature on purpose: tiles are never tied to a Mitra identity. A PC proves that a sample is
 // its own with a random tag it makes for each tileset, so nothing here says which tilesets came from the same PC.
+// The owner looks at them on the moderation page and says which are right (reviews, below); the weekly program reads that too.
 // What it refuses: any tile while the privacy page is not published; a tileset no admin has opened; free text.
 import { DAY } from '../env';
 import { isB64u, lp, concat, utf8, fromB64u } from '../bytes';
@@ -150,6 +151,82 @@ export async function getTilesSamples(c: Ctx) {
     .all<{ who: string, net: number, day: string }>()).results;
   const page = rows.slice(0, PAGE), bodies = await Promise.all(page.map(r => c.env.BLOBS.get(keyOf(set, r.who)).then(b => b?.json())));
   return json({ samples: page.map((r, i) => ({ pc: 'p' + (after + i + 1), net: 'n' + r.net, day: r.day, tiles: bodies[i] || [] })), next: rows.length > PAGE ? after + PAGE : null });
+}
+
+// ---- the owner's review (the moderation page; src/mod checks who asks) ----
+const REVIEWS_SET = 400, PARTS = 8, SMALLEST = 50, MARK = /^[0-9a-f]{64}$/, LOOK = 8;
+// { set, after? }: the tiles kept for a tileset, 8 PCs at a time, with plain numbers in place of the PCs' and networks'
+// marks. The bodies go on as they were kept (cleanTile made them), without being read here.
+export async function lookAtTiles(c: Ctx) {
+  const o = c.json(), set = o.set, after = o.after === undefined ? 0 : o.after;
+  if (typeof set !== 'string' || !SET.test(set) || !int(after, 0, 1e6)) fail(400, 'bad_request', 'Send a "set", and "after" from the page before.');
+  const rows = (await c.env.DB.prepare('SELECT who, day, DENSE_RANK() OVER (ORDER BY net) AS net FROM tile_samples WHERE name = ? ORDER BY who LIMIT ? OFFSET ?').bind(set, LOOK + 1, after)
+    .all<{ who: string, net: number, day: string }>()).results;
+  const page = rows.slice(0, LOOK), bodies = await Promise.all(page.map(r => c.env.BLOBS.get(keyOf(set as string, r.who)).then(b => b?.text())));
+  return new Response('{"samples":[' + page.map((r, i) => JSON.stringify({ pc: (after as number) + i + 1, net: r.net, day: r.day }).slice(0, -1) + ',"tiles":' + (bodies[i] || '[]') + '}').join(',')
+    + '],"next":' + (rows.length > LOOK ? (after as number) + LOOK : 'null') + '}', { headers: { 'content-type': 'application/json; charset=utf-8' } });
+}
+// How far apart a room's two farthest corners are: smaller ones can't be told apart by their lines.
+const across = (l: number[]) => {
+  const p: [number, number][] = []; let x = 0, y = 0, most = 0;
+  for (let i = 0; i < l.length; i += 2) { x += l[i]; y += l[i + 1]; for (const [a, b] of p) most = Math.max(most, Math.hypot(a - x, b - y)); p.push([x, y]); }
+  return most;
+};
+interface ReviewRow { name: string, src: string, draft: string, live: string, sum: string, saved: number, sent: number | null }
+/** { set }: what was decided for a tileset. Without one: how many decisions each tileset has, and how many wait to be sent. */
+export async function listReviews(c: Ctx) {
+  const set = c.json().set, db = c.env.DB;
+  if (set === undefined) return json({ sets: (await db.prepare('SELECT name, COUNT(*) AS decided, SUM(draft != live) AS waiting FROM tile_reviews GROUP BY name').all()).results });
+  if (typeof set !== 'string' || !SET.test(set)) fail(400, 'bad_request', 'Give a "set".');
+  const rows = (await db.prepare('SELECT * FROM tile_reviews WHERE name = ? ORDER BY saved DESC, src').bind(set).all<ReviewRow>()).results;
+  return json({ reviews: rows.map(r => ({ src: r.src, sum: r.sum, saved: r.saved, sent: r.sent, waiting: r.draft !== r.live, out: !!r.live, ...(r.draft ? JSON.parse(r.draft) : { back: true }) })) });
+}
+/** { set, src, tiles, was } keeps a decision as a draft; { set, src, back: true } takes it back. Nothing leaves the relay. */
+export async function saveReview(c: Ctx) {
+  const o = c.json(), db = c.env.DB, set = o.set as string, src = o.src as string;
+  if (typeof set !== 'string' || !SET.test(set) || typeof src !== 'string' || !MARK.test(src)) fail(400, 'bad_request', 'Send the "set" and the mark of the tile in "src".');
+  let draft = '';
+  if (o.back !== true) {
+    if (!Array.isArray(o.tiles) || o.tiles.length > PARTS) fail(400, 'bad_request', 'Send up to ' + PARTS + ' "tiles".');
+    const tiles = (o.tiles as unknown[]).map(cleanTile), was = o.was === null || o.was === undefined ? null : cleanTile(o.was);
+    if (tiles.includes(null) || (o.was && !was) || (!tiles.length && !was) || new Set(tiles.map(t => t!.ref)).size !== tiles.length) fail(400, 'bad_tile', 'A tile is not in the right shape.');
+    if (tiles.some(t => across(t!.outline) < SMALLEST)) fail(400, 'small_tile', 'A tile is too small to be known again by its lines. Leave that part out.');
+    draft = JSON.stringify({ tiles, was });
+  }
+  const sum = await sha256Hex(draft);
+  const had = await db.prepare('SELECT live FROM tile_reviews WHERE name = ? AND src = ?').bind(set, src).first<{ live: string }>();
+  if (!had && (await db.prepare('SELECT COUNT(*) AS n FROM tile_reviews WHERE name = ?').bind(set).first<{ n: number }>())!.n >= REVIEWS_SET) fail(409, 'full', 'This tileset has ' + REVIEWS_SET + ' decisions, which is the most.');
+  // One taken back that never went out leaves nothing behind.
+  if (!draft && !had?.live) await db.prepare('DELETE FROM tile_reviews WHERE name = ? AND src = ?').bind(set, src).run();
+  else await db.prepare('INSERT INTO tile_reviews (name, src, draft, sum, saved) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (name, src) DO UPDATE SET draft = ?3, sum = ?4, saved = ?5').bind(set, src, draft, sum, c.now).run();
+  return json({ ok: true, sum });
+}
+export interface Sending { set: string, list: [string, string][] }
+export function readSending(o: Record<string, unknown>): Sending {
+  const l = o.list;
+  if (typeof o.set !== 'string' || !SET.test(o.set) || !Array.isArray(l) || !l.length || l.length > REVIEWS_SET || !l.every(x => Array.isArray(x) && x.length === 2 && x.every(v => typeof v === 'string' && MARK.test(v)))) {
+    fail(400, 'bad_request', 'Send the "set" and, in "list", each decision with its sum.');
+  }
+  return { set: o.set as string, list: l as [string, string][] };
+}
+/** The decisions named, each only as the page showed it (its sum), are what the weekly program reads from now on. */
+export async function sendReviews(c: Ctx, { set, list }: Sending) {
+  const db = c.env.DB, one = db.prepare("UPDATE tile_reviews SET live = draft, sent = ?1 WHERE name = ?2 AND src = ?3 AND sum = ?4 AND draft != live");
+  let sent = 0;
+  for (let i = 0; i < list.length; i += 50) for (const r of await db.batch(list.slice(i, i + 50).map(([src, sum]) => one.bind(c.now, set, src, sum)))) sent += r.meta.changes;
+  await db.prepare("DELETE FROM tile_reviews WHERE name = ? AND draft = '' AND live = ''").bind(set).run();
+  return json({ ok: true, sent });
+}
+// GET /v1/tiles/reviewed: { sets } the tilesets with decisions sent on. ?set=&after=: { rooms: [{ tiles, was }], next }, the
+// newest first. For the weekly workflow alone. Nothing in it says when, or from which PC's tile a review began.
+export async function getTilesReviewed(c: Ctx) {
+  await tilesReader(c.env, c.req, c.now);
+  if (!pagesPublished(c.env)) fail(403, 'tiles_closed', 'This relay does not take map tiles now.');
+  const set = c.url.searchParams.get('set'), after = Number(c.url.searchParams.get('after') || '0');
+  if (set === null) return json({ sets: (await c.env.DB.prepare("SELECT DISTINCT name FROM tile_reviews WHERE live != '' ORDER BY name").all<{ name: string }>()).results.map(r => r.name) });
+  if (!SET.test(set) || !int(after, 0, 1e6)) fail(400, 'bad_request', 'Give a "set", and "after" from the page before.');
+  const rows = (await c.env.DB.prepare("SELECT live FROM tile_reviews WHERE name = ? AND live != '' ORDER BY sent DESC, src LIMIT ? OFFSET ?").bind(set, 51, after).all<{ live: string }>()).results;
+  return new Response('{"rooms":[' + rows.slice(0, 50).map(r => r.live).join(',') + '],"next":' + (rows.length > 50 ? after + 50 : 'null') + '}', { headers: { 'content-type': 'application/json; charset=utf-8' } });
 }
 
 // Once a day: samples no newer one replaced for 180 days.

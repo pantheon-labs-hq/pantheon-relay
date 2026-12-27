@@ -1,8 +1,9 @@
 // The moderation page's server side: everything on the page's own address (MOD_ORIGIN). The page itself is plain files
 // (web/mod/). It has nothing of the players' API, and the players' address has nothing of this one.
 //   POST /v1/mod/<step>, JSON, from the page itself only. Before signing in: challenge, signin, door, join.
-//   Reading: me, reports, player, traffic, stats, log, staff, errors, tilesets. Steps: warn, limit, ban, unban, erase, remove (a public post), resolve,
-//   grant, and changes to staff, errors and tilesets.
+//   Reading: me, reports, player, traffic, stats, log, staff, errors, tilesets, tiles, reviews. Steps: warn, limit, ban, unban, erase, remove (a public post), resolve,
+//   grant, and changes to staff, errors, tilesets and reviews.
+// The review of players' map tiles is the owner's alone (Me.owner): other admins see the tilesets, not the tiles.
 // Two roles. An admin may do everything. A moderator warns, limits, bans for up to 30 days and closes reports; does not
 // see child-safety reports or who made a report; and cannot lift a ban for good, erase, see the log, or
 // see how much a player sends.
@@ -13,7 +14,7 @@ import { errorResponse, fail, HttpError, json, pageFile, pageHeaders, parseJson,
 import type { Ctx } from '../router';
 import { adminAction } from '../routes/reports';
 import { listErrors } from '../routes/errors';
-import { listTilesets } from '../routes/tiles';
+import { listReviews, listTilesets, lookAtTiles, readSending, saveReview, sendReviews } from '../routes/tiles';
 import { getLimits } from '../limits';
 import { relayTraffic, trafficOf, WEEK } from '../newcomers';
 import { getKey, isNewKey, KeyRow, standingOf, sysMail } from '../store';
@@ -57,10 +58,13 @@ async function answer(env: Env, req: Request, url: URL, ctx: ExecutionContext, n
 }
 
 const admin = (me: Me) => { if (me.staff.role !== 'admin') fail(403, 'not_admin', 'Only an admin can do that.'); };
+// The owner: the first admin, whom the relay's admin key let in (signin.ts, ownerDoor).
+const isOwner = async (c: Ctx, me: Me) => me.staff.role === 'admin' && (await c.env.DB.prepare("SELECT MIN(id) AS id FROM mod_staff WHERE role = 'admin' AND ended IS NULL").first<{ id: number }>())!.id === me.staff.id;
+const owner = async (c: Ctx, me: Me) => { if (!await isOwner(c, me)) fail(403, 'not_owner', 'Only the owner can do that.'); };
 type Step = (c: Ctx, me: Me, step: string) => Promise<Response>;
 
 // ---- reading ----
-const show: Step = async (c, me) => json({ name: me.staff.name, role: me.staff.role, ends: me.made + DAY / 2, now: c.now, contact: c.env.CONTACT, waiting: await waiting(c, me), near: me.staff.role === 'admin' ? await nearNow(c) : 0 });
+const show: Step = async (c, me) => json({ name: me.staff.name, role: me.staff.role, owner: await isOwner(c, me), ends: me.made + DAY / 2, now: c.now, contact: c.env.CONTACT, waiting: await waiting(c, me), near: me.staff.role === 'admin' ? await nearNow(c) : 0 });
 const nearNow = async (c: Ctx) => (await c.env.DB.prepare('SELECT COUNT(DISTINCT fp) AS n FROM near_limit WHERE t > ? AND seen IS NULL').bind(c.now - 2 * DAY).first<{ n: number }>())!.n;
 async function waiting(c: Ctx, me: Me) {
   const rows = (await c.env.DB.prepare("SELECT lane, COUNT(*) AS n, MIN(t) AS oldest FROM reports WHERE state = 'open' GROUP BY lane").all<{ lane: string, n: number, oldest: number }>()).results;
@@ -242,6 +246,20 @@ const tilesets: Step = async (c, me) => {
   return logged(c, me, 'tilesets', { detail: [o.open && 'opened ' + names(o.open), o.close && 'closed ' + names(o.close)].filter(Boolean).join('; ') }, () => listTilesets(c));
 };
 
+const tiles: Step = async (c, me) => { await owner(c, me); return lookAtTiles(c); };
+// {} or { set }: what was decided. { do: 'save', ... }: a draft. { do: 'send', set, list }: drafts go on to the weekly program,
+// and so to every player: the passkey for exactly this list.
+const reviews: Step = async (c, me) => {
+  await owner(c, me);
+  const o = c.json();
+  if (o.do === undefined) return listReviews(c);
+  if (o.do === 'save') { await needRecent(c, me); return saveReview(c); }
+  if (o.do !== 'send') fail(400, 'bad_request', 'No such step.');
+  const s = readSending(o);
+  await needProof(c, me);
+  return logged(c, me, 'reviews', { detail: s.set + ': ' + s.list.length }, () => sendReviews(c, s));
+};
+
 // ---- who has access ----
 // {}: the people and their devices (a moderator sees only their own). { do: 'add', name, role }: a person, with their link
 // (24 hours). { do: 'link', id? }: a new link for a device (one's own: 10 minutes). { do: 'rename' | 'end', id }, and
@@ -299,4 +317,4 @@ const signOut: Step = async (c, me) => {
   return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
 };
 
-const STEPS: Record<string, Step> = { me: show, reports, player, traffic, stats, grant, log, staff, errors, tilesets, warn: act, limit: act, ban: act, unban: act, erase: act, remove, resolve, signout: signOut };
+const STEPS: Record<string, Step> = { me: show, reports, player, traffic, stats, grant, log, staff, errors, tilesets, tiles, reviews, warn: act, limit: act, ban: act, unban: act, erase: act, remove, resolve, signout: signOut };

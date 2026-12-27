@@ -11,13 +11,14 @@
 // version 15 who sees how much an identity sends, and the message about new players near their limit (only the privacy notice),
 // version 16 the posts page, where a player reads posts in a browser, public posts, and the age of 18 (both),
 // version 17 map tiles merged once a week on GitHub and fetched by every Pantheon, not only with a new version, and the sound
-// Pantheon listens to, which never leaves the PC (only the privacy notice).
+// Pantheon listens to, which never leaves the PC (only the privacy notice),
+// version 18 map tiles the maintainer checks and corrects, one player's tile being enough then (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 17;
+export const TERMS_VERSION = 18;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -288,10 +289,12 @@ Pantheon learns the rooms of Warframe's levels from your maps, and shares them s
   the day it came; and a scrambled form of the first part of your network address, also different for each tileset, used
   only to see that tiles come from different networks. The address itself is not stored.
 - **How long**: until your PC sends a better one, at most 180 days. You can delete it from Pantheon at any time. Rooms that
-  several players agree on are merged into Pantheon's common map tiles. Those hold nothing about who sent them, so
-  they can't be taken out again.
+  several players agree on, and rooms that Pantheon's maintainer has checked and corrected, are merged into Pantheon's
+  common map tiles. For a checked room one player's tile is enough, and the relay keeps a copy of what was checked, right or
+  wrong, after that player's own is gone. None of these hold anything about who sent them, so they can't be taken out again.
 - **Where they are merged**: once a week, on GitHub's computers, by a program of Pantheon's that anyone can read. It gets the
-  tiles, the day each came, and plain numbers that tell PCs and networks apart; not the tag and not the scrambled address.
+  checked rooms, the tiles, the day each tile came, and plain numbers that tell PCs and networks apart; not the tag and not
+  the scrambled address.
 - **Who can see it**: Pantheon's maintainer. The merged rooms are public: they are published on GitHub, and every copy of
   Pantheon fetches them.
 

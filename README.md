@@ -102,6 +102,7 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `GET /v1/browsers`, `POST /v1/browsers` | session | the browsers that may read posts: list them; `{ id, code }` makes a link, `{ id, box, parts }` lets the browser that opened it in and later sends a newer box, `{ end: [id] }` or `{ end: "all" }` signs out (The posts page, below) |
 | `POST /v1/tiles` | a tag | `{ v: 1, tag, set, tiles }`: a PC's best version of each map tile of one tileset, in place of its last one; no identity. Refused (403) while the privacy page is not published or `tiles_day` is 0; `{ kept: 0, full: true }` when the tileset has enough |
 | `GET /v1/tiles/samples?set=&after=` | GitHub's identity token | only for the weekly workflow of the public Pantheon repository that merges players' tiles (`TILES_READER`, `src/github.ts`): the tilesets, or one's tiles 20 PCs at a time, with plain numbers in place of the PCs' and networks' marks |
+| `GET /v1/tiles/reviewed?set=&after=` | GitHub's identity token | for the same workflow: the tilesets with rooms the owner has checked, or one's: the right tiles, and the tile as it was sent when it was wrong. Nothing about which PC's tile a review began with |
 | `POST /v1/tiles/forget` | a tag | `{ list: [{ set, tag }] }`: the PC's own tiles go |
 | `POST /v1/errors` | none | `{ v: 1, app, win, errors }`: what went wrong in a Pantheon, up to 20 kinds; no identity and no tag. Cleaned of names, paths and ids again here, then only counted by kind; new kinds have a limit of their own a day (`errors_new`). Refused (403) while the privacy page is not published or `errors_day` is 0 |
 | `POST /v1/admin/errors` | admin key | `{ state?, skip? }`: the kinds of error with their counts by version, 50 at a time; `{ set, to, version? }` marks some fixed, ignored or open. A fixed one reported by that version or a later one opens again |
@@ -261,6 +262,7 @@ Pantheon does it, or `node tools/mod-link.mjs <key file>`), later ones on the pa
 | Warn, limit, ban | yes | up to 30 days |
 | Lift | yes | not a ban for good |
 | Erase (under 18), traffic, error reports, tilesets, people, log | yes | no |
+| Look at players' map tiles, correct them, send them on | only the owner (the first admin) | no |
 
 **New players near their limit.** For its first 7 days (`new_key_days`) an identity may send 75 messages a day (`send_new`)
 instead of 300. At 50 (`send_new_near`), or when a call is refused for the limit, the relay notes it once that day, and the
@@ -277,11 +279,19 @@ for 7 days, and by hour for two. Below are the 10 players who sent and shared th
 the counts kept for the limits, so nothing more is kept about anyone. Looking at the 10 is in the log, once an hour for each
 admin. `POST /v1/mod/stats` reads the counts of 7 days: about 10 rows for each player and day.
 
+**Map tiles.** Map tiles > Look at the tiles shows a tileset's rooms as players' Pantheons sent them, the versions of one room
+together. The owner says that a tile is right, corrects it (cut it in two, move its edge, add or take away doors and walls),
+or marks it as a wrong piece. That is a draft (`tile_reviews`, `POST /v1/mod/reviews`) until "Send", which asks for the
+passkey for exactly the decisions listed. The weekly workflow of the Pantheon repository then takes a right tile without
+waiting for three networks to agree, and never a wrong piece. A decision outlives the player's tile it began with; it
+doesn't say whose that was. The page finds the versions of one room by their outlines (`web/mod/shape.js`), only to show them
+side by side: the workflow has its own matcher.
+
 **If something is stolen.**
 
 | What | What it gives | What to do |
 |---|---|---|
-| A sign-in (the cookie) | reading and, within 10 minutes of the passkey's last use, closing reports, allowing new players more messages and marking errors and tilesets, until it ends: 12 hours, or 1 hour without use. No step on a player and no change to who has access: each needs the passkey for exactly that step | Moderators > Sign out everywhere |
+| A sign-in (the cookie) | reading and, within 10 minutes of the passkey's last use, closing reports, allowing new players more messages, marking errors and tilesets and drafting decisions on map tiles, until it ends: 12 hours, or 1 hour without use. No step on a player, no change to who has access and no map tile sent on to players: each needs the passkey for exactly that step | Moderators > Sign out everywhere |
 | A link | a way in, if it is opened before the right person does | make a new one (it ends the old); remove a device you don't know |
 | A device | nothing without its PIN, face or finger | Moderators > remove the device, from another one |
 | The admin key file | everything | take its public key out of `ADMIN_KEYS` and deploy; then remove devices you don't know |
