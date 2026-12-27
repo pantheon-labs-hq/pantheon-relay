@@ -144,6 +144,33 @@ test('who takes one keeps it for half an hour, but a Moderator can step in', asy
   expect((await press('helper2', `voice:warn:${ID}`)).type).toBe(9);
 });
 
+test('a shocked reaction names nobody, calls nobody, and can only be taken or dismissed', async () => {
+  expect((await send('alert', alertOf({ user_id: '' }))).status).toBe(400);
+  expect((await send('alert', alertOf({ kind: 'reaction', user_id: '', urgent: true }))).status).toBe(200);
+  const [m] = posted(env.CH_MODERATORS);
+  expect(m.body.content).toBeUndefined();
+  expect(m.body.embeds[0].fields.map((f: any) => f.name)).toEqual(['Where']);
+  expect(m.body.components[0].components.map((b: any) => b.label)).toEqual(["I'll take it", 'Dismiss']);
+  for (const what of ['warn', 'timeout']) expect((await press('mod', `voice:${what}:${ID}`)).data.content).toContain('nobody in particular');
+  expect(await press('mod', `voice:warned:${ID}`, { reason: 'because' })).toContain('nobody in particular');
+  expect((await press('helper', `voice:claim:${ID}`)).data.components[0].components.map((b: any) => b.label)).toEqual(['Dismiss']);
+  expect((await press('helper', `voice:dismiss:${ID}`)).data.components).toEqual([]);
+  expect(await alertRow()).toMatchObject({ kind: 'reaction', state: 'done', user_id: '' });
+});
+
+test('a hate alert says how many others there were about the same person, without the dismissed and the old ones', async () => {
+  const id = (n: number) => String(n).repeat(16), field = (body: any) => body.embeds[0].fields.find((f: any) => f.name === 'Not the first time')?.value;
+  const hate = (n: number, more: object = {}) => send('alert', alertOf({ id: id(n), kind: 'hate', ...more }));
+  await hate(1); await hate(2, { user_id: '107' }); await hate(3); await send('alert', alertOf({ id: id(4) }));
+  expect(posted(env.CH_MODERATORS).map((m) => field(m.body))).toEqual([undefined, undefined, '1 other hate speech alert about them in the last 14 days', undefined]);
+  await hate(5); await send('more', alertOf({ id: id(5), kind: 'hate' }));
+  expect(field(calls.at(-1)!.body)).toContain('2 other hate speech alerts');
+  await press('helper', `voice:dismiss:${id(1)}`);
+  await env.DB.prepare('UPDATE voice_alerts SET at = ? WHERE id = ?').bind(Date.now() - 15 * 86_400_000, id(3)).run();
+  await hate(6);
+  expect(field(posted(env.CH_MODERATORS).at(-1)!.body)).toContain('1 other hate speech alert ');
+});
+
 test('a dismissed one keeps neither the words nor the name', async () => {
   await send('alert', alertOf());
   const a = await press('helper', `voice:dismiss:${ID}`);
@@ -207,7 +234,7 @@ test('settings are checked', async () => {
   expect(checked('own_words', [' two  words ', '', 'two words', 'слово'])).toEqual({ v: ['two words', 'слово'] });
   expect(checked('quiet_hours', '23:00-07:00')).toEqual({ v: '23:00-07:00' }); expect(checked('quiet_hours', null)).toEqual({ v: null });
   expect(Object.keys(await controls(env)).sort()).toEqual(['own_words', 'quiet_hours', 'reminders', 'speak', 'strictness']);
-  expect(Object.keys(KINDS).length).toBe(12);
+  expect(Object.keys(KINDS).length).toBe(13);
 });
 
 test('the PC sends what it listens for once, and the page gets it as it is', async () => {
