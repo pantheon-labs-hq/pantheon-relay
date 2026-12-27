@@ -12,6 +12,7 @@ import { expireMod } from './mod/signin';
 import { signHead } from './klog';
 import { dayKey, getLimits, weekKey } from './limits';
 import { expireNewcomers } from './newcomers';
+import { expireBrowsers } from './posts/browsers';
 
 export const DAILY_HOUR = 3;   // UTC
 
@@ -39,6 +40,8 @@ export async function expire(env: Env, now: number, daily = true): Promise<Recor
   await run('admin_nonce', 'DELETE FROM admin_nonce WHERE t < ?', now - 2 * SKEW_MS);
   await run('device_nonce', 'DELETE FROM device_nonce WHERE t < ?', now - 2 * SKEW_MS);
   out.mod = await expireMod(env, now, daily);
+  await run('public', 'DELETE FROM public_posts WHERE exp <= ?', now);
+  out.browsers = await expireBrowsers(env, now);
   if (!daily) return out;
   // Once a day. Ended sessions are already refused by their exp; these only free space.
   await run('acks_left', 'DELETE FROM mail_ack WHERE NOT EXISTS (SELECT 1 FROM mail m WHERE m.to_fp = mail_ack.to_fp AND m.id = mail_ack.id)');

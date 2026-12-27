@@ -11,6 +11,9 @@ import { postAdmin, postReport } from './routes/reports';
 import { MAX_TILES_BODY, postAdminTiles, postAdminTilesets, postTiles, postTilesForget } from './routes/tiles';
 import { MAX_ERRORS_BODY, postAdminErrors, postErrors } from './routes/errors';
 import { isModHost, modSite } from './mod';
+import { isPostsHost, postsSite } from './posts';
+import { getPublic, postPublic } from './routes/public';
+import { BOX_MAX, getBrowsers, postBrowsers } from './posts/browsers';
 import { getInfo, getLog, getLogHead, getLive, getPrivacy, getTerms } from './routes/info';
 
 export interface Ctx {
@@ -56,6 +59,10 @@ const ROUTES: [string, RegExp, Handler, number][] = [
   ['POST', /^\/v1\/admin\/tilesets$/, postAdminTilesets, SMALL],
   ['POST', /^\/v1\/admin\/tiles$/, postAdminTiles, SMALL],
   ['POST', /^\/v1\/admin\/([a-z]{3,12})$/, postAdmin, SMALL],
+  ['GET', /^\/v1\/public$/, getPublic, 0],
+  ['POST', /^\/v1\/public$/, postPublic, SMALL],
+  ['GET', /^\/v1\/browsers$/, getBrowsers, 0],
+  ['POST', /^\/v1\/browsers$/, postBrowsers, BOX_MAX + 4096],
   ['GET', /^\/v1\/me$/, getMe, 0],
   ['GET', /^\/v1\/export$/, getExport, 0],
   ['POST', /^\/v1\/forget$/, postForget, SMALL]
@@ -64,8 +71,9 @@ const ROUTES: [string, RegExp, Handler, number][] = [
 export async function route(env: Env, req: Request, ctx: ExecutionContext, now = Date.now()): Promise<Response> {
   const url = new URL(req.url);
   countRequest(env, ctx, now);
-  // The moderation page has an address of its own, with its own routes (src/mod) and none of these.
+  // The moderation page and the posts page each have an address of their own, with their own routes and none of these.
   if (isModHost(env, url)) return modSite(env, req, url, ctx, now);
+  if (isPostsHost(env, url)) return postsSite(env, req, url, ctx, now);
   // A relay that has moved answers 308 to its new address (for 90 days), except /v1/info, which says where.
   if (env.MOVED_TO && url.pathname !== '/v1/info') {
     return new Response(null, { status: 308, headers: { location: env.MOVED_TO.replace(/\/$/, '') + url.pathname + url.search } });

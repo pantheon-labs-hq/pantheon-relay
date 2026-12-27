@@ -59,7 +59,7 @@ describe('the page\'s address', () => {
     expect((await hit('me', {}, { cookie: o.cookie })).status).toBe(200);
     expect((await hit('me', {}, { cookie: o.cookie, headers: { origin: 'https://elsewhere.test' } })).status).toBe(403);
     expect((await hit('me', {}, { cookie: o.cookie, headers: { 'content-type': 'text/plain' } })).status).toBe(403);
-    for (const s of ['me', 'reports', 'player', 'log', 'staff', 'errors', 'tilesets', 'warn', 'limit', 'ban', 'unban', 'erase', 'resolve', 'signout']) expect((await hit(s)).status).toBe(401);
+    for (const s of ['me', 'reports', 'player', 'log', 'staff', 'errors', 'tilesets', 'warn', 'limit', 'ban', 'unban', 'erase', 'remove', 'resolve', 'signout']) expect((await hit(s)).status).toBe(401);
     for (const s of ['constructor', 'limits', 'actions']) expect((await hit(s, {}, { cookie: o.cookie })).status).toBe(404);
   });
 });

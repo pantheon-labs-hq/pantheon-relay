@@ -10,6 +10,9 @@ import type { Env } from './env';
 
 export interface Note { t: 'mail' | 'feed' | 'notice', from?: string }
 
+/** scopes: the parts that changed, of those this player may read. own: the player's own feed, for their browsers only. */
+export interface Item { fp: string, note: Note, scopes?: string[], own?: boolean }
+
 /** Version tags held in memory; the others are read from storage when asked for. */
 const TAGS_KEPT = 20_000;
 
@@ -58,9 +61,11 @@ export class Hub extends DurableObject<Env> {
 
   // "Something new" for each player: bumps their mailbox version (for mail and notices) and tells their sockets.
   // No content ever goes out: only which kind, and for feeds whose.
-  async notify(items: { fp: string, note: Note }[]): Promise<number> {
+  async notify(items: Item[]): Promise<number> {
     let sent = 0;
-    for (const { fp, note } of items) {
+    for (const { fp, note, scopes, own } of items) {
+      if (note.t === 'feed' && note.from && scopes) await this.tellPages(fp, note.from, scopes);
+      if (own) continue;
       if (note.t !== 'feed') this.bump('m:' + fp);
       const msg = JSON.stringify(note);
       for (const ws of this.ctx.getWebSockets('p:' + fp)) {
@@ -69,7 +74,28 @@ export class Hub extends DurableObject<Env> {
     }
     return sent;
   }
+  // A browser on the posts page hears only of the parts it may be given: whose, and that there is something new.
+  private async tellPages(fp: string, from: string, scopes: string[]): Promise<void> {
+    if (!this.ctx.getWebSockets('w:' + fp).length) return;
+    const rows = (await this.env.DB.prepare('SELECT id, parts FROM browsers WHERE fp = ? AND parts IS NOT NULL').bind(fp).all<{ id: string, parts: string }>()).results;
+    for (const b of rows) {
+      const may = (JSON.parse(b.parts) as Record<string, string[]>)[from] || [];
+      if (scopes.some(s => may.includes(s))) for (const ws of this.ctx.getWebSockets('b:' + b.id)) { try { ws.send(JSON.stringify({ t: 'feed', from })); } catch { /* a closing socket */ } }
+    }
+  }
   async online(fp: string): Promise<number> { return this.ctx.getWebSockets('p:' + fp).length; }
+  // The posts page (src/posts): one browser, by its id.
+  async tellBrowsers(ids: string[], note: { t: 'box' }): Promise<void> {
+    for (const id of ids) for (const ws of this.ctx.getWebSockets('b:' + id)) { try { ws.send(JSON.stringify(note)); } catch { /* a closing socket */ } }
+  }
+  // Every open posts page: there is a new public post, or some are gone. Never what it says or who wrote it.
+  async tellAllPages(note: { t: 'public', gone?: string[] }): Promise<void> {
+    const msg = JSON.stringify(note);
+    for (const ws of this.ctx.getWebSockets('page')) { try { ws.send(msg); } catch { /* a closing socket */ } }
+  }
+  async closeBrowsers(ids: string[]): Promise<void> {
+    for (const id of ids) for (const ws of this.ctx.getWebSockets('b:' + id)) { try { ws.close(4001, 'signed out'); } catch { /* already closed */ } }
+  }
   // Closes a player's sockets (sign out everywhere, a removed device, forget, a ban).
   async closeSockets(fp: string, dev?: string): Promise<void> {
     for (const ws of this.ctx.getWebSockets(dev ? 'd:' + fp + ':' + dev : 'p:' + fp)) {
@@ -80,7 +106,15 @@ export class Hub extends DurableObject<Env> {
   // The socket itself: the Worker has checked the session and passes who it is in headers.
   async fetch(req: Request): Promise<Response> {
     const fp = req.headers.get('x-pnth-fp') || '', dev = req.headers.get('x-pnth-dev') || '';
-    if (req.headers.get('upgrade') !== 'websocket' || !fp || !dev) return new Response('expected a WebSocket', { status: 426 });
+    const browser = req.headers.get('x-pnth-browser') || '';
+    if (req.headers.get('upgrade') !== 'websocket' || !fp || (!dev && !browser)) return new Response('expected a WebSocket', { status: 426 });
+    if (browser) {
+      // One for each browser: the tab opened last is the live one.
+      for (const old of this.ctx.getWebSockets('b:' + browser)) { try { old.close(4000, 'opened in another tab'); } catch { /* */ } }
+      const pair = new WebSocketPair();
+      this.ctx.acceptWebSocket(pair[1], ['page', 'w:' + fp, 'b:' + browser]);
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
     // One socket per device: an older one for the same device is closed.
     for (const old of this.ctx.getWebSockets('d:' + fp + ':' + dev)) { try { old.close(4000, 'replaced by a newer connection'); } catch { /* */ } }
     const pair = new WebSocketPair();
@@ -102,6 +136,10 @@ export function hubFor(env: Env, fp: string): DurableObjectStub<Hub> {
   const shard = parseInt(fp.slice(0, 4), 16) % shards;
   return env.HUB.get(env.HUB.idFromName('hub-' + shard));
 }
+export async function everyPage(env: Env, note: { t: 'public', gone?: string[] }): Promise<void> {
+  const shards = Math.max(1, Math.min(64, Number(env.HUB_SHARDS) || 1));
+  await Promise.all(Array.from({ length: shards }, (_, i) => env.HUB.get(env.HUB.idFromName('hub-' + i)).tellAllPages(note)));
+}
 // Many version tags in one request per shard (POST /v1/feeds).
 export async function versionsOf(env: Env, keys: { fp: string, k: string }[]): Promise<Map<string, number>> {
   const shards = Math.max(1, Math.min(64, Number(env.HUB_SHARDS) || 1)), by = new Map<number, { fp: string, k: string }[]>();
@@ -118,8 +156,8 @@ export async function versionsOf(env: Env, keys: { fp: string, k: string }[]): P
   return out;
 }
 // Notes grouped by shard: one request per shard involved.
-export async function notifyAll(env: Env, items: { fp: string, note: Note }[]): Promise<void> {
-  const by = new Map<string, { stub: DurableObjectStub<Hub>, items: { fp: string, note: Note }[] }>();
+export async function notifyAll(env: Env, items: Item[]): Promise<void> {
+  const by = new Map<string, { stub: DurableObjectStub<Hub>, items: Item[] }>();
   const shards = Math.max(1, Math.min(64, Number(env.HUB_SHARDS) || 1));
   for (const it of items) {
     const s = String(parseInt(it.fp.slice(0, 4), 16) % shards);
