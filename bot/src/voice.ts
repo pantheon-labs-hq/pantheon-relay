@@ -80,6 +80,15 @@ export const status = async (env: Env): Promise<Status | null> => JSON.parse((aw
 /** Whether the voice bot can write summaries now. An older version of it can't, and people are told of one only when it can. */
 export const summarizes = async (env: Env, now: number): Promise<boolean> => { const s = await status(env); return !!s && s.here && s.ready && s.sums === true && now - s.at < SILENT; };
 
+/** The voice bot's accounts, which calls and meetings let in. Discord says whether each is a bot; asked only when one is new. */
+async function keepBots(env: Env, ids: string[]): Promise<void> {
+  const known = (await getState(env, 'voice_bots') ?? '').split(' ').filter(Boolean), kept: string[] = [];
+  for (const id of ids) {
+    try { if (known.includes(id) || (await call<User>(env, 'GET', `/users/${id}`)).bot === true) kept.push(id); } catch (e) { await failed(env, 'voice accounts', e); }
+  }
+  if (kept.join(' ') !== known.join(' ')) await setState(env, 'voice_bots', kept.join(' '));
+}
+
 type Body = Record<string, unknown>;
 async function pulse(env: Env, b: Body, here: boolean, now: number): Promise<Response> {
   const rooms = (Array.isArray(b.rooms) ? b.rooms : []).slice(0, 4).filter((r) => isId(r?.channel)).map((r) => ({ channel: r.channel as string, call: r.call === true, people: Number(r.people) || 0 }));
@@ -88,7 +97,7 @@ async function pulse(env: Env, b: Body, here: boolean, now: number): Promise<Res
   // Tickets offer a written-down call only while these two say that somebody can write (src/tickets/calls.ts).
   if (here) {
     await setState(env, 'voice_pulse', String(ready ? now : 0));
-    await setState(env, 'voice_bots', (Array.isArray(b.bots) ? b.bots : []).filter(isId).slice(0, 2).join(' '));
+    await keepBots(env, (Array.isArray(b.bots) ? b.bots : []).filter(isId).slice(0, 2));
   }
   const library = await libraryId(env);
   if (!here) return reply({ controls: await controls(env), calls: [], public: true, library });   // there the PC's own list counts

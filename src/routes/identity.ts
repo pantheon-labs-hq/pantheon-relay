@@ -125,7 +125,11 @@ export async function postCard(c: Ctx) {
     await c.env.DB.prepare('UPDATE keys SET log_n = ? WHERE fp = ?').bind(n, caller.fp).run();
     return json({ result: 'made', fp: caller.fp, code: friendCode(fromHex(caller.fp)!), seq: card.seq, log: n }, 201);
   }
-  if (card.dl.seq > key.dl_seq) { await applyDeviceList(c.env, key, card.dl, caller, c.now); key = (await getKey(c.env, caller.fp))!; }
+  if (card.dl.seq > key.dl_seq) {
+    await take(c.env, c.now, caller.fp, 'devices', limits.devices);   // counted as POST /v1/devices is
+    await applyDeviceList(c.env, key, card.dl, caller, c.now);
+    key = (await getKey(c.env, caller.fp))!;
+  }
   if (JSON.stringify(card.dl) !== key.devlist) fail(409, 'stale_list', 'The card carries an older device list than the relay holds.', { seq: key.dl_seq });
   const cardText = JSON.stringify(card);
   if (card.seq === key.seq && cardText === key.card) {

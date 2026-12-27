@@ -11,7 +11,8 @@ export const DEFAULT_LIMITS = {
   report: 20, export: 1, refuse_max: 1000, new_identities_per_ip: 5, link_get_per_ip: 60,
   // (Security review, 2026-12-25) The calls that write many rows, so one key cannot use up the day's D1 writes for
   // everyone. Pantheon sends its reader lists every 6 hours and when a list changes.
-  acl: 200, acl_rows: 6000, refuse: 3000, feed_store_bytes: 200 * 1024 * 1024,
+  // feed_rows: parts one feed holds at a time (a slot's new version takes the place of the old one).
+  acl: 200, acl_rows: 6000, refuse: 3000, feed_store_bytes: 200 * 1024 * 1024, feed_rows: 2000,
   // Map tiles: uploads from one network a day, from everyone a day (0 turns them off), and PCs kept for each tileset.
   tiles_net: 20, tiles_day: 5000, tiles_set: 200,
   // Error reports: from one network a day, kinds not seen before from one network a day, errors from everyone a day (0 turns them off), and kinds kept in all.
