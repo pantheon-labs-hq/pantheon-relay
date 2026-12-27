@@ -32,7 +32,9 @@ export async function openCalls(env: Env): Promise<{ call: number, channel: stri
 }
 
 const WRITTEN = "Pantheon's voice bot joins, and writes down what both of you say. The staff get the text; it is deleted after 30 days. No sound is kept.";
-const NOT_WRITTEN = 'Nobody else joins, and nothing is recorded or written down.';
+const NOT_WRITTEN = 'Nobody else joins, and our bots record nothing and write nothing down.';
+/** Discord's own feature, which no server can switch off. The setting's name is from Discord's help, article 16861982215703. */
+const CLIPS = 'Our bots keep no sound, but the other person may still record a call with Discord\'s Clips. To keep your voice out of their clips, turn off **Use my voice in others\' Clips** in your Discord settings, under **Data & Privacy**.';
 
 async function ask(env: Env, i: Interaction, t: Ticket, written: number, now: number): Promise<string> {
   const me = i.member!.user.id, theirs = me === t.user_id;
@@ -41,7 +43,7 @@ async function ask(env: Env, i: Interaction, t: Ticket, written: number, now: nu
   const other = theirs ? t.staff_id! : t.user_id;
   await post(env, t.room!, {
     content: `<@${other}>`, users: [other],
-    embeds: [card(`${FIGURE.hermes} A voice call?`, `<@${me}> would like to talk.\n${written ? WRITTEN : NOT_WRITTEN}`)],
+    embeds: [card(`${FIGURE.hermes} A voice call?`, `<@${me}> would like to talk.\n${written ? WRITTEN : NOT_WRITTEN}\n${CLIPS}`)],
     components: row(button(written ? 'Agree to the call and the text' : 'Agree', `call:yes:${c!.id}`, 3), button('Not now', `call:no:${c!.id}`))
   });
   return 'Asked. The room opens when they agree.';
@@ -88,7 +90,7 @@ export async function offer(env: Env, i: Interaction, now: number): Promise<obje
   if (me !== t.user_id && !mayHandle(env, i, t)) return say("You can't do that in this ticket.");
   if (!t.staff_id) return say('One of the staff has to take care of this ticket first.');
   const written = (await listeners(env, now)).length > 0;
-  return { type: 4, data: { flags: 64, content: `A voice room opens for the two of you, once ${me === t.user_id ? 'the staff member agrees' : 'they agree'}.\n${written ? WRITTEN : NOT_WRITTEN}`, components: row(button(written ? 'Ask, and agree to the text' : 'Ask', `call:ask:${t.id}:${written ? 1 : 0}`, 1)) } };
+  return { type: 4, data: { flags: 64, content: `A voice room opens for the two of you, once ${me === t.user_id ? 'the staff member agrees' : 'they agree'}.\n${written ? WRITTEN : NOT_WRITTEN}\n${CLIPS}`, components: row(button(written ? 'Ask, and agree to the text' : 'Ask', `call:ask:${t.id}:${written ? 1 : 0}`, 1)) } };
 }
 
 /** Buttons whose id begins with "call:". */

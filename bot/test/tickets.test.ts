@@ -172,7 +172,9 @@ test('a ticket nobody takes is told again after 30 minutes, then to the Admins, 
 async function agreed(kind = 'report'): Promise<{ t: any, c: any }> {
   await open('player', kind); const t = await newest();
   await press('admin', `ticket:claim:${t.id}`);
-  const ask = (await press('player', `ticket:call:${t.id}`)).data.components[0].components[0].custom_id;
+  const offer = await press('player', `ticket:call:${t.id}`);
+  expect(offer.data.content).toContain('Clips');   // told before the first yes too
+  const ask = offer.data.components[0].components[0].custom_id;
   await press('player', ask);
   const c = (await env.DB.prepare('SELECT * FROM ticket_calls').first<any>())!;
   expect(await press('player', `call:yes:${c.id}`)).toContain('One of the staff');   // nobody agrees for the other side
@@ -187,7 +189,8 @@ test('a call needs a claimed ticket and both yeses, and its room is for the two 
   await env.DB.exec('DELETE FROM tickets');
   const { c } = await agreed();
   expect(seenBy(calls.find((x) => x.body?.type === 2)!)).toEqual([env.APP_ID, '106', '102']);
-  expect(words()).toContain('nothing is recorded');
+  expect(words()).toContain('our bots record nothing');
+  expect(words()).toContain("Use my voice in others' Clips");
   expect(await openCalls(env)).toEqual([]);   // the voice bot is not there, so it is not asked in
   expect(await keepTranscript(env, c.id, 'x', Date.now())).toBe(false);
   inVoice['106'] = c.room;
