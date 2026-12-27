@@ -1,4 +1,4 @@
-// New players' daily limit for messages: 50 a day, the note at 40, what an admin sees of a player's traffic, and the
+// New players' daily limit for messages: 75 a day, the note at 50, what an admin sees of a player's traffic, and the
 // higher limit an admin gives. The page's own sign-in is tested in mod.test.ts; here a session is made straight away.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
@@ -31,13 +31,13 @@ async function staff(role: string) {
 beforeEach(async () => { for (const t of ['near_limit', 'grants', 'settings', 'mod_staff', 'mod_passkeys', 'mod_sessions', 'mod_log']) await E.DB.prepare('DELETE FROM ' + t).run(); forgetLimitsCache(); });
 
 describe('new players and their daily limit', () => {
-  it('50 a day in the first week, a note at 40 and not before, one a day; then the full limit without a note', async () => {
+  it('75 a day in the first week, a note at 50 and not before, one a day; then the full limit without a note', async () => {
     const a = await ready('Ana'), b = await ready('Bo');
-    expect((await send(a, b, 39)).status).toBe(200);
+    expect((await send(a, b, 49)).status).toBe(200);
     expect(await nears()).toEqual([]);
     expect((await send(a, b, 2)).status).toBe(200);
-    expect(await nears()).toEqual([{ fp: a.fp, n: 41, max: 50, seen: null }]);
-    expect((await send(a, b, 9)).status).toBe(200);
+    expect(await nears()).toEqual([{ fp: a.fp, n: 51, max: 75, seen: null }]);
+    expect((await send(a, b, 24)).status).toBe(200);
     expect((await send(a, b, 1)).status).toBe(429);
     expect(await nears()).toHaveLength(1);
     const old = T0 + 8 * DAYMS;
@@ -47,14 +47,14 @@ describe('new players and their daily limit', () => {
   });
   it('a jump past the limit is noted too', async () => {
     const a = await ready('Ana'), b = await ready('Bo');
-    await send(a, b, 30);
-    expect((await send(a, b, 30)).status).toBe(429);
-    expect(await nears()).toEqual([{ fp: a.fp, n: 50, max: 50, seen: null }]);
+    await send(a, b, 40);
+    expect((await send(a, b, 40)).status).toBe(429);
+    expect(await nears()).toEqual([{ fp: a.fp, n: 40, max: 75, seen: null }]);
   });
   it('the bot learns when and how much, never who, and nothing an admin has dealt with', async () => {
     const a = await ready('Ana'), b = await ready('Bo'), admin = await staff('admin');
-    await send(a, b, 45);
-    expect(await office()).toEqual([{ t: T0, n: 45, max: 50 }]);
+    await send(a, b, 50);
+    expect(await office()).toEqual([{ t: T0, n: 50, max: 75 }]);
     expect(await office(T0)).toEqual([]);
     expect((await admin('grant', { fp: a.fp })).status).toBe(200);
     expect(await office()).toEqual([]);
@@ -64,12 +64,12 @@ describe('new players and their daily limit', () => {
 describe('the Traffic page', () => {
   it('shows an admin counts by day and hour, and nothing of what was sent or to whom', async () => {
     const a = await ready('Ana'), b = await ready('Bo'), admin = await staff('admin');
-    await send(a, b, 42);
+    await send(a, b, 50);
     const text = await (await admin('traffic')).text(), r = JSON.parse(text) as O;
     expect([r.near, r.total, r.players.length]).toEqual([1, 1, 1]);
-    expect(r.players[0]).toMatchObject({ fp: a.fp, name: 'Ana', open: true, traffic: { max: 50, usual: 50, most: 300, grant: null } });
-    expect(r.players[0].traffic.days[0]).toMatchObject({ send: 42, publish: 0, req: 0 });
-    expect(r.players[0].traffic.hours).toEqual([{ t: T0, n: 42 }]);
+    expect(r.players[0]).toMatchObject({ fp: a.fp, name: 'Ana', open: true, traffic: { max: 75, usual: 75, most: 300, grant: null } });
+    expect(r.players[0].traffic.days[0]).toMatchObject({ send: 50, publish: 0, req: 0 });
+    expect(r.players[0].traffic.hours).toEqual([{ t: T0, n: 50 }]);
     expect(text).not.toContain(b.fp); expect(text).not.toContain(b.box);
     expect((await j<O>(await admin('me'))).near).toBe(1);
     // Anyone can be opened from their reports, near the limit or not; that look is in the log.
@@ -78,17 +78,17 @@ describe('the Traffic page', () => {
   });
   it('an admin gives more, is told again near the new limit, and takes it back', async () => {
     const a = await ready('Ana'), b = await ready('Bo'), admin = await staff('admin');
-    await send(a, b, 50);
-    for (const n of [50, 301, -1, 1.5, '100']) expect((await admin('grant', { fp: a.fp, send: n })).status).toBe(400);
+    await send(a, b, 50); await send(a, b, 25);
+    for (const n of [75, 301, -1, 1.5, '100']) expect((await admin('grant', { fp: a.fp, send: n })).status).toBe(400);
     expect((await admin('grant', { fp: a.fp, send: 100 })).status).toBe(200);
     expect((await nears())[0].seen).toBe(T0);
-    expect((await send(a, b, 29)).status).toBe(200);
-    expect((await nears())[0]).toMatchObject({ n: 50, max: 50 });   // 79 of 100
+    expect((await send(a, b, 4)).status).toBe(200);
+    expect((await nears())[0]).toMatchObject({ n: 50, max: 75 });   // 79 of 100
     expect((await send(a, b, 1)).status).toBe(200);
     expect(await nears()).toEqual([{ fp: a.fp, n: 80, max: 100, seen: null }]);
     expect((await admin('grant', { fp: a.fp, send: 0 })).status).toBe(200);
     expect((await send(a, b, 1)).status).toBe(429);
-    expect((await E.DB.prepare("SELECT detail FROM mod_log WHERE what = 'grant' ORDER BY id").all<O>()).results.map(x => x.detail)).toEqual(['100 messages a day', '50 messages a day']);
+    expect((await E.DB.prepare("SELECT detail FROM mod_log WHERE what = 'grant' ORDER BY id").all<O>()).results.map(x => x.detail)).toEqual(['100 messages a day', '75 messages a day']);
   });
   it('is for admins only, asks for a recent passkey, and refuses players past their first week', async () => {
     const a = await ready('Ana'), mod = await staff('mod'), admin = await staff('admin');
@@ -103,7 +103,7 @@ describe('the Traffic page', () => {
   });
   it('the player gets it with their data; it goes with the identity, and by itself', async () => {
     const a = await ready('Ana'), b = await ready('Bo'), admin = await staff('admin');
-    await send(a, b, 45); await send(b, a, 45);
+    await send(a, b, 50); await send(b, a, 50);
     for (const p of [a, b]) await admin('grant', { fp: p.fp, send: 200 });
     const mine = await j<O>(await call('GET', '/v1/export', { as: a }));
     expect(mine.nearLimit).toHaveLength(1); expect(mine.raisedLimit).toEqual([{ send: 200, t: T0 }]);

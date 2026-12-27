@@ -47,9 +47,9 @@ for (const [h, staff, what, fp, rep, detail] of [[696, 2, 'signin'], [696, 2, 'w
 // New players near their daily limit: one waiting, one given more.
 const near = async (fp, day, hoursAgo, n, max, seen) => put('INSERT INTO near_limit (fp, day, t, n, max, seen) VALUES (?, ?, ?, ?, ?, ?)', fp, new Date(now - day * D).toISOString().slice(0, 10), now - hoursAgo * H, n, max, seen);
 const nova = await player('ExampleNova', 2), pike = await player('ExamplePike', 5);
-for (const [fp, days] of [[nova, [[0, 44, 31, 2], [1, 27, 18, 3], [2, 12, 22, 1]]], [pike, [[0, 61, 25, 0], [1, 50, 40, 3], [2, 8, 12, 0]]]]) for (const [ago, ...n] of days) for (const [i, what] of ['send', 'publish', 'req'].entries()) await put('INSERT INTO counts (day, who, what, n, bytes) VALUES (?, ?, ?, ?, 0)', new Date(now - ago * D).toISOString().slice(0, 10), fp, what, n[i]);
+for (const [fp, days] of [[nova, [[0, 56, 31, 2], [1, 27, 18, 3], [2, 12, 22, 1]]], [pike, [[0, 71, 25, 0], [1, 75, 40, 3], [2, 8, 12, 0]]]]) for (const [ago, ...n] of days) for (const [i, what] of ['send', 'publish', 'req'].entries()) await put('INSERT INTO counts (day, who, what, n, bytes) VALUES (?, ?, ?, ?, 0)', new Date(now - ago * D).toISOString().slice(0, 10), fp, what, n[i]);
 for (const fp of [nova, pike]) for (let i = 0; i < 90; i++) await put('INSERT INTO sendlog (fp, env_hash, dev, sess, rt, keep_until) VALUES (?, ?, ?, ?, ?, ?)', fp, randomBytes(32).toString('hex'), 'x', 'x', Math.round(now - ([0, 1, 1, 1, 2, 2, 7, 20, 21, 21, 26, 26, 26, 27, 44][Math.floor(i * i / 7) % 15] + Math.random()) * H), now + 30 * D);
-await near(nova, 0, 1, 41, 50, null); await near(pike, 1, 27, 50, 50, now - 26 * H); await put('INSERT INTO grants (fp, send, t) VALUES (?, 100, ?)', pike, now - 26 * H);
+await near(nova, 0, 1, 51, 75, null); await near(pike, 1, 27, 75, 75, now - 26 * H); await put('INSERT INTO grants (fp, send, t) VALUES (?, 100, ?)', pike, now - 26 * H);
 
 /** A fresh link for a person: 1 the example owner, 2 the example moderator. */
 export async function newLink(staff = 1) {

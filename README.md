@@ -213,8 +213,8 @@ Pantheon does it, or `node tools/mod-link.mjs <key file>`), later ones on the pa
 | Lift | yes | not a ban for good |
 | Erase (under 13), traffic, error reports, tilesets, people, log | yes | no |
 
-**New players near their limit.** For its first 7 days (`new_key_days`) an identity may send 50 messages a day (`send_new`)
-instead of 300. At 40 (`send_new_near`), or when a call is refused for the limit, the relay notes it once that day, and the
+**New players near their limit.** For its first 7 days (`new_key_days`) an identity may send 75 messages a day (`send_new`)
+instead of 300. At 50 (`send_new_near`), or when a call is refused for the limit, the relay notes it once that day, and the
 page Traffic lists the player: messages, friend requests and shares by day, and by hour for two days. An admin allows more
 there, until the first week ends; at four fifths of the new number the relay notes it again. Reports and Find a player lead to
 the same player's traffic, and Traffic leads back. The Discord bot asks the relay every 10 minutes, through a binding between
