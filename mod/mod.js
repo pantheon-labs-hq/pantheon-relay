@@ -63,11 +63,19 @@ const press = (label, run, props = {}) => h('button', { type: 'button', ...props
 
 // ---- signing in ----
 function start(why = '') {
+  const said = h('p', { class: 'look', role: 'alert' });
   $('nav').hidden = $('out').hidden = true; $('who').textContent = ''; document.title = 'Moderation - Pantheon';
   $('page').replaceChildren(h('div', { class: 'card narrow stack' }, h('h2', {}, 'Sign in'), why && h('p', { role: 'status' }, why),
     h('p', { class: 'dim' }, 'For the moderators of Pantheon\'s friends features. You sign in with a passkey: your device\'s PIN, face or fingerprint. There is no password.'),
-    press('Sign in with a passkey', async () => { await send('signin', JSON.stringify(await usePasskey(await send('challenge', '{}')))); await enter(); }, { class: 'main' }),
-    h('p', { class: 'dim' }, h('small', {}, 'A new device needs a link first. The owner gets one in Pantheon (Settings > Data and sites > Relay moderation); an admin can make one for you on the Moderators page.'))));
+    press('Sign in with a passkey', async () => {
+      said.replaceChildren();
+      // The browser doesn't say whether the device has no passkey here or the person closed its window: both are told, and it stays.
+      const proof = await usePasskey(await send('challenge', '{}')).catch((e) => { if (e.status === -1) said.replaceChildren(window.PublicKeyCredential ? 'No passkey was used. If this browser was never let in, it has none yet: follow the steps below.' : e.message); else throw e; });
+      if (proof) { await send('signin', JSON.stringify(proof)); await enter(); }
+    }, { class: 'main' }), said,
+    h('h3', {}, 'First time in this browser?'), h('p', {}, 'The button above can\'t work yet. You need a link that lets this browser in.'),
+    h('ul', { class: 'steps' }, h('li', {}, h('b', {}, 'You run Pantheon\'s relay: '), 'in the Pantheon app, open Settings > Data and sites > Relay moderation, choose your key file, press "Let a browser in", then "Open it in this PC\'s browser".'),
+      h('li', {}, h('b', {}, 'You are a moderator: '), 'ask an admin for a link. They make it on this page, under Moderators.'))));
 }
 async function useDoor(code) {
   let d;
