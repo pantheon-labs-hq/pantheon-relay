@@ -51,7 +51,7 @@ export function parseJson(bytes: Uint8Array): Record<string, unknown> {
 // Sent with everything from such an address. A page may run only its own script and style and talk only to itself.
 export const pageHeaders = (origin: string, passkeys = false): Record<string, string> => ({
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' " + origin.replace(/^http/, 'ws')
-    + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'",
+    + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'",
   'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
   'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin', 'strict-transport-security': 'max-age=31536000',
   'permissions-policy': (passkeys ? 'publickey-credentials-get=(self), publickey-credentials-create=(self), ' : '') + 'camera=(), microphone=(), geolocation=()'

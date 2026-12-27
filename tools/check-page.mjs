@@ -17,7 +17,7 @@ for (const file of files) {
   const blob = git(['hash-object', '--stdin'], Buffer.from(await r.arrayBuffer()));
   if (!git(['log', '-1', '--format=%h', `--find-object=${blob}`, '--', file])) wrong.push(`${path}: is not a version of ${file}`);
   const csp = r.headers.get('content-security-policy') ?? '';
-  for (const part of ["default-src 'none'", "script-src 'self';", `connect-src 'self' ${origin.replace(/^http/, 'ws')};`, "require-trusted-types-for 'script'", "frame-ancestors 'none'"]) if (!csp.includes(part)) wrong.push(`${path}: its content policy lacks ${part}`);
+  for (const part of ["default-src 'none'", "script-src 'self';", `connect-src 'self' ${origin.replace(/^http/, 'ws')};`, "require-trusted-types-for 'script'", "trusted-types 'none'", "frame-ancestors 'none'"]) if (!csp.includes(part)) wrong.push(`${path}: its content policy lacks ${part}`);
   if (r.headers.get('link') || r.headers.get('refresh') || r.headers.get('service-worker-allowed')) wrong.push(`${path}: has a header the page never sends`);
 }
 console.log(wrong.length ? `NOT the page of this repository:\n${wrong.join('\n')}` : `${files.length} files, all as in this repository.`);

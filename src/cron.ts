@@ -40,6 +40,7 @@ export async function expire(env: Env, now: number, daily = true): Promise<Recor
   await run('admin_nonce', 'DELETE FROM admin_nonce WHERE t < ?', now - 2 * SKEW_MS);
   await run('device_nonce', 'DELETE FROM device_nonce WHERE t < ?', now - 2 * SKEW_MS);
   out.mod = await expireMod(env, now, daily);
+  out.browsers = await expireBrowsers(env, now);
   if (!daily) return out;
   // Once a day. Ended sessions are already refused by their exp; these only free space.
   await run('acks_left', 'DELETE FROM mail_ack WHERE NOT EXISTS (SELECT 1 FROM mail m WHERE m.to_fp = mail_ack.to_fp AND m.id = mail_ack.id)');
@@ -52,7 +53,6 @@ export async function expire(env: Env, now: number, daily = true): Promise<Recor
   // (Moderation, 2026-12-22) A report goes a year after it was closed (the privacy notice); open ones stay.
   await run('reports', 'DELETE FROM reports WHERE closed IS NOT NULL AND closed <= ?', now - 365 * DAY);
   out.newcomers = await expireNewcomers(env, await getLimits(env, now), now);
-  out.browsers = await expireBrowsers(env, now);
   out.tiles = await expireTiles(env, now);
   out.errors = await expireErrors(env, now);
   return out;

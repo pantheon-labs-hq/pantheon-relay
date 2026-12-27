@@ -2,14 +2,14 @@
 // It prints a link that signs a browser in, and a made-up friend posts something new every half minute. Everything goes the
 // way it does for real: sealed by the app's own code, published through the API, opened by the page. Nothing goes online,
 // and nothing is kept when it stops.
-import { createHash, randomBytes, webcrypto } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 
-for (const f of ['codes', 'envelope', 'crypto', 'profile', 'milestones', 'posts', 'cards', 'threads']) { if (f === 'profile') await import('../web/posts/engine/share.js'); await import(`../web/posts/engine/social-${f}.js`); }
-const { PantheonSocialCrypto: X, PantheonPosts: P } = globalThis;
+for (const f of ['codes', 'envelope', 'crypto', 'browser', 'profile', 'milestones', 'posts', 'cards', 'threads']) { if (f === 'profile') await import('../web/posts/engine/share.js'); await import(`../web/posts/engine/social-${f}.js`); }
+const { PantheonSocialCrypto: X, PantheonPosts: P, PantheonBrowserKeys: K } = globalThis;
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), PORT = Number(process.env.PORT ?? 8792), ORIGIN = `http://localhost:${PORT}`;
 const { outputFiles } = await build({ entryPoints: [here('../src/index.ts')], bundle: true, format: 'esm', write: false, external: ['cloudflare:workers'] });
 const mf = new Miniflare(convertV4MiniflareOptions({ port: PORT, workers: [{ name: 'relay', modules: true, script: outputFiles[0].text, compatibilityDate: '2026-12-01',
@@ -42,17 +42,23 @@ export async function post(p, text, tag, { ago = 0, card, reacts, comments = [] 
   p.posts.unshift({ id: b64(randomBytes(16)), text, tag, at, edited: 0, ...(card ? { card } : {}), ...(reacts ? { reacts: Object.fromEntries(Object.entries(reacts).flatMap(([kind, n]) => Array.from({ length: n }, () => [b64(randomBytes(32)), kind]))) } : {}), ...(comments.length ? { comments: comments.map(([who, words, min]) => ({ id: b64(randomBytes(16)), from: who.id, name: who.name, text: words, at: Date.now() - min * MIN })) } : {}) });
 }
 const keysOf = (p) => ({ [p.sid]: p.epochs.map((e) => ({ epoch: e.epoch, key: e.key, skPub: e.sk.pub })) });
-export async function sealBox(me, friends, k, id, hide = []) {
+/** The player's yes to browser b ({ id, pub, link }), and later a newer box for it. */
+export async function sendBox(me, friends, b, hide = []) {
   const box = { v: 1, me: { id: me.id, name: me.name }, mine: keysOf(me), friends: friends.map((f) => ({ fp: f.fp, id: f.id, name: f.name, scopes: keysOf(f) })), hide: hide.map((p) => p.id) };
-  const iv = randomBytes(12), key = await webcrypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt']);
-  return b64(Buffer.concat([iv, Buffer.from(await webcrypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: Buffer.from(`pantheon/v1/browser|${id}`) }, key, Buffer.from(JSON.stringify(box))))]));
+  await api(me, 'POST', '/v1/browsers', { id: b.id, box: await K.seal({ box, ...b }), parts: Object.fromEntries([me, ...friends].map((p) => [p.fp, [p.sid]])) });
 }
-/** The link that Pantheon would show, for one more browser of this player. letIn: the player's yes, once it is open. */
+/** The link that Pantheon would show, for one more browser of this player. opened: { pub, number } once it is; letIn: the yes. */
 export async function link(me, friends, hide) {
-  const id = b64(randomBytes(16)), code = b64(randomBytes(32)), k = randomBytes(32);
-  const { url } = await api(me, 'POST', '/v1/browsers', { id, code: sha(code) });
-  const opened = async () => (await api(me, 'GET', '/v1/browsers')).browsers.find((b) => b.id === id);
-  return { id, k, url: `${url}#${code}.${b64(k)}`, opened, letIn: async () => api(me, 'POST', '/v1/browsers', { id, box: await sealBox(me, friends, k, id, hide) }) };
+  const b = { id: b64(randomBytes(16)), link: b64(randomBytes(32)) }, code = b64(randomBytes(32));
+  const { url } = await api(me, 'POST', '/v1/browsers', { id: b.id, code: sha(code) });
+  const opened = async () => {
+    const o = (await api(me, 'GET', '/v1/browsers')).browsers.find((x) => x.id === b.id);
+    if (!o?.pub) return null;
+    if (!await K.checkMark(b.link, o.pub, o.mac)) throw new Error('a key of another browser');
+    b.pub = o.pub;
+    return { ...o, number: await K.number(code, o.pub) };
+  };
+  return { b, url: `${url}#${code}.${b.link}`, opened, letIn: () => sendBox(me, friends, b, hide) };
 }
 export const stop = () => mf.dispose();
 
@@ -71,6 +77,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { me, friends, sol } = await example();
   const l = await link(me, friends, [sol]);
   console.log(`Made-up players, no real relay. Open this once, within 10 minutes (it is let in after 5 seconds):\n${l.url}`);
-  const look = setInterval(async () => { if (await l.opened()) { clearInterval(look); setTimeout(l.letIn, 5000); } }, 1000);
+  const look = setInterval(async () => { const o = await l.opened(); if (o) { clearInterval(look); console.log(`It should show ${o.number}.`); setTimeout(l.letIn, 5000); } }, 1000);
   setInterval(async () => { await post(friends[0], `Example: posted at ${new Date().toLocaleTimeString()}.`, 'other'); await send(friends[0]); }, 30000);
 }

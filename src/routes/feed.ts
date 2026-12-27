@@ -9,6 +9,7 @@ import { getLimits, take } from '../limits';
 import { FEED_MS, getKey, INLINE_MAX, isNewKey, PAGE, putBody, r2Key, readCursor, standingOf } from '../store';
 import { sessionAuth } from '../auth';
 import { hubFor, notifyAll, versionsOf } from '../hub';
+import type { Parts } from '../posts/browsers';
 import type { Ctx } from '../router';
 
 const MAX_PER_CALL = 50;
@@ -193,8 +194,8 @@ export async function postFeeds(c: Ctx) {
   out.feeds = await feedsFor(c, caller.fp, o.have, typeof o.inbox === 'string' ? tag => { out.inbox = { etag: tag, unchanged: o.inbox === tag }; } : undefined);
   return json(out);
 }
-// The same for a browser on the posts page (src/posts), which asks for feeds only. inbox: told the inbox's tag.
-export async function feedsFor(c: Ctx, reader: string, asked: unknown, inbox?: (tag: string) => void): Promise<Record<string, unknown>> {
+// inbox: told the inbox's tag.
+async function feedsFor(c: Ctx, reader: string, asked: unknown, inbox?: (tag: string) => void): Promise<Record<string, unknown>> {
   const have = asked && typeof asked === 'object' && !Array.isArray(asked) ? asked as Record<string, unknown> : null;
   const owners = have ? Object.keys(have).filter(fp => /^[0-9a-f]{64}$/.test(fp)) : [];
   if (!have || owners.length !== Object.keys(have).length || owners.length > MAX_FEEDS_ASKED) fail(400, 'bad_request', 'Send "have": { owner fingerprint: the etag held, or "" } for 1 to ' + MAX_FEEDS_ASKED + ' feeds.');
@@ -221,11 +222,41 @@ export async function feedsFor(c: Ctx, reader: string, asked: unknown, inbox?: (
   return feeds;
 }
 
-// The next page of one feed, for a browser on the posts page.
-export async function feedAfter(c: Ctx, reader: string, owner: unknown, after: unknown) {
-  if (typeof owner !== 'string' || !/^[0-9a-f]{64}$/.test(owner) || typeof after !== 'string') fail(400, 'bad_request', 'Name the feed in "of" and where to go on in "after".');
-  const scopes = reader === owner ? null : (await scopesFor(c, reader, [owner as string])).get(owner as string) || [];
-  return readFeed(c, owner as string, scopes, readCursor(after as string));
+// ---- for a browser on the posts page (src/posts) ----
+// parts: which parts of whose feeds the player's Pantheon lets it have. What it gets is in both: that list, and what the
+// player may read now. The other parts of a feed, and that they changed, are not told.
+async function partsOf(c: Ctx, reader: string, parts: Parts, owners: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>(), others = owners.filter(o => o !== reader && Object.hasOwn(parts, o)), open = await scopesFor(c, reader, others);
+  for (const o of others) out.set(o, (open.get(o) || []).filter(s => parts[o].includes(s)));
+  if (owners.includes(reader) && Object.hasOwn(parts, reader)) out.set(reader, parts[reader]);
+  return out;
+}
+const isFp = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+// { have: { fp: the tag held, or "" } }, as POST /v1/feeds. The tag is made from the page itself.
+export async function postsFeeds(c: Ctx, reader: string, parts: Parts, asked: unknown): Promise<Record<string, unknown>> {
+  const have = asked && typeof asked === 'object' && !Array.isArray(asked) ? asked as Record<string, unknown> : {}, owners = Object.keys(have);
+  if (!owners.length || owners.length > MAX_FEEDS_ASKED || !owners.every(isFp)) fail(400, 'bad_request', 'Send "have": { a fingerprint: the tag held, or "" }, for 1 to ' + MAX_FEEDS_ASKED + ' feeds.');
+  const may = await partsOf(c, reader, parts, owners.slice(0, MAX_FEEDS_FILLED)), feeds: Record<string, unknown> = {};
+  for (const [n, o] of owners.entries()) {
+    if (n >= MAX_FEEDS_FILLED) { feeds[o] = { more: true }; continue; }
+    const page = await readFeed(c, o, may.get(o) || [], readCursor(null));
+    const etag = (await sha256Hex(JSON.stringify([page.items.map(i => [i.id, i.rt]), page.next]))).slice(0, 32);
+    feeds[o] = have[o] === etag ? { etag, unchanged: true } : { etag, ...page };
+  }
+  return feeds;
+}
+export async function feedAfter(c: Ctx, reader: string, parts: Parts, owner: unknown, after: unknown) {
+  if (!isFp(owner) || typeof after !== 'string') fail(400, 'bad_request', 'Name the feed in "of" and where to go on in "after".');
+  return readFeed(c, owner as string, (await partsOf(c, reader, parts, [owner as string])).get(owner as string) || [], readCursor(after as string));
+}
+// A part over 4 KB, of one feed. Never from mail.
+export async function feedBlob(c: Ctx, reader: string, parts: Parts, owner: unknown, hash: unknown) {
+  if (!isFp(owner) || !isFp(hash)) fail(400, 'bad_request', 'Name the feed in "of" and the part in "hash".');
+  const may = (await partsOf(c, reader, parts, [owner as string])).get(owner as string) || [];
+  const r = may.length ? await c.env.DB.prepare('SELECT scope FROM feed WHERE owner = ? AND hash = ? AND deleted = 0 AND exp > ?').bind(owner, hash, c.now).first<{ scope: string }>() : null;
+  const obj = r && may.includes(r.scope) ? await c.env.BLOBS.get(r2Key(hash as string)) : null;
+  if (!obj) fail(404, 'not_found', 'No such part for you.');
+  return new Response(obj!.body, { headers: { 'content-type': 'application/json' } });
 }
 
 // One page of a feed: only the scopes given (those whose ACL names the reader, scopesFor); null for the owner, all of them.
@@ -266,16 +297,6 @@ export async function postDelete(c: Ctx) {
   if (r2.length) await c.env.BLOBS.delete(r2);
   await tellReaders(c, caller.fp, [...scopes]);
   return json({ deleted: n });
-}
-
-// A part over 4 KB for a browser on the posts page: from a feed it may read, never from mail.
-export async function feedBlob(c: Ctx, reader: string, hash: unknown) {
-  if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) fail(400, 'bad_request', 'Name the part in "hash".');
-  const ok = await c.env.DB.prepare('SELECT 1 FROM feed f WHERE f.hash = ?2 AND f.deleted = 0 AND (f.owner = ?1 OR f.scope IN (SELECT scope FROM acl a WHERE a.owner = f.owner AND a.reader = ?1)) LIMIT 1')
-    .bind(reader, hash).first();
-  const obj = ok && await c.env.BLOBS.get(r2Key(hash as string));
-  if (!obj) fail(404, 'not_found', 'No such part for you.');
-  return new Response(obj!.body, { headers: { 'content-type': 'application/json' } });
 }
 
 // GET /v1/blob/:hash : a large body, for a caller it was sent to or who may read its feed.

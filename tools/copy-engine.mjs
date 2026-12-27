@@ -7,7 +7,7 @@ import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const FILES = ['social-codes', 'social-envelope', 'social-crypto', 'share', 'social-profile', 'social-milestones', 'social-posts', 'social-cards', 'social-threads'];
+const FILES = ['social-codes', 'social-envelope', 'social-crypto', 'social-browser', 'share', 'social-profile', 'social-milestones', 'social-posts', 'social-cards', 'social-threads'];
 const app = process.argv[2], to = fileURLToPath(new URL('../web/posts/engine/', import.meta.url));
 if (!app) throw new Error('Name the app\'s folder.');
 const files = {};
