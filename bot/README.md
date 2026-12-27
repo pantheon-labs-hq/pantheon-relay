@@ -202,6 +202,7 @@ a person.
 
 - **It calls here**, never the other way round, at `/voice/...` and with a key of its own. The owner makes the key on the
   dashboard's page Voice; it is shown once, and only its SHA-256 is kept. A new key ends the old one. It opens nothing else.
+  The accounts it names are let into calls and meetings only when Discord says that they are bots.
 - **An alert** is a message in the moderators' channel: what was said, who, where. **I'll take it** keeps it for half an hour, and
   a Moderator can step in before. **Warn** and **Time out** ask for a reason and then do the same as `/warn` and `/timeout`, with the
   same limits, case and line in mod-log. **Dismiss** takes the words and the name away at once. Nobody handles an alert about
@@ -250,10 +251,12 @@ The owner can change the daily ones in the dashboard; `src/settings.ts` holds th
 | reports | 10 a day each, 100 a day in all; the moderators are told once when that is reached |
 | tickets | one open at a time, 3 a day each, 10 minutes between two, 40 rooms in all |
 | `/kick` and `/ban` | 25 in 24 hours for each staff member |
+| `/warn`, `/timeout`, `/untimeout` and `/unban` | 60 together in 24 hours for each staff member |
 | `/case` | 20 in 24 hours for each staff member |
 | questions to the AI model | 30 a day each, 500 a day in all; after that the word search answers |
 
-The limits by the minute are approximate. A flood of players does not use up the staff's share. A request without
+The limits by the minute are approximate. A flood of players does not use up the staff's share, and
+reports and tickets go on when the players' total for the day is reached. `/clear` works in no staff channel, nor in mod-log, news and welcome. A request without
 Discord's signature is turned away before its body is read. Everything runs on Cloudflare's free plan, which stops at its
 limits and does not bill.
 

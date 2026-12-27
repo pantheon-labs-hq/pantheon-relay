@@ -2,7 +2,7 @@
 // calls when someone uses a command or a button. It has no connection of its own to the server, so it sees no
 // messages, except one that somebody reports. It never links a Discord account to a Pantheon identity.
 import type { Env, Interaction, Option } from './env';
-import { fromDiscord, looksSigned } from './verify';
+import { fromDiscord, LARGEST, looksSigned, readText } from './verify';
 import { tooMany } from './limits';
 import { finish, say, type Out } from './discord';
 import { NEEDS, RANK_NAMES, rank } from './roles';
@@ -112,8 +112,8 @@ export default {
     // Anything Discord didn't send is turned away before its body is read.
     const now = Date.now();
     if (!looksSigned(req, now)) return new Response('Bad signature', { status: 401 });
-    const body = await req.text();
-    if (!(await fromDiscord(env.PUBLIC_KEY, req, body, now))) return new Response('Bad signature', { status: 401 });
+    const body = await readText(req, LARGEST);
+    if (body === undefined || !(await fromDiscord(env.PUBLIC_KEY, req, body, now))) return new Response('Bad signature', { status: 401 });
     return Response.json(await answer(env, ctx, JSON.parse(body) as Interaction, now, origin));
   },
   async scheduled(ev: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {

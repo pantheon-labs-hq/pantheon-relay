@@ -14,6 +14,7 @@ import { overview } from './tickets/overview';
 import * as voice from './voice';
 import { library } from './library';
 import { decide, nominations } from './staff/nominate';
+import { readText } from './verify';
 import { NO_COOKIE, open, signedIn, signOut } from './signin';
 import { getState } from './state';
 import { failed } from './metrics';
@@ -331,9 +332,8 @@ async function read(req: Request, origin: string, path: string): Promise<Body | 
     return b && { ...b, picture: form!.get('picture') ?? undefined };
   }
   if (req.headers.get('Content-Type') !== 'application/json' || Number(req.headers.get('Content-Length') ?? 0) > LARGEST) return undefined;
-  const text = await req.text();
-  if (text.length > LARGEST) return undefined;
-  return parse(text);
+  const text = await readText(req, LARGEST);
+  return text === undefined ? undefined : parse(text);
 }
 
 export async function dashboard(req: Request, plain: Env, path: string, origin: string): Promise<Response> {

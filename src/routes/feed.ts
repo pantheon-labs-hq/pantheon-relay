@@ -61,6 +61,17 @@ export async function postPublish(c: Ctx) {
   // not there: with no row yet the older one stayed, else the older one's large body was left in storage for good.)
   const lastOf = new Map<string, unknown>();
   for (const r of envs) if (r.env.slot) lastOf.set(r.env.slot, r);
+  // The slots this feed holds already, read once. An envelope for one of them takes no new row; the others count against
+  // feed_rows. A status that only replaces its slot is not counted at all.
+  const inSlot = new Map<string, { id: string, r2: string | null }>();
+  if (lastOf.size) {
+    const rows = (await db.prepare('SELECT slot, id, r2 FROM feed WHERE owner = ? AND slot IN (' + [...lastOf].map(() => '?').join(',') + ')')
+      .bind(caller.fp, ...lastOf.keys()).all<{ slot: string, id: string, r2: string | null }>()).results;
+    for (const r of rows) inSlot.set(r.slot, r);
+  }
+  const more = envs.filter(r => !r.env.slot).length + lastOf.size - inSlot.size;
+  if (more && (await db.prepare('SELECT COUNT(*) AS n FROM feed WHERE owner = ? AND deleted = 0').bind(caller.fp).first<{ n: number }>())!.n + more > limits.feed_rows)
+    fail(400, 'limit', 'This identity shares as many parts as the relay keeps for one player. Delete some first.', { what: 'feed_rows', max: limits.feed_rows });
   const written: { at: number, r2: string | null, old: string | null }[] = [];
   for (const r of envs) {
     const e = r.env, hash = await sha256Hex(r.text);
@@ -71,7 +82,7 @@ export async function postPublish(c: Ctx) {
     const row = { at: stmts.length, r2, old: null as string | null };
     written.push(row);
     if (e.slot) {
-      const old = await db.prepare('SELECT id, r2 FROM feed WHERE owner = ? AND slot = ?').bind(caller.fp, e.slot).first<{ id: string, r2: string | null }>();
+      const old = inSlot.get(e.slot);
       if (old && old.id !== e.id) {
         row.old = old.r2;
         // (Cost pass, 2026-12-20) The slot's row is rewritten in place: presence replaces its slot every few minutes,
