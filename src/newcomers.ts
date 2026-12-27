@@ -1,5 +1,5 @@
 // New players and their daily limit for messages: what it is, the note made when one comes near it, and the higher limit
-// an admin can give. Reads and keeps counts and times only; what is sent stays sealed. The moderation page shows it to
+// an admin can give. Also the whole relay's traffic in numbers and the players who use the most of it. Reads and keeps counts and times only; what is sent stays sealed. The moderation page shows it to
 // admins (src/mod), and the Discord bot asks here, without a name in the answer, whether there is something to tell.
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { DAY, type Env } from './env';
@@ -40,6 +40,30 @@ export async function trafficOf(env: Env, key: Pick<KeyRow, 'fp' | 'made'>, limi
   return { max: (await sendLimit(env, key, limits, now)).max, today: dayKey(now), newUntil: fresh ? key.made + limits.new_key_days * DAY : null, usual: limits.send_new, most: limits.send,
     days: [...byDay.values()], hours: hours.results as { t: number, n: number }[], near: near.results as { day: string, t: number, n: number, max: number, seen: number | null }[],
     grant: (grant.results[0] as { send: number, t: number } | undefined) ?? null };
+}
+
+/** The whole relay's last 7 days, its last 48 hours, and the 10 players who sent and shared the most in the last `days` days (today included). */
+export const TOP = 10, WEEK = 7;
+export async function relayTraffic(env: Env, days: number, now: number) {
+  const db = env.DB, from = dayKey(now - (WEEK - 1) * DAY), since = dayKey(now - (days - 1) * DAY), to = dayKey(now);
+  // A friend request is a message too, and counted with them ('send'): it is never added a second time.
+  const one = (what: string) => "SUM(CASE WHEN what = '" + what + "' THEN n ELSE 0 END)";
+  const sums = one('send') + ' AS send, ' + one('publish') + ' AS publish, ' + one('req') + ' AS req';
+  const RANGE = " FROM counts c WHERE day BETWEEN ? AND ? AND what IN ('send', 'publish', 'req') AND n > 0 ";
+  const [usage, counts, hours, top] = await db.batch([
+    db.prepare('SELECT day, requests FROM usage WHERE day BETWEEN ? AND ?').bind(from, to),
+    db.prepare('SELECT day, ' + sums + ', SUM(bytes) AS bytes, COUNT(DISTINCT who) AS players' + RANGE + 'GROUP BY day').bind(from, to),
+    // A line stays at least 30 days, so the newest are found through the index on keep_until.
+    db.prepare('SELECT rt - rt % 3600000 AS t, COUNT(*) AS n FROM sendlog WHERE keep_until > ? AND rt > ? GROUP BY 1 ORDER BY 1').bind(now + 28 * DAY, now - 2 * DAY),
+    db.prepare("SELECT t.*, k.fp, k.made, k.state, k.standing, k.standing_until, json_extract(k.card, '$.name') AS name FROM (SELECT who, " + sums + RANGE
+      + 'GROUP BY who) t JOIN keys k ON k.fp = t.who ORDER BY t.send + t.publish DESC, k.fp LIMIT ' + TOP).bind(since, to)
+  ]);
+  type Day = { day: string, send: number, publish: number, req: number, bytes: number, players: number };
+  const asked = new Map((usage.results as { day: string, requests: number }[]).map(u => [u.day, u.requests])), counted = new Map((counts.results as Day[]).map(d => [d.day, d]));
+  const week = Array.from({ length: WEEK }, (_, i) => dayKey(now - i * DAY)).map(day => ({ send: 0, publish: 0, req: 0, bytes: 0, players: 0, ...counted.get(day), day, requests: asked.get(day) ?? 0 }));
+  const all = week.slice(0, days).reduce((n, d) => n + d.send + d.publish, 0);
+  return { cap: Number(env.DAILY_CAP) || 100000, week, all, hours: hours.results as { t: number, n: number }[],
+    top: top.results as (Pick<KeyRow, 'fp' | 'made' | 'state' | 'standing' | 'standing_until'> & { name: string | null, send: number, publish: number, req: number })[] };
 }
 
 /** Once a day: old notes, and raised limits of players who are no longer new. */

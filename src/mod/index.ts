@@ -1,7 +1,7 @@
 // The moderation page's server side: everything on the page's own address (MOD_ORIGIN). The page itself is plain files
 // (mod/). It has nothing of the players' API, and the players' address has nothing of this one.
 //   POST /v1/mod/<step>, JSON, from the page itself only. Before signing in: challenge, signin, door, join.
-//   Reading: me, reports, player, traffic, log, staff, errors, tilesets. Steps: warn, limit, ban, unban, erase, resolve,
+//   Reading: me, reports, player, traffic, stats, log, staff, errors, tilesets. Steps: warn, limit, ban, unban, erase, resolve,
 //   grant, and changes to staff, errors and tilesets.
 // Two roles. An admin may do everything. A moderator warns, limits, bans for up to 30 days and closes reports; does not
 // see child-safety reports or who made a report; and cannot lift a ban for good, erase, see the log, or
@@ -15,7 +15,7 @@ import { adminAction } from '../routes/reports';
 import { listErrors } from '../routes/errors';
 import { listTilesets } from '../routes/tiles';
 import { getLimits } from '../limits';
-import { trafficOf } from '../newcomers';
+import { relayTraffic, trafficOf, WEEK } from '../newcomers';
 import { getKey, isNewKey, KeyRow, standingOf } from '../store';
 import { addStaff, cleanName, cookie, INVITE_MS, join, makeDoor, Me, needProof, needRecent, newChallenge, note, openDoor, signIn, whoIs } from './signin';
 import { siteOf } from './passkey';
@@ -141,6 +141,15 @@ const traffic: Step = async (c, me) => {
   const limits = await getLimits(c.env, c.now);
   const players = await Promise.all(rows.map(async r => ({ fp: r.fp, code: friendCode(fromHex(r.fp)!), name: r.name, made: r.made, standing: standingOf(r, c.now), until: r.standing_until, open: r.open > 0, traffic: await trafficOf(c.env, r, limits, c.now) })));
   return json({ players, total: (await c.env.DB.prepare('SELECT COUNT(DISTINCT fp) AS n FROM near_limit').first<{ n: number }>())!.n, near: await nearNow(c), now: c.now });
+};
+// The whole relay in numbers and its 10 busiest players, { days: 1 } (today) or 7 (admins). Counts only. The look is in the
+// log, once an hour for each person.
+const stats: Step = async (c, me) => {
+  admin(me);
+  const days = c.json().days === WEEK ? WEEK : 1, SEEN = 'The busiest players';
+  const r = await relayTraffic(c.env, days, c.now), limits = await getLimits(c.env, c.now);
+  if (r.top.length && !await c.env.DB.prepare("SELECT 1 FROM mod_log WHERE staff = ? AND what = 'traffic' AND detail = ? AND t > ? LIMIT 1").bind(me.staff.id, SEEN, c.now - DAY / 24).first()) await note(c, me.staff.id, 'traffic', { detail: SEEN });
+  return json({ ...r, days, now: c.now, top: r.top.map(p => ({ fp: p.fp, code: friendCode(fromHex(p.fp)!), name: p.name, send: p.send, publish: p.publish, req: p.req, fresh: isNewKey(p as unknown as KeyRow, c.now, limits.new_key_days), standing: standingOf(p, c.now), until: p.standing_until })) });
 };
 // { fp, send }: that many messages a day until the player's first week ends; 0 goes back to the usual number; without
 // "send" the limit stays and the player leaves the list of those waiting.
@@ -282,4 +291,4 @@ const signOut: Step = async (c, me) => {
   return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
 };
 
-const STEPS: Record<string, Step> = { me: show, reports, player, traffic, grant, log, staff, errors, tilesets, warn: act, limit: act, ban: act, unban: act, erase: act, resolve, signout: signOut };
+const STEPS: Record<string, Step> = { me: show, reports, player, traffic, stats, grant, log, staff, errors, tilesets, warn: act, limit: act, ban: act, unban: act, erase: act, resolve, signout: signOut };
