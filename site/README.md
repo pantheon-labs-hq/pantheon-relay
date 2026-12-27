@@ -29,7 +29,7 @@ The pages on `pantheon-labs-hq.com`:
 
 The forms themselves run at Tally, in a frame. Answers go to Tally and never pass through this site. `?version=0.1.94` at the end of an address is handed to the form, so an answer says which Pantheon it is about.
 
-- **Files only.** No code runs at Cloudflare for a visit, so visits don't use up the free daily requests that the relay and the bot share.
+- **Files only, but for the clips.** Cloudflare hands out files whole, while Discord and Safari ask for a clip in parts. So `src/index.mjs` runs for `/art/*.mp4` alone and answers with the part. Playing a clip uses a few of the free daily requests that the relay and the bot share; no other visit does.
 - **The look.** `public/site.css` holds the page's colours. The colours inside the form are set at Tally (Customize, theme "Custom"): background `#141C36` (the same as `.sheet`, or a seam shows), text `#F3EDE0`, button and accent `#C9A24A`, button text `#171204`. Change both together. The look is Pantheon's default one: gold is for what can be pressed and for the figures, and the serif face is only for the name and a page's title.
 - **What a page may load** is in `public/_headers`: only this site, Tally, Discord's box, and GitHub's list of releases.
 - **When Tally's script can't load,** `public/form.js` shows the form in a tall plain frame, and the link under it opens the form at Tally.

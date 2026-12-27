@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
+import clipsWorker, { part } from '../src/index.mjs';
 import { helpPage, toHtml } from '../tools/make-help.mjs';
 
 const root = new URL('../public/', import.meta.url);
@@ -34,6 +35,20 @@ test('the help page holds the answers in the website\'s own words', () => {
   for (const page of pages) for (const [, id] of read(page).matchAll(/href="(?:\/help)?#([\w-]+)"/g)) assert.ok(id === 'main' || ids.includes(id), `${page}: /help#${id}`);
   assert.equal(toHtml('A **b <c>**\n- [x](https://a.b/?c&d)'), '<p>A <b>b &lt;c&gt;</b></p><ul><li><a href="https://a.b/?c&amp;d">x</a></li></ul>');
   assert.throws(() => toHtml('[x](javascript:1)'));
+});
+
+test('a clip can be asked for in parts, as Discord and Safari do', async () => {
+  assert.deepEqual([part('bytes=0-1', 10), part('bytes=4-', 10), part('bytes=-3', 10), part('bytes=8-99', 10)], [[0, 1], [4, 9], [7, 9], [8, 9]]);
+  assert.deepEqual([part('bytes=10-', 10), part('bytes=-0', 10)], [null, null]);
+  for (const odd of [undefined, '', 'bytes=-', 'bytes=5-2', 'bytes=0-1,4-5', 'lines=1-2']) assert.equal(part(odd, 10), undefined, odd);
+  const env = { ASSETS: { fetch: async (r) => { assert.equal(r.headers.get('Range'), null); return new Response('0123456789', { headers: { 'Content-Type': 'video/mp4', ETag: '"a"' } }); } } };
+  const ask = (headers) => clipsWorker.fetch(new Request('https://x/art/map.mp4', { headers }), env);
+  const some = await ask({ Range: 'bytes=2-4' });
+  assert.deepEqual([some.status, some.headers.get('Content-Range'), some.headers.get('Content-Type'), await some.text()], [206, 'bytes 2-4/10', 'video/mp4', '234']);
+  const all = await ask({});
+  assert.deepEqual([all.status, all.headers.get('Accept-Ranges'), await all.text()], [200, 'bytes', '0123456789']);
+  assert.equal((await ask({ Range: 'bytes=2-4', 'If-Range': '"old"' })).status, 200);
+  assert.equal((await ask({ Range: 'bytes=99-' })).status, 416);
 });
 
 test('every page has the same bar, and the download leads to the newest release', () => {
