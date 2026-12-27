@@ -7,6 +7,7 @@ The pages on `pantheon-labs-hq.com`:
 | `/` | What Pantheon is |
 | `/download` | The newest release, how to set it up, and how to check the file |
 | `/help` | About 80 answers with a search box |
+| `/builds`, `/rivens`, `/missions`, `/map`, `/goals`, `/overlay` | One page for each thing players look for, to be found by a search |
 | `/discord` | The Discord server: its rooms, and the way in |
 | `/report` | The form "Report a problem in Pantheon" |
 | `/idea` | The form "Share an idea for Pantheon" |
@@ -15,7 +16,9 @@ The pages on `pantheon-labs-hq.com`:
 - **The download** always follows the newest public release. The button asks GitHub for the newest file when it is pressed (`public/download.js`); without JavaScript, or when GitHub does not answer, it leads to the release's page. The page names the zip's rough size: change it when that is far off.
 - **The help page is written by a script.** `tools/make-help.mjs` makes `public/help.html` from the Discord bot's answers (`bot/src/answers.ts`), so both say the same. It is not committed: the tests and the deploy make it. Where an answer names a bot command, the script holds the website's words for it, and stops when they no longer fit.
 - **What the pages say must be true of the public version**, not of one still being worked on.
-- **The pictures of the app** (`public/art/build.webp`, `damage.webp`, and a crop of each for phones) come from the public version with no account loaded.
+- **The feature pages** each answer one question, say how to use the feature, and say what it can't do. A new page also goes into `sitemap.xml`; the tests check that. Their pictures (`mods`, `fight`, `missions`, `riven`, `bests`) show a made-up account in the look of 0.1.95; `map` is a real mission without a name.
+- **A clip on a page:** save it as `public/art/<page>.mp4` (H.264, no sound, under 8 MB; Cloudflare refuses a file over 25 MB) with a still as `<page>-still.webp`, and put `<video src="/art/map.mp4" poster="/art/map-still.webp" controls muted loop playsinline preload="none" width="1280" height="720"></video>` in the page's first `figure`, in place of its picture. Check first that no other player's name can be read in it.
+- **The pictures of the app on the front page** (`public/art/build.webp`, `damage.webp`, and a crop of each for phones) come from the public version with no account loaded.
 - **The box on `/discord`** is Discord's own server widget: who is online and the open voice channels, no messages. It needs the widget switched on for the server (the bot does that) and privacy notice version 9.
 - **Nothing about a visitor is kept,** and there are no cookies or counters. Adding one means changing the privacy notice first.
 
@@ -32,7 +35,7 @@ Deploy: the `deploy-site` workflow, started by hand from `main`, waits for the o
 
 ## After each public release of Pantheon
 
-1. Read the front page and `/download` against the new version. Say only what the public version does.
+1. Read the front page, the feature pages and `/download` against the new version. Say only what the public version does.
 2. Compare the zip's size with the one on `/download`.
 3. Go through `bot/src/answers.ts`, which `/help` is made from.
 4. Look at the two pictures of the app: do they still look like it?
