@@ -437,9 +437,16 @@ function listensFor(v) {
       h('p', {}, k.catches), line('After a hit:', k.after), k.missed.length > 0 && h('div', { class: 'gaps' }, h('b', {}, 'Gets through:'), h('ul', {}, k.missed.map((m) => h('li', {}, m)))), lists.map((x) => x.el));
     return { el, lists, about: `${name} ${k.catches}`.toLowerCase() };
   });
-  const staffs = v.nominated.length > 0 && h('div', { class: 'grid' }, h('div', { class: 'card' }, h('h3', {}, 'Nominated by the staff'), h('small', {}, 'What the bots missed. You decide in the moderators\u2019 channel, or the role you pick under Settings.'),
-    v.nominated.map((n) => setting({ name: n.word, about: `${n.about}, for ${n.place}, ${time(n.at)}${n.state === 'yes' ? '' : '. Waits for a decision'}` },
-      n.state === 'yes' && h('button', { class: 'plain', onclick: press(() => change('voice', { do: 'takeout', id: n.id }, 'Taken out of the library')) }, 'Take out')))));
+  // Whole lists can be put into the filter for written chat too, so a long card is folded and has a search of its own.
+  const nominated = (n) => setting({ name: n.word, about: `${n.about}, for ${n.place}, ${time(n.at)}${n.state === 'yes' ? '' : '. Waits for a decision'}` },
+    n.state === 'yes' && h('button', { class: 'plain', onclick: press(() => change('voice', { do: 'takeout', id: n.id }, 'Taken out of the library')) }, 'Take out'));
+  const waiting = v.nominated.filter((n) => n.state !== 'yes').map(nominated), taken = v.nominated.filter((n) => n.state === 'yes'), rows = taken.map(nominated);
+  const pick = h('input', { type: 'search', placeholder: 'Find an added word', 'aria-label': 'Search the added words', oninput: () => {
+    const q = pick.value.trim().toLowerCase(); taken.forEach((n, i) => { rows[i].hidden = !n.word.toLowerCase().includes(q); });
+  } });
+  const staffs = v.nominated.length > 0 && h('div', { class: 'grid' }, h('div', { class: 'card' }, h('h3', {}, 'Added to the library'),
+    h('small', {}, 'What the staff nominated, and the words put into Discord\u2019s filter for written chat. You decide on nominations in the moderators\u2019 channel, or the role you pick under Settings.'),
+    waiting, rows.length > 10 ? h('details', {}, h('summary', {}, `${num(rows.length)} words that count now`), pick, h('div', { class: 'scroll' }, rows)) : rows));
   const none = h('p', { class: 'empty', hidden: true }, 'Nothing on the lists matches. The AI may still catch it from what is said around it.');
   const find = h('input', { type: 'search', placeholder: 'Is this word on a list?', 'aria-label': 'Search what it listens for', oninput: () => {
     const q = find.value.trim().toLowerCase(); let any = false;
