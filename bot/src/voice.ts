@@ -40,10 +40,12 @@ export const STRICTNESS = ['calm', 'normal', 'strict'];
 export const MOST_WORDS = 200, LONGEST_WORD = 60;
 export interface Controls { strictness: string; speak: boolean; reminders: boolean; quiet_hours: string | null; own_words: string[] }
 export async function controls(env: Env): Promise<Controls> {
-  const { results } = await env.DB.prepare("SELECT k, v FROM voice_settings WHERE k <> 'key'").all<{ k: string, v: string }>();
+  const { results } = await env.DB.prepare("SELECT k, v FROM voice_settings WHERE k NOT IN ('key', 'channels')").all<{ k: string, v: string }>();
   const own = Object.fromEntries(results.map((r) => [r.k, JSON.parse(r.v)])) as Partial<Controls>;
   return { strictness: 'normal', speak: true, reminders: true, quiet_hours: null, own_words: [], ...own };
 }
+/** The public voice channels the owner picked. None to begin with, so nothing is listened to until then. */
+export const channels = async (env: Env): Promise<string[]> => JSON.parse((await env.DB.prepare("SELECT v FROM voice_settings WHERE k = 'channels'").first<string>('v')) ?? '[]') as string[];
 /** Why a value can't be saved, or the value as it is kept. */
 export function checked(k: string, v: unknown): { problem: string } | { v: unknown } {
   if (k === 'strictness') return STRICTNESS.includes(v as string) ? { v } : { problem: 'Pick calm, normal or strict.' };
@@ -80,7 +82,9 @@ async function pulse(env: Env, b: Body, here: boolean, now: number): Promise<Res
     await setState(env, 'voice_pulse', String(ready ? now : 0));
     await setState(env, 'voice_bots', (Array.isArray(b.bots) ? b.bots : []).filter(isId).slice(0, 2).join(' '));
   }
-  return reply({ controls: await controls(env), calls: here ? await openCalls(env) : [], public: !here || await covered(env) });
+  if (!here) return reply({ controls: await controls(env), calls: [], public: true });   // there the PC's own list counts
+  const open = await covered(env);
+  return reply({ controls: await controls(env), calls: await openCalls(env), public: open, channels: open ? await channels(env) : [] });
 }
 
 interface Alert { id: string; kind: string; urgent: boolean; checked: boolean; title: string; note: string; user: string; lines: { name: string, text: string, flagged: boolean }[]; room?: string }
@@ -247,6 +251,6 @@ export async function voiceCare(env: Env, now: number): Promise<void> {
 
 // ---- For the dashboard ----
 export async function overview(env: Env, now: number): Promise<object> {
-  const [set, s, key, start] = await Promise.all([controls(env), status(env), hasKey(env), covered(env)]);
-  return { now, key, covered: start, controls: set, status: s && { ...s, there: now - s.at < SILENT }, kinds: KINDS, strictness: STRICTNESS, most: MOST_WORDS, longest: LONGEST_WORD, kept: ALERT_KEPT / DAY };
+  const [set, s, key, start, picked] = await Promise.all([controls(env), status(env), hasKey(env), covered(env), channels(env)]);
+  return { now, key, covered: start, channels: picked, controls: set, status: s && { ...s, there: now - s.at < SILENT }, kinds: KINDS, strictness: STRICTNESS, most: MOST_WORDS, longest: LONGEST_WORD, kept: ALERT_KEPT / DAY };
 }
