@@ -11,7 +11,7 @@ const PAGE = 'https://mod.pantheon-labs-hq.com/#traffic';
 
 export function words(list: Near[]): string {
   const last = list[list.length - 1];
-  return `${list.length === 1 ? `**A new Pantheon player has sent ${last.n} of the ${last.max} messages they may send today.**` : `**${list.length} new Pantheon players came near their daily limit for messages.**`}\n`
+  return `${list.length === 1 ? `**A new Pantheon player is near the daily limit: ${last.n} of ${last.max} messages sent.**` : `**${list.length} new Pantheon players came near their daily limit for messages.**`}\n`
     + `See how much and when, and allow more if it looks right: ${PAGE}\n-# You can switch this off in /dashboard.`;
 }
 export async function nearLimit(env: Env, now: number): Promise<void> {

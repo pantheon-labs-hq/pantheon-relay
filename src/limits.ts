@@ -18,7 +18,7 @@ export const DEFAULT_LIMITS = {
   errors_net: 20, errors_new: 40, errors_day: 5000, errors_kinds: 2000,
   // A key's first days: messages a day (send_new) and the count at which an admin is told (send_new_near; src/newcomers.ts).
   // new_key_share: what new keys get of publish, publish_bytes and send_bytes.
-  new_key_days: 7, new_key_share: 0.1, send_new: 50, send_new_near: 40, max_friends: 200
+  new_key_days: 7, new_key_share: 0.1, send_new: 75, send_new_near: 50, max_friends: 200
 };
 export type Limits = typeof DEFAULT_LIMITS;
 
@@ -63,6 +63,11 @@ export async function take(env: Env, now: number, who: string, what: string, max
     fail(429, 'limit', 'Over the limit for ' + what.replace(/_/g, ' ') + '. Try again tomorrow.', { what, max });
   }
   return row!.n;
+}
+
+/** What is counted today. */
+export async function countOf(env: Env, now: number, who: string, what: string): Promise<number> {
+  return (await env.DB.prepare('SELECT n FROM counts WHERE day = ? AND who = ? AND what = ?').bind(dayKey(now), who, what).first<{ n: number }>())?.n ?? 0;
 }
 
 export async function refund(env: Env, now: number, who: string, what: string, n = 1, bytes = 0, period = dayKey(now)) {

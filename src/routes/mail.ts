@@ -4,7 +4,7 @@ import { isB64u } from '../bytes';
 import { sha256Hex } from '../crypto';
 import { checkEnvelope } from '../format';
 import { fail, HttpError, json } from '../http';
-import { getLimits, refund, take } from '../limits';
+import { countOf, getLimits, refund, take } from '../limits';
 import { getKey, isNewKey, KeyRow, MAIL_MS, PAGE, putBody, readCursor, standingOf } from '../store';
 import { noteNear, sendLimit } from '../newcomers';
 import { sessionAuth } from '../auth';
@@ -48,8 +48,8 @@ export async function postSend(c: Ctx) {
     const n = await take(c.env, c.now, caller.fp, 'send', max, items.length, bytes, Math.floor(limits.send_bytes * (fresh ? Math.max(limits.new_key_share, max / limits.send) : 1)));
     if (near !== null && n >= near && n - items.length < near) await noteNear(c.env, caller.fp, n, max, c.now);
   } catch (e) {
-    // Many at once can jump over the mark: being refused counts as having reached it.
-    if (near !== null && e instanceof HttpError && e.status === 429) await noteNear(c.env, caller.fp, max, max, c.now);
+    // Many at once can jump over the mark: being refused counts as coming near, with the number really sent.
+    if (near !== null && e instanceof HttpError && e.status === 429) await noteNear(c.env, caller.fp, await countOf(c.env, c.now, caller.fp, 'send'), max, c.now);
     if (reqs) await refund(c.env, c.now, caller.fp, 'req', reqs);
     throw e;
   }

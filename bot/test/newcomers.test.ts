@@ -32,7 +32,7 @@ test('tells the owner once, with the numbers and the page, and again only for a 
   await nearLimit(env, T0); await nearLimit(env, T0 + 6e5);
   expect(sent).toHaveLength(1);
   expect(sent[0].path).toBe('/channels/555/messages');
-  expect(sent[0].content).toContain('41 of the 50'); expect(sent[0].content).toContain('https://mod.pantheon-labs-hq.com/#traffic');
+  expect(sent[0].content).toContain('41 of 50'); expect(sent[0].content).toContain('https://mod.pantheon-labs-hq.com/#traffic');
   list.push({ t: T0 + 1, n: 40, max: 50 }, { t: T0 + 2, n: 80, max: 100 });
   await nearLimit(env, T0 + 12e5);
   expect(sent[1].content).toContain('2 new Pantheon players');
