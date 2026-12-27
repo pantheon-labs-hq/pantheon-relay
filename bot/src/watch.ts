@@ -1,6 +1,6 @@
-// What the bot does by itself, every 10 minutes: tells Discord its commands and picture when they changed, posts a new public
-// release and whether the relay is up, lifts timed bans, puts up the art a boost level unlocks (src/boost.ts), writes down
-// how big the server is, deletes what is old, and copies the database once a week (src/backup.ts).
+// What the bot does by itself, every 10 minutes: tells Discord its commands, picture and description when they changed,
+// posts a new public release and whether the relay is up, lifts timed bans, puts up the art a boost level unlocks
+// (src/boost.ts), writes down how big the server is, deletes what is old, and copies the database once a week (src/backup.ts).
 import { DAY, HOUR, YEAR, type Env } from './env';
 import { call, DiscordError, post } from './discord';
 import { COMMANDS } from './commands';
@@ -40,6 +40,21 @@ export async function setPicture(env: Env): Promise<void> {
   await call(env, 'PATCH', '/users/@me', { avatar: image });
   await call(env, 'PATCH', '/applications/@me', { icon: image });
   await setState(env, 'picture', FACE);
+}
+
+/** What members read under "About me" on the bot's profile: Discord takes the application's description, 400 characters at most. */
+export const ABOUT = `Keeper of the Pantheon server.
+- **/ask** about the Pantheon app
+- **/status**: newest version, known problems
+- **/notify**: hear about new versions
+- **/ticket**: a private room with the staff
+
+It helps the moderators keep order. It doesn't read messages, except one that somebody reports.
+${SITE}`;
+export async function setAbout(env: Env): Promise<void> {
+  if ((await getState(env, 'about')) === ABOUT) return;
+  await call(env, 'PATCH', '/applications/@me', { description: ABOUT });
+  await setState(env, 'about', ABOUT);
 }
 
 interface Release { body: string | null; published_at: string; assets?: { name: string, browser_download_url: string }[] }
@@ -123,7 +138,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 
 // Their names as the dashboard shows them: a function's own name does not survive the build.
 const JOBS = new Map<(env: Env, now: number) => Promise<void>, string>([
-  [registerCommands, 'commands list'], [setPicture, 'own picture'], [writeEverywhere, 'rights in channels'], [serverPosts, "server's posts"], [endBans, 'timed bans'], [newRelease, 'new release'],
+  [registerCommands, 'commands list'], [setPicture, 'own picture'], [setAbout, 'own description'], [writeEverywhere, 'rights in channels'], [serverPosts, "server's posts"], [endBans, 'timed bans'], [newRelease, 'new release'],
   [relayUp, 'relay check'], [boostArt, 'boost art'], [waiting, 'ban requests'], [desk, 'talk-to-staff'], [callsOver, 'voice rooms'], [care, 'tickets'], [voiceCare, 'voice alerts'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [measure, 'server size'], [cleanUp, 'clean-up'], [weeklyCopy, 'weekly copy']
 ]);
 export async function everyTenMinutes(plain: Env, now: number): Promise<void> {
