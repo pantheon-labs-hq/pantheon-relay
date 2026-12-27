@@ -118,7 +118,9 @@ owner can change without a deploy. The page is in `assets/dashboard`, the server
 - **Tickets** (`src/tickets/overview.ts`) is the one page that names people: the open tickets of every kind, who took them and
   how long they wait, and who may not open one. The names come from Discord each time and are not stored. It shows neither
   words nor outcomes.
-- **Voice** (`src/voice.ts`): whether the voice bot is there, how it behaves, its key, and how many alerts were nothing. The
+- **Voice** (`src/voice.ts`): whether the voice bot is there, how it behaves, its key, how many alerts were nothing, and what it
+  listens for (`src/library.ts`). The PC makes that library from the lists it really uses and sends it at `/voice/library`, whenever
+  the id in the answer to its sign of life isn't its own. No word of it belongs in this public repository. The
   change log says that the owner's own words changed, not what they are.
 - **To try it** with example numbers and a made-up Discord: `npm run dashboard`.
 
@@ -244,7 +246,7 @@ and the outcome. For 30 days it also holds the corrections of a call and the sum
 posts, tickets, ban requests, reports and mod-log lines are deleted after a year.
 
 For the dashboard it also holds the owner's settings and changed answers, daily totals and the server's size each hour (400
-days), the voice bot's settings with the owner's own words (until changed), which voice alerts are open (14 days, without
+days), the voice bot's settings with the owner's own words and the lists of what it listens for (until changed), which voice alerts are open (14 days, without
 what was said), open sign-ins as hashes with the owner's Discord id (12 hours), and the change log, news posts and drafts written there (a year)
 and the owner's news templates (until deleted).
 

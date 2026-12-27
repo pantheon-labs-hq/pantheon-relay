@@ -423,6 +423,38 @@ async function tickets() {
 
 // ---- The voice bot ----
 let newKey = null;   // shown once, until the page is left
+const HOW = { words: 'Word list', ai: 'AI on your PC', 'words+ai': 'Word list, then the AI on your PC', sound: 'Sound, not words', count: 'Counts what was told before' };
+/** What the voice bot listens for, as the PC sent it, with a search over all of it. The owner's own words come from the settings. */
+function listensFor(v) {
+  const l = v.library, own = v.controls.own_words;
+  const words = (list) => h('ul', { class: 'said' }, list.map((w) => h('li', {}, w)));
+  const line = (name, text) => text && h('p', {}, h('b', {}, `${name} `), text);
+  const kinds = [...(l?.kinds ?? []).filter((k) => k.kind !== 'own_word'), { kind: 'own_word', name: 'Your own words', catches: 'The words and phrases you add above, under Own words.', how: 'words', after: 'The staff are told.', missed: [], lists: own.length ? [{ name: 'Yours', words: own }] : [] }];
+  const cards = kinds.map((k) => {
+    const name = k.name ?? v.kinds[k.kind].replace(/^./, (c) => c.toUpperCase()), all = sum(k.lists.map((x) => x.words.length));
+    const lists = k.lists.map((x) => ({ x, el: h('div', {}, h('h4', {}, `${x.name} (${num(x.words.length)})`), words(x.words)) }));
+    const el = h('div', { class: 'card kind' }, h('h3', {}, name), h('small', {}, [HOW[k.how], all ? `${num(all)} ${all === 1 ? 'entry' : 'entries'}` : ''].filter(Boolean).join(' \u00b7 ')),
+      h('p', {}, k.catches), line('After a hit:', k.after), k.missed.length > 0 && h('div', { class: 'gaps' }, h('b', {}, 'Gets through:'), h('ul', {}, k.missed.map((m) => h('li', {}, m)))), lists.map((x) => x.el));
+    return { el, lists, about: `${name} ${k.catches}`.toLowerCase() };
+  });
+  const none = h('p', { class: 'empty', hidden: true }, 'Nothing on the lists matches. The AI may still catch it from what is said around it.');
+  const find = h('input', { type: 'search', placeholder: 'Is this word on a list?', 'aria-label': 'Search what it listens for', oninput: () => {
+    const q = find.value.trim().toLowerCase(); let any = false;
+    for (const c of cards) {
+      let hit = false; const whole = c.about.includes(q);
+      for (const { x, el } of c.lists) {
+        const items = el.querySelectorAll('li'); let some = false;
+        x.words.forEach((w, i) => { const on = whole || w.toLowerCase().includes(q); items[i].hidden = !on; some ||= on; });
+        el.hidden = !some; hit ||= some;
+      }
+      c.el.hidden = !(hit || whole); any ||= !c.el.hidden;
+    }
+    none.hidden = any;
+  } });
+  return h('section', { id: 'library' }, h('div', { class: 'card' }, h('h3', {}, 'What it listens for'),
+    h('small', {}, l ? `Sent by the voice bot on your PC on ${time(l.at)}, from the lists it really uses. A new version sends its new lists by itself.` : 'The voice bot on your PC has not sent its lists yet. It does so by itself once its newest version has started there. Until then, only your own words stand here.'),
+    find, l?.missed.length > 0 && h('div', { class: 'gaps' }, h('b', {}, 'What it misses'), h('ul', {}, l.missed.map((m) => h('li', {}, m)))), none), h('div', { class: 'grid' }, cards.map((c) => c.el)));
+}
 const STRICT = { calm: ['Calm', 'One insult is not told, only when it adds up'], normal: ['Normal', 'A single insult is told too, and heated talk gets a reminder'], strict: ['Strict', 'Reminds and tells after fewer heated lines, with more false alarms'] };
 async function voice() {
   const v = await api('voice'), c = v.controls, s = v.status, key = newKey; newKey = null;
@@ -447,7 +479,7 @@ async function voice() {
   } }); return setting({ name: x.name, about: was ? v.covered ? 'It listens here when somebody is in it.' : 'Picked. It starts when the new privacy notice is online.' : 'Nobody listens.' }, box); };
   const place = (r) => S?.channels.find((x) => x.id === r.channel)?.name ?? 'a voice channel', listening = s?.there && s.ready && s.rooms.length > 0;
   return [
-    heading('Voice', h('button', { class: 'plain', onclick: press(draw) }, 'Load again')),
+    heading('Voice', h('button', { class: 'plain', onclick: () => $('library').scrollIntoView({ behavior: 'smooth' }) }, 'What it listens for'), h('button', { class: 'plain', onclick: press(draw) }, 'Load again')),
     !v.covered && h('p', { class: 'wait' }, 'Public voice channels on this server are not listened to yet: the privacy notice that covers it is not online. Calls that both sides agreed to in a ticket work already.'),
     h('section', { class: 'grid' },
       cardOf('Now', null, h('div', {},
@@ -469,7 +501,8 @@ async function voice() {
     h('section', { class: 'grid' },
       h('div', { class: 'card' }, h('h3', {}, 'Own words'), h('small', {}, `Tell the staff when somebody says one of these. One word or phrase a line, at most ${v.most}, 2 to ${v.longest} characters.`), words, h('div', { class: 'row end' }, keep)),
       cardOf('Alerts', `In the last ${N.days} days. Many dismissed ones of a kind mean that it is too strict there. The alerts are deleted after ${v.kept} days.`,
-        kinds.length ? table(['About', 'Alerts', 'Dismissed'], kinds.map(([k, a, d]) => [v.kinds[k], num(a), num(d)])) : empty('No alerts in this time.')))
+        kinds.length ? table(['About', 'Alerts', 'Dismissed'], kinds.map(([k, a, d]) => [v.kinds[k], num(a), num(d)])) : empty('No alerts in this time.'))),
+    listensFor(v)
   ].filter(Boolean);
 }
 

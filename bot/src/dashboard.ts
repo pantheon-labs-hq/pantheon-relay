@@ -12,6 +12,7 @@ import * as handbook from './handbook';
 import * as templates from './templates';
 import { overview } from './tickets/overview';
 import * as voice from './voice';
+import { library } from './library';
 import { NO_COOKIE, open, signedIn, signOut } from './signin';
 import { getState } from './state';
 import { failed } from './metrics';
@@ -273,7 +274,7 @@ async function setTickets(a: Ask): Promise<Response> {
   return reply({ ok: true });
 }
 
-const showVoice = async ({ env, now }: Ask): Promise<Response> => reply(await voice.overview(env, now));
+const showVoice = async ({ env, now }: Ask): Promise<Response> => reply({ ...await voice.overview(env, now), library: await library(env) });
 const MOST_ROOMS = 10;
 const VOICE: Record<string, string> = { strictness: 'strictness', speak: 'speaks aloud', reminders: 'reminders', quiet_hours: 'quiet hours', own_words: 'own words' };
 async function setVoice(a: Ask): Promise<Response> {
