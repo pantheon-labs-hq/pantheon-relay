@@ -46,7 +46,7 @@ describe('terms and privacy pages', () => {
     expect(terms).toContain('<ol><li>Be decent.');
     const privacy = await (await get(published(), '/privacy')).text();
     expect(privacy).toContain('<table><thead><tr><th>What</th>');
-    expect((privacy.match(/<tr>/g) || []).length).toBe(17);   // the header and 16 rows
+    expect((privacy.match(/<tr>/g) || []).length).toBe(19);   // the header and 18 rows
     expect((await get(published(), '/terms/x')).status).toBe(404);
     expect((await get(published(), '/v1/terms')).status).toBe(404);
   });
