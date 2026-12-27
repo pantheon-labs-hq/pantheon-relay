@@ -17,5 +17,5 @@ You can also close Pantheon and unpack the [newest version](${SITE}/download) yo
   data: { name: 'What Pantheon stores and sends', text: `Your account, builds and missions are kept on your PC. Pantheon never clicks, types or reads the game's memory.
 [Security and privacy](${REPO}/blob/master/docs/security.md) lists every request it makes and when. The [privacy notice](https://relay.pantheon-labs-hq.com/privacy) covers Pantheon's own server and this bot.` },
   trouble: { name: "Something doesn't work", button: ANSWERS, text: `The [troubleshooting page](${REPO}/blob/master/docs/troubleshooting.md) covers the common ones. If yours isn't there, ask in the help channel, or use **/report** to send it privately.` },
-  guide: { name: 'How to use a page', button: ANSWERS, text: `The [user guide](${REPO}/blob/master/docs/user-guide.md) goes through Pantheon page by page. In Pantheon, **All pages > Take the tour** shows you around.` }
+  guide: { name: 'How to use a page', button: ANSWERS, text: `The [user guide](${REPO}/blob/master/docs/user-guide.md) goes through Pantheon page by page. In Pantheon, **Take the tour**, at the bottom of **Go to** (Ctrl+K), shows you around.` }
 };

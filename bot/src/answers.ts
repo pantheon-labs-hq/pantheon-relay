@@ -125,7 +125,7 @@ Pantheon also fetches new game data by itself when it starts after a game update
   // The account
   a('account', 'Loading or connecting my Warframe account and what I own; the arsenal is empty',
     'How do I load my account?', 'inventory, import, read my items, connect my account, link account, sync, my warframes dont show, arsenal empty, show what i own, get my inventory in, log in, login, sign in',
-    `Open **All pages > Muninn**.
+    `Open **Inventory** (Muninn) in the sidebar.
 - **With AlecaFrame:** Pantheon reads its inventory file by itself, and again when it changes. **Read AlecaFrame now** does it at once.
 - **Without it:** choose an inventory JSON file under **Or import an inventory JSON file**, or link your account to see DE's public profile (Mastery Rank, lifetime stats, what's equipped).`, MUNINN),
   a('alecaframe', 'Is AlecaFrame or Overwolf needed; Pantheon compared with AlecaFrame',
@@ -159,6 +159,7 @@ Nobody from Pantheon will ever ask for your password.`, SECURITY),
   a('privacy', 'What data the Pantheon app collects, stores or sends about me',
     'What does Pantheon send about me?', 'data collection, telemetry, tracking, spyware, what leaves my pc, personal data, gdpr, collect, does it send my data, is my data sold, where is my data stored, what is stored, does it phone home',
     `Your account, builds and missions stay on your PC. Nothing about your account leaves it unless you switch on a feature that says so, such as sharing with friends.
+**Error reports:** when something fails inside Pantheon, it can report which part and the error's text, with names and folders taken out. It asks you first, shows what would go, and **Settings > Data and sites** turns it off.
 Pantheon asks Digital Extremes for public game data, and a few community sites for public tables. The security page lists every request, where it goes and when.`, SECURITY),
   a('relayprivacy', "Whether Pantheon's team or relay can read what I send to friends; encryption",
     "What can Pantheon's relay see?", 'relay read my messages, encrypted, end to end, sealed, server see, relay data, friends privacy, dont list my name, relay store',
@@ -186,15 +187,16 @@ I don't discuss faults that aren't fixed yet. How Pantheon protects your data is
   a('pages', "What the pages are, what a page's mythic name means (who is Hephaestus, Mímir, Omoikane, Muninn), finding a page",
     'What are all the pages, and why the odd names?', 'page names, mythology, gods, names meaning, list of pages, what is each page, navigation, which page, menu, find a page, who is hephaestus, who is mimir',
     `Each page is named after a mythic figure and does one job:
-- **Build:** Hephaestus (try a build), Omoikane (find the best one), Athena (against each faction), Thoth (check them all)
-- **Goals:** Ganesha (what a goal takes), Seshat (what it costs, what to sell)
-- **Now:** Kairos (timers, to-dos), Heimdall (your mission live), Huginn (news)
-- **Account:** Muninn (what you own), Lugh (progress), Janus (stats), Lachesis (missions), Ebisu (standing, shops), Mitra (friends)
-- **Look up:** Mímir (any item)
+- **Play:** World (Kairos), Live (Heimdall), Missions (Lachesis), Your stats (Janus)
+- **Build:** Build (Hephaestus), Enemies (Athena), Build check (Thoth)
+- **Collect:** Goals (Ganesha), Next steps (Omoikane), Inventory (Muninn), Mastery (Lugh), Shops (Ebisu), Ledger (Seshat)
+- **Community:** Friends (Mitra), News (Huginn), Videos (Bragi), Websites (Iris)
+- **Reference:** Look up (Mímir), Tiles (Daedalus), Sources (Hermes), Settings
+The sidebar shows the plain names; the mythic one stands beside each page's title.
 **Ctrl+K** finds a page by what you want to do.`, README),
   a('tour', 'Tour, tutorial, guide, where a new user begins',
     'Is there a tour or a guide?', 'tutorial, how to use, beginner, help me learn, documentation, manual, walkthrough, new user, confused, where do i start',
-    `Yes. In Pantheon, open **All pages** and press **Take the tour** at the bottom. The user guide goes through each page.
+    `Yes. In Pantheon, press **Ctrl+K** and choose **Take the tour** at the bottom. The user guide goes through each page.
 Good first steps: load your account in **Muninn**, then set a goal in **Ganesha**.`, guide('the-tour')),
   a('theme', 'Look, dark mode, colours, text size, turning off background motion',
     'Can I change the look or the text size?', 'dark mode, light mode, theme, colours, color scheme, font size, bigger text, zoom, animation, motion, watercolour, appearance',
@@ -249,7 +251,7 @@ Pantheon does not price Rivens.`, HEPHAESTUS),
 Goals are served from the top. **Up** and **Down** change the order.`, GANESHA),
   a('where', 'Where any item, Warframe, mod, blueprint, part, relic or resource drops, how to get or farm it, which relics hold it',
     'Where do I get an item?', 'farm, drop, drop location, drop chance, where does it drop, relic, how to get, mimir, look up item, search item, vaulted, prime part, where to find',
-    `I don't know the drops, but Pantheon does. Open **All pages > Mímir** and type the item's name: it lists the missions, relics, enemies and vendors that give it, with the chances.
+    `I don't know the drops, but Pantheon does. Open **Look up** (Mímir) in the sidebar and type the item's name: it lists the missions, relics, enemies and vendors that give it, with the chances.
 If you want it, set it as a goal in **Ganesha**, which works out every part.`, guide('mímir-game-data')),
   a('sell', 'What to sell for platinum, and what Prime parts or sets are worth',
     'What can I sell, and for how much?', 'platinum, plat, trade price, warframe market, selling, prime parts, ducats, seshat, worth, price check, get prices, sell spare parts',
@@ -264,7 +266,7 @@ It needs your account in **Muninn**.`, EBISU),
     `**Lugh** shows how far along you are: gear mastered out of all there is, quests, star chart, syndicates and more. **Show what is left** lists what you still need, and **Set as a goal** sends one to Ganesha.`, guide('lugh-account-progress')),
   a('stats', 'My playtime, most used gear, year in review',
     'Where are my stats and year in review?', 'janus, statistics, playtime, hours played, most used, wrapped, yearly review, week month year, history of account, norns, what changed',
-    `**Janus** (**All pages > Your stats**) shows your week, month, year and all time, a year in review you can save as a picture, and what changed between reads of your account.
+    `**Your stats** (Janus) in the sidebar shows your week, month, year and all time, a year in review you can save as a picture, and what changed between reads of your account.
 Missions and hours need mission tracking, which you switch on in **Muninn**.`, guide('janus-your-stats')),
   a('keep', 'Stop Pantheon from telling me to sell something',
     'How do I stop Pantheon from telling me to sell something?', 'keep list, things to keep, protect item, dont sell, subsume warning, favourite',
@@ -286,7 +288,7 @@ Pantheon must be running. The alerts hold item names and times, nothing about yo
     '**Kairos > 1999 calendar** shows the season as the game does: To Dos, prizes, Hex Overrides and birthdays. Your progress comes from your account, as AlecaFrame last saw it.', KAIROS),
   a('tracking', 'Recording my missions; turning mission tracking on; Heimdall or Lachesis is empty',
     'How do I turn on mission tracking?', 'ee.log, track missions, record missions, missions not showing, lachesis empty, no missions, mission history, log reading, heimdall empty, turn mission tracking on, enable, not recording, missions arent being recorded, missions not recorded',
-    `Open **All pages > Muninn** and press **Turn mission tracking on**. It is off at first. Pantheon then reads the game's log (EE.log), read only.
+    `Open **Inventory** (Muninn) in the sidebar and press **Turn mission tracking on**. It is off at first. Pantheon then reads the game's log (EE.log), read only.
 **Heimdall** shows the mission you are playing, and **Lachesis** keeps every mission for good.`, LACHESIS),
   a('overlay', 'The overlay, alerts, popups or rings over the game are missing or do not show, for example in full screen',
     'The alerts over the game do not show', 'overlay, full screen, fullscreen, borderless, windowed, overlay not working, alerts missing, rings, in game overlay, hud, boss ring, black rain ring, overlay isnt working, overlay does not work',
@@ -369,7 +371,7 @@ Set it up in **Settings > Local AI**. It can be wrong: **What Pantheon looked up
     `**Huginn** lists Digital Extremes' update notes, workshops and announcements. Open a release to see it by item, with what was buffed or nerfed. **For you** shows what touches your own gear.`, guide('huginn-des-news-and-patch-notes')),
   a('videos', 'YouTube videos and creators in Pantheon; the YouTube key',
     'How do I follow YouTube channels?', 'bragi, youtube, videos, creators, youtube key, api key, watch',
-    `**Bragi** (**All pages > Videos**) plays Warframe videos. **Creators > Watch uploads** works at once. To follow channels and see their new videos, save your own free YouTube key on **Follow and add**.`, guide('bragi-videos')),
+    `**Videos** (Bragi) in the sidebar plays Warframe videos. **Creators > Watch uploads** works at once. To follow channels and see their new videos, save your own free YouTube key on **Follow and add**.`, guide('bragi-videos')),
   a('iris', 'Iris, the website browser in Pantheon: opening the wiki or market in it, its ad blocker, adding a site',
     'How does the website browser work?', 'iris, warframe market in pantheon, wiki, browser, ad block, open sites, download stopped, add a site, bookmarks, sign in to websites',
     `**Iris** opens the Warframe sites on your list inside Pantheon, and blocks ads and trackers. Other links open in your normal browser, and downloads are stopped.
