@@ -76,6 +76,9 @@ players can't use this.
 By itself, the bot posts each new public release in the news channel, says there when the relay has been down for
 about 30 minutes and when it is back, and lifts timed bans.
 
+Its own picture (`assets/avatar.png`) and description (`ABOUT`) are set from `src/watch.ts`, within ten minutes of a deploy
+that changes them. A change made by hand in Discord's developer portal stays until then.
+
 When the server reaches a boost level, the bot puts up the art that level unlocks within about ten minutes, a few pieces
 at a time, and tells the moderators (`src/boost.ts`). The pieces are listed in `src/art.ts`, their files are in
 `assets/boost`. It fills empty places only, and never touches what someone set, changed or removed by hand; the one
