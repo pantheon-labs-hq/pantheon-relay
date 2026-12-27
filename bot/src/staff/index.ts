@@ -4,7 +4,7 @@ import type { Env, Interaction } from '../env';
 import { say, type Out } from '../discord';
 import { moderate, why, type Ask } from '../moderation';
 import { HELPER, rank } from '../roles';
-import { ELSEWHERE, placeOf, staffArea, training } from './area';
+import { ELSEWHERE, keptWhole, placeOf, staffArea, training } from './area';
 import { lesson, rights, sop, sopPicked, trained, GUIDE, guideOpened } from './docs';
 import { closed, closing, openCase } from './cases';
 import { askSecond, decided, needsSecond } from './second';
@@ -22,6 +22,7 @@ export function quick(env: Env, i: Interaction, name: string, a: Ask): object | 
 /** The commands that take a moment. */
 export async function staff(env: Env, i: Interaction, name: string, a: Ask): Promise<string | Out> {
   if (name === 'sop') return staffArea(env, placeOf(i)) ? sop(env, a.get<string>('question') ?? '', a.rank) : ELSEWHERE;
+  if (name === 'clear' && keptWhole(env, placeOf(i))) return "I don't delete messages here: what stands in this channel is kept.";
   if (name === 'meeting') return start(env, i, a);
   if (name === 'nominate') return nominate(env, i, a);
   if (name === 'case') { try { return await openCase(env, a); } catch (e) { await failed(env, '/case', e); return why(e); } }

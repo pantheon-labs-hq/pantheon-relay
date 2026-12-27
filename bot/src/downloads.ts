@@ -6,8 +6,8 @@
 import { DAY, type Env } from './env';
 import { getState, setState } from './state';
 
-/** Releases read in one run. All of them in one answer would be large, and the free plan gives the bot little time to read it. */
-export const PAGE = 30;
+/** Releases in one answer, and answers in one run: all of them at once would be large, and the free plan gives the bot little time. */
+export const PAGE = 30, PAGES = 6;
 interface Release { tag_name: string; published_at: string | null; assets: { name: string, download_count: number }[] }
 interface Row { tag: string; at: number; zips: number; checks: number }
 
@@ -18,16 +18,20 @@ function rowOf(r: Release): Row | undefined {
 }
 
 /**
- * Reads one page of releases each run, from the newest to the oldest and then again, and writes what was added under today.
+ * Reads the releases from the newest to the oldest, and writes what was added under today. GitHub often says no (its hourly
+ * limit is shared with other users of Cloudflare), so when it answers the bot reads on, and otherwise starts there next time.
  * GitHub's totals have no dates: until every page was read once ("downloads_from"), they are only written down.
  */
 export async function readDownloads(env: Env, now: number): Promise<void> {
+  for (let i = 0; i < PAGES; i++) if (!(await readPage(env, now))) return;
+}
+/** Whether there is another page to read now. */
+async function readPage(env: Env, now: number): Promise<boolean> {
   const page = Number((await getState(env, 'downloads_page')) ?? 1);
   const r = await fetch(`https://api.github.com/repos/${env.RELEASES_REPO}/releases?per_page=${PAGE}&page=${page}`,
     { headers: { 'User-Agent': 'pantheon-bot', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
-  // GitHub's hourly limit is shared with other users of Cloudflare, so a no is ordinary. Nothing is lost: the next answer holds
-  // the full totals. The dashboard says when the last one is old.
-  if (!r.ok) { await r.body?.cancel(); return; }
+  // Nothing is lost by a no: the next answer holds the full totals. The dashboard says when the last one is old.
+  if (!r.ok) { console.error('downloads: GitHub answered', r.status); await r.body?.cancel(); return false; }
   const list = await r.json<Release[]>(), rows = list.map(rowOf).filter((x) => x !== undefined);
   const from = await getState(env, 'downloads_from'), day = Math.floor(now / DAY);
   const had = new Map((await env.DB.prepare('SELECT * FROM releases').all<Row>()).results.map((x) => [x.tag, x]));
@@ -47,6 +51,7 @@ export async function readDownloads(env: Env, now: number): Promise<void> {
   if (last && !from) await setState(env, 'downloads_from', String(now));
   await setState(env, 'downloads_page', String(last ? 1 : page + 1));
   await setState(env, 'downloads_read', String(now));
+  return !last;
 }
 
 /** For the dashboard. Updates are never more than the downloads they are part of, so the two always add up. */

@@ -15,6 +15,7 @@ export const LIMITS = {
   TICKETS_EACH: limitOf('Tickets a day, one person', 'Private rooms with the staff. One can be open at a time.', 3, 1, 10),
   RAID_JOINS: limitOf('Joins in ten minutes that raise an alert', 'The moderators and you are told, with a button that pauses joining.', 15, 5, 500),
   REMOVALS_A_DAY: limitOf('Kicks and bans in 24 hours, one staff member', 'So one stolen staff account cannot empty the server.', 25, 1, 100),
+  ACTIONS_A_DAY: limitOf('Warnings, timeouts and lifted bans in 24 hours, one staff member', 'The same for the milder steps. Ending a timeout counts too.', 60, 10, 300),
   HELPER_TIMEOUT: limitOf('Longest timeout a Helper can give, in minutes', 'Moderators can always give up to 4 weeks.', 60, 10, 1440),
   EACH_A_DAY: limitOf('Questions a day to the AI model, one person', 'After that the bot\'s own word search answers.', 30, 0, 100),
   QUESTIONS_A_DAY: limitOf('Questions a day to the AI model, everyone', 'About 600 fit in Cloudflare\'s free daily allowance; the bot stops before.', 500, 0, 500)

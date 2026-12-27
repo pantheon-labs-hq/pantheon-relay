@@ -180,6 +180,7 @@ describe('reports and players', () => {
     expect(r).toMatchObject({ total: 1, waiting: [{ lane: 'normal', n: 1 }] });
     expect(r.reports[0]).toMatchObject({ id, target: a.fp, card_name: 'Kai', by: b.fp, by_name: 'Bo', standing: 'warned', record: { feed: false }, sealed: false, past: [{ what: 'warn', who: 'Owner' }] });
     expect(r.reports[0]).not.toHaveProperty('evidence');
+    expect(r.reports[0]).not.toHaveProperty('target_open');
     expect(r.reports[0]).not.toHaveProperty('ip_day');
     // Closed once: a second person is told; opened again it waits as before.
     expect((await step(o, 'resolve', { report: id, state: 'actioned' })).status).toBe(200);

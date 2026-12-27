@@ -73,8 +73,8 @@ async function waiting(c: Ctx, me: Me) {
 
 interface ReportRow { id: number, target: string, by_fp: string, record: string | null, sealed: number, card_name: string | null, k_state: string | null, k_standing: string | null, k_until: number | null }
 const REPORT = "SELECT r.id, r.target, r.by_fp, r.reason, r.lane, r.note, r.record, r.t, r.state, r.closed, r.weight, r.evidence IS NOT NULL AS sealed, k.made AS target_made, json_extract(k.card, '$.name') AS card_name, "
-  + "k.state AS k_state, k.standing AS k_standing, k.standing_until AS k_until, b.made AS by_made, json_extract(b.card, '$.name') AS by_name, (SELECT COUNT(*) FROM actions a WHERE a.fp = r.target) AS target_actions, "
-  + "(SELECT COUNT(*) FROM reports o WHERE o.target = r.target AND o.state = 'open') AS target_open FROM reports r LEFT JOIN keys k ON k.fp = r.target LEFT JOIN keys b ON b.fp = r.by_fp ";
+  + "k.state AS k_state, k.standing AS k_standing, k.standing_until AS k_until, b.made AS by_made, json_extract(b.card, '$.name') AS by_name, (SELECT COUNT(*) FROM actions a WHERE a.fp = r.target) AS target_actions "
+  + "FROM reports r LEFT JOIN keys k ON k.fp = r.target LEFT JOIN keys b ON b.fp = r.by_fp ";
 // A report for the page. A moderator is not told who made it.
 function shape(r: ReportRow & Record<string, unknown>, me: Me, now: number) {
   const { by_fp, by_name, by_made, k_state, k_standing, k_until, record, ...rest } = r;
