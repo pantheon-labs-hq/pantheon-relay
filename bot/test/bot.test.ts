@@ -212,7 +212,7 @@ test('when Discord does not answer, the case stays and is logged as not confirme
 test('a timed ban ends by itself; one set again by hand does not', async () => {
   await run('mod', 'ban', { user: 'player', length: 7, reason: why, delete: 86400 });
   expect(did('PUT', '/bans/106')[0].body).toEqual({ delete_message_seconds: 86400 });
-  expect(await run('mod', 'ban', { user: 'player', length: 0, reason: why })).toContain('already banned');
+  expect(await run('mod', 'ban', { user: 'player', length: 1, reason: why })).toContain('already banned');
   await tick(); expect(bans.has('106')).toBe(true);
   await tick(Date.now() + 8 * 864e5); expect(bans.has('106')).toBe(false);
 
@@ -768,8 +768,9 @@ test('an emergency bans at once and asks for a look by somebody else; the owner 
   expect((await press('mod', `ban:seen:${id}`)).now.data.content).toContain('somebody else');
   expect((await press('mod2', `ban:seen:${id}`)).then.content).toContain('it was right');
   expect(await run('mod', 'ban', { user: 'player', length: 0, reason: why, emergency: true as any })).toContain('already banned');
-  bans.clear(); await run('owner', 'ban', { user: 'player', length: 0, reason: why }); expect(bans.has('106')).toBe(true);
-  bans.clear(); await run('mod', 'ban', { user: 'player', length: 7, reason: why }); expect(bans.has('106')).toBe(true);
+  const again = async () => { bans.clear(); await env.DB.exec('DELETE FROM cases'); };
+  await again(); await run('owner', 'ban', { user: 'player', length: 0, reason: why }); expect(bans.has('106')).toBe(true);
+  await again(); await run('mod', 'ban', { user: 'player', length: 7, reason: why }); expect(bans.has('106')).toBe(true);
   expect(await asks()).toHaveLength(1);
 });
 
@@ -811,7 +812,7 @@ test('the handbook is on the server: each section in its level\'s channel, chang
   calls = []; await forLevel('ban', 2); await tick(); await tick(); expect(all()).toEqual(['DELETE 45', 'POST 46']);
   // The button stands below the last section: a new one moves it.
   calls = []; await doc('new', 'sop', 'New', '', 'New section'); await tick(); await tick();
-  const mine = calls.filter((c) => c.path.startsWith('/channels/45/')); expect(mine.map((c) => c.method)).toEqual(['DELETE', 'POST', 'POST']); expect(isButton(mine[2])).toBe(true);
+  const mine = calls.filter((c) => c.path.startsWith('/channels/45/')); expect(mine.map((c) => c.method)).toEqual(['POST', 'DELETE', 'POST']); expect(isButton(mine[2])).toBe(true);
   // Deleted by hand: posted again once its words change.
   calls = []; refuse = (c) => c.method === 'PATCH' && c.path.startsWith('/channels/46/') ? 404 : undefined;
   await env.DB.exec("UPDATE staff_docs SET text = 'Newer words' WHERE id = 'ban'"); await tick(); await tick(); expect(all()).toEqual(['PATCH 46', 'POST 46']);

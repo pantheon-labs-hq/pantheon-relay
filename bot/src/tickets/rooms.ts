@@ -1,6 +1,6 @@
 // The private rooms of the tickets: who can see one, how it is made and how it goes. Needs the right Manage Channels.
-import type { Env } from '../env';
-import { call, DiscordError } from '../discord';
+import { MINUTE, type Env } from '../env';
+import { call, clearNo, DiscordError, madeAt } from '../discord';
 import { ADMIN, HELPER, MODERATOR } from '../roles';
 import { getState, setState } from '../state';
 
@@ -21,23 +21,50 @@ interface Over { id: string; type: number; allow: string; deny: string }
 const over = (id: string, type: number, allow: bigint, deny = 0n): Over => ({ id, type, allow: String(allow), deny: String(deny) });
 const gone = (e: unknown) => e instanceof DiscordError && e.status === 404;
 
+/** Writes down that a channel of this name, made just now, may be there for nothing. */
+const unsure = (env: Env, name: string) => setState(env, `unsure:${Date.now()}`, name);
+interface Channel { name: string; type: number; [more: string]: unknown }
+/** Makes a channel. When it is unclear whether Discord made it, its name is written down, and sweep() looks for it. */
+async function create(env: Env, body: Channel, reason: string): Promise<string> {
+  try { return (await call<{ id: string }>(env, 'POST', `/guilds/${env.GUILD_ID}/channels`, body, reason)).id; } catch (e) {
+    if (!clearNo(e)) await unsure(env, body.name);
+    throw e;
+  }
+}
+export interface Listed { id: string; name: string }
+/** Every ten minutes: takes away channels that Discord made after all, although the bot had to give up on them. */
+export async function sweep(env: Env, channels: () => Promise<Listed[]>): Promise<void> {
+  const { results } = await env.DB.prepare("SELECT k, v FROM state WHERE k LIKE 'unsure:%' LIMIT 5").all<{ k: string, v: string }>();
+  for (const { k, v } of results) {
+    // Only one of exactly this name, made at that moment, and not in use.
+    for (const c of await channels()) {
+      if (c.name !== v || Math.abs(madeAt(c.id) - Number(k.slice('unsure:'.length))) > 2 * MINUTE) continue;
+      if (await env.DB.prepare("SELECT 1 FROM tickets WHERE room = ?1 UNION ALL SELECT 1 FROM ticket_calls WHERE room = ?1 UNION ALL SELECT 1 FROM state WHERE k IN ('tickets_group', 'tickets_channel') AND v = ?1").bind(c.id).first()) continue;
+      await drop(env, c.id, 'made twice, or for nothing');
+    }
+    await env.DB.prepare('DELETE FROM state WHERE k = ?').bind(k).run();
+  }
+}
+
 /** The group the rooms stand in. Made when it is first needed, and again when somebody deleted it. */
-async function group(env: Env, fresh = false): Promise<string> {
-  const kept = fresh ? null : await getState(env, 'tickets_group');
+async function group(env: Env, deleted = ''): Promise<string> {
+  const kept = deleted ? null : await getState(env, 'tickets_group');
   if (kept) return kept;
-  const { id } = await call<{ id: string }>(env, 'POST', `/guilds/${env.GUILD_ID}/channels`, {
+  const id = await create(env, {
     name: 'Private rooms', type: CATEGORY, permission_overwrites: [over(env.GUILD_ID, ROLE, 0n, VIEW), over(env.APP_ID, PERSON, VIEW | CONNECT)]
   }, 'for tickets');
-  await setState(env, 'tickets_group', id);
-  return id;
+  // Two rooms opened at the same moment make two groups: the first one written down stays.
+  if (await env.DB.prepare("INSERT INTO state (k, v) VALUES ('tickets_group', ?1) ON CONFLICT (k) DO UPDATE SET v = excluded.v WHERE v = ?2 RETURNING v").bind(id, deleted).first()) return id;
+  await undo(env, id, 'Private rooms');
+  return (await getState(env, 'tickets_group'))!;
 }
-async function make(env: Env, body: object, reason: string): Promise<string> {
-  const go = async (parent: string) => (await call<{ id: string }>(env, 'POST', `/guilds/${env.GUILD_ID}/channels`, { ...body, parent_id: parent }, reason)).id;
+async function make(env: Env, body: Channel, reason: string): Promise<string> {
+  const go = (parent: string) => create(env, { ...body, parent_id: parent }, reason);
   const parent = await group(env);
   try { return await go(parent); } catch (e) {
     // The group may have been deleted by hand: look, and make a new one only then.
     if (!(e instanceof DiscordError && e.status === 400)) throw e;
-    try { await call(env, 'GET', `/channels/${parent}`); } catch (x) { if (gone(x)) return go(await group(env, true)); }
+    try { await call(env, 'GET', `/channels/${parent}`); } catch (x) { if (gone(x)) return go(await group(env, parent)); }
     throw e;
   }
 }
@@ -64,6 +91,8 @@ export function voiceRoom(env: Env, ticket: number, people: string[]): Promise<s
 export const quiet = (env: Env, room: string, user: string): Promise<unknown> =>
   call(env, 'PUT', `/channels/${room}/permissions/${user}`, { type: PERSON, allow: String(VIEW), deny: String(SEND | IN_THREADS) }, 'ticket closed');
 
+/** Takes away a room that was made just now and is of no use, at once or with the next sweep. */
+export const undo = (env: Env, room: string, name: string): Promise<void> => drop(env, room, 'for nothing').catch(() => unsure(env, name));
 /** Deletes a room. One that is gone already is fine. */
 export async function drop(env: Env, room: string, reason: string): Promise<void> {
   try { await call(env, 'DELETE', `/channels/${room}`, undefined, reason); } catch (e) { if (!gone(e)) throw e; }
@@ -75,8 +104,8 @@ export async function exists(env: Env, room: string): Promise<boolean> {
 /** The public channel with the button. Everyone sees it, only the bot writes there. It stands beside welcome. */
 export async function deskChannel(env: Env): Promise<string> {
   const beside = env.CH_WELCOME ? (await call<{ parent_id?: string | null }>(env, 'GET', `/channels/${env.CH_WELCOME}`)).parent_id : null;
-  return (await call<{ id: string }>(env, 'POST', `/guilds/${env.GUILD_ID}/channels`, {
+  return create(env, {
     name: '🕯️・talk-to-staff', type: TEXT, ...(beside ? { parent_id: beside } : {}), topic: 'A private room with the staff',
     permission_overwrites: [over(env.GUILD_ID, ROLE, VIEW, SEND | IN_THREADS), over(env.APP_ID, PERSON, VIEW | SEND)]
-  }, 'where tickets are opened')).id;
+  }, 'where tickets are opened');
 }

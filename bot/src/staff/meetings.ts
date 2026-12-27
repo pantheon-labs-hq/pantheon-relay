@@ -174,9 +174,9 @@ export async function meetingCare(env: Env, now: number): Promise<void> {
     await post(env, m.channel, { content: 'The voice bot has stopped, so the meeting is not being written down any more. What it had so far may be lost.' });
     await env.DB.prepare('UPDATE meetings SET warned = 1 WHERE id = ?').bind(m.id).run();
   }
-  const { results: silent } = await env.DB.prepare('SELECT id FROM meetings WHERE note_at <= ? AND summary IS NULL LIMIT 3').bind(now - SUMMARY_BY).all<{ id: number }>();
+  const { results: silent } = await env.DB.prepare('SELECT id FROM meetings WHERE note_at <= ? AND summary IS NULL ORDER BY RANDOM() LIMIT 3').bind(now - SUMMARY_BY).all<{ id: number }>();
   for (const s of silent) await keepSummary(env, s.id, null).catch((e) => failed(env, 'meeting notes', e));
-  const { results: old } = await env.DB.prepare('SELECT * FROM meetings WHERE note_at <= ?1 OR (note_at IS NULL AND at <= ?1) LIMIT 3').bind(now - TRANSCRIPT_KEPT).all<Meeting>();
+  const { results: old } = await env.DB.prepare('SELECT * FROM meetings WHERE note_at <= ?1 OR (note_at IS NULL AND at <= ?1) ORDER BY RANDOM() LIMIT 3').bind(now - TRANSCRIPT_KEPT).all<Meeting>();
   for (const o of old) {
     // Only the file goes: the summary above it stays for its year, and its leader is fixed from now on.
     try { if (o.note_id) await call(env, 'PATCH', `/channels/${o.channel}/messages/${o.note_id}`, { attachments: [], components: [] }); } catch (e) {

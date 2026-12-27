@@ -4,7 +4,7 @@ import { failed } from '../metrics';
 import { DAY, HOUR, type Env, type Interaction, type Member, type User } from '../env';
 import { call, DiscordError, finish, post, say, staffPost } from '../discord';
 import { card, FIGURE } from '../look';
-import { banOf, check, log, moderate, why, type Ask } from '../moderation';
+import { banOf, check, ends, log, moderate, why, type Ask } from '../moderation';
 import { MODERATOR, OWNER, rank } from '../roles';
 import { noticed } from './area';
 
@@ -24,11 +24,12 @@ export async function askSecond(env: Env, a: Ask): Promise<string> {
   try {
     const no = await check(env, 'ban', a);
     if (no) return no;
-    if (await banOf(env, a.target!.id)) return 'They are already banned.';
+    if (await banOf(env, a.target!.id) && !(await ends(env, a.target!.id))) return 'They are already banned.';
     if (a.get<boolean>('emergency')) {
       const text = await moderate(env, 'ban', a);
       // Asked of Discord, not read from the words: only a ban that is there needs a second look.
-      if (!(await banOf(env, a.target!.id))?.reason?.includes(`by ${a.me.username}:`)) return text;
+      const mine = await env.DB.prepare("SELECT 1 FROM cases WHERE user_id = ? AND staff_id = ? AND kind = 'ban' AND at = ?").bind(a.target!.id, a.me.id, a.now).first();
+      if (!mine || !(await banOf(env, a.target!.id))) return text;
       const { id } = (await insert(env, 'review', a, null))!;
       const sent = await staffPost(env, env.CH_MODERATORS, { embeds: [card(`${FIGURE.scales} Emergency ban: please take a second look`, `${about(a)}\n-# The ban stands. If it was wrong, lift it with **/unban**.`)], components: row(['It was right', `ban:seen:${id}`, 3]) }, a.now);
       return `${text}${sent ? ' I asked the others to look at it.' : " I couldn't ask in the moderators' channel: please tell another Moderator."}`;
@@ -91,7 +92,7 @@ export async function decided(env: Env, ctx: ExecutionContext, i: Interaction, n
       me: { id: r.staff_id, username: asker?.user.username ?? 'former staff' }, rank: mine, now, channel: i.channel_id ?? '', agreed: me.id,
       get: ((name: string) => values[name]) as Ask['get'], target: { id: r.user_id, name: user.username, member }
     });
-    const there = !!(await banOf(env, r.user_id));
+    const there = !!(await banOf(env, r.user_id)) && !(await ends(env, r.user_id));
     await settle(there ? 'done' : 'open');
     return there ? `**Banned for good**, agreed by <@${me.id}>. ${text}` : text;
   };
@@ -109,14 +110,14 @@ export async function decided(env: Env, ctx: ExecutionContext, i: Interaction, n
 export async function waiting(env: Env, now: number): Promise<void> {
   // One that was being decided when the bot stopped is open again.
   await env.DB.prepare("UPDATE ban_asks SET state = 'open' WHERE state = 'busy'").run();
-  const { results } = await env.DB.prepare("SELECT * FROM ban_asks WHERE kind = 'ask' AND state = 'open' AND at <= ? ORDER BY at LIMIT 5").bind(now - REMIND).all<Row>();
+  const { results } = await env.DB.prepare("SELECT * FROM ban_asks WHERE kind = 'ask' AND state = 'open' AND at <= ? ORDER BY RANDOM() LIMIT 5").bind(now - REMIND).all<Row>();
   for (const r of results) {
     if (r.at <= now - OVER) {
-      await env.DB.prepare("UPDATE ban_asks SET state = 'done' WHERE id = ?").bind(r.id).run();
-      await staffPost(env, env.CH_MODERATORS, { content: `Nobody answered the request to ban <@${r.user_id}> (${r.user_id}) in three days, so it is gone. Use **/ban** again if it is still needed.` }, now);
+      const told = await staffPost(env, env.CH_MODERATORS, { content: `Nobody answered the request to ban <@${r.user_id}> (${r.user_id}) in three days, so it is gone. Use **/ban** again if it is still needed.` }, now);
+      if (told || !env.CH_MODERATORS) await env.DB.prepare("UPDATE ban_asks SET state = 'done' WHERE id = ? AND state = 'open'").bind(r.id).run();
     } else if (r.drop_seconds >= 0 && !(await env.DB.prepare('SELECT 1 FROM state WHERE k = ?').bind(`ban_ask:${r.id}`).first())) {
-      await env.DB.prepare('INSERT INTO state (k, v) VALUES (?, ?)').bind(`ban_ask:${r.id}`, String(now)).run();
-      await staffPost(env, env.CH_MODERATORS, { content: `Still waiting for a second person: the ban of <@${r.user_id}> (${r.user_id}), asked for <t:${Math.floor(r.at / 1000)}:R>. The buttons are on the request above.` }, now);
+      const told = await staffPost(env, env.CH_MODERATORS, { content: `Still waiting for a second person: the ban of <@${r.user_id}> (${r.user_id}), asked for <t:${Math.floor(r.at / 1000)}:R>. The buttons are on the request above.` }, now);
+      if (told) await env.DB.prepare('INSERT OR REPLACE INTO state (k, v) VALUES (?, ?)').bind(`ban_ask:${r.id}`, String(now)).run();
     }
   }
 }

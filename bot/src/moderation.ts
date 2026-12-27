@@ -1,7 +1,7 @@
 // The staff commands. Each one checks the ladder (src/roles.ts), asks Discord to act, writes a case, and says so in
 // mod-log. The person is told what happened and why by direct message, when they take those.
 import { YEAR, DAY, MINUTE, type Env, type Member, type User } from './env';
-import { call, dm, DiscordError, staffPost } from './discord';
+import { call, clearNo, dm, DiscordError, enough, sendMessage, staffPost } from './discord';
 import { HELPER, refusal } from './roles';
 import { MARKS } from './commands';
 import { FIGURE, GOLD, RED } from './look';
@@ -25,17 +25,21 @@ export const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /** Plain words for what Discord refused. */
 export function why(e: unknown): string {
-  if (!(e instanceof DiscordError)) return "Discord didn't answer in time. Check whether it happened before trying again.";
+  if (!clearNo(e)) return `Discord ${e instanceof DiscordError ? 'had a problem' : "didn't answer in time"}. Check whether it happened before trying again.`;
   if (e.status === 403) return "Discord doesn't let me do that. My role may be below theirs, or a permission is missing.";
   if (e.status === 404) return "Discord can't find that person or thing.";
   if (e.status === 429) return 'Discord asks me to slow down. Try again in a minute.';
   return `Discord refused it (${e.status}).`;
 }
 
-async function newCase(env: Env, a: Ask, kind: string, reason: string, until: number | null = null): Promise<number> {
-  const r = await env.DB.prepare('INSERT INTO cases (user_id, staff_id, kind, reason, until, at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
-    .bind(a.target!.id, a.me.id, kind, reason, until, a.now).first<{ id: number }>();
-  return r!.id;
+/** Bans and timeouts of the same person by two of the staff at once would mix up when they end: the first one counts. */
+const AT_ONCE = 15_000, ONE_AT_A_TIME = ['ban', 'timeout'];
+/** The number of the new case, or null when somebody else is doing the same right now. */
+async function newCase(env: Env, a: Ask, kind: string, reason: string, until: number | null = null): Promise<number | null> {
+  const r = await env.DB.prepare(`INSERT INTO cases (user_id, staff_id, kind, reason, until, at) SELECT ?1, ?2, ?3, ?4, ?5, ?6
+    WHERE NOT EXISTS (SELECT 1 FROM cases WHERE user_id = ?1 AND kind = ?3 AND at > ?7 AND staff_id <> ?2) RETURNING id`)
+    .bind(a.target!.id, a.me.id, kind, reason, until, a.now, ONE_AT_A_TIME.includes(kind) ? a.now - AT_ONCE : Number.MAX_SAFE_INTEGER).first<{ id: number }>();
+  return r?.id ?? null;
 }
 
 export function log(env: Env, now: number, title: string, lines: string[]): Promise<boolean> {
@@ -53,19 +57,20 @@ interface Act { kind: string; done: string; told?: string; until?: number | null
 async function act(env: Env, a: Ask, x: Act): Promise<string> {
   const reason = oneLine(a.get<string>('reason') ?? '');
   const id = await newCase(env, a, x.kind, reason, x.until ?? null);
+  if (id === null) return `Somebody else is giving this person a ${x.kind} right now. Look at /history in a moment, and try again if it isn't enough.`;
   await x.before?.(id);
   // Told first: once someone is out of the server, the bot can no longer write to them.
   const told = x.told ? await dm(env, a.target!.id, `${x.told}\n**Reason:** ${reason}\nTo ask about it, write to ${env.CONTACT}.`) : undefined;
   try {
     await x.run?.(`case ${id}, by ${a.me.username}: ${reason}`);
   } catch (e) {
-    // Only a clear no from Discord means that nothing happened. After no answer it may have, so the case stays.
-    if (e instanceof DiscordError) {
+    // Only a clear no from Discord means that nothing happened. Otherwise it may have, so the case stays.
+    if (clearNo(e)) {
       await env.DB.prepare('DELETE FROM cases WHERE id = ?').bind(id).run();
       await x.undo?.();
       if (told) await call(env, 'DELETE', `/channels/${told.channel}/messages/${told.id}`).catch(() => undefined);
     } else {
-      await log(env, a.now, `Case ${id}: ${x.kind}, not confirmed`, [whom(a), by(a), `**Reason:** ${reason}`, "Discord didn't answer. Please check by hand."]);
+      await log(env, a.now, `Case ${id}: ${x.kind}, not confirmed`, [whom(a), by(a), `**Reason:** ${reason}`, "Discord gave no clear answer. Please check by hand."]);
     }
     return why(e);
   }
@@ -115,10 +120,16 @@ const kick = (env: Env, a: Ask) => act(env, a, {
   run: (audit) => call(env, 'DELETE', member(env, a.target!.id), undefined, audit)
 });
 
+/** Whether the bot would lift this person's ban by itself one day. */
+export const ends = async (env: Env, id: string): Promise<boolean> => !!(await env.DB.prepare('SELECT 1 FROM bans WHERE user_id = ?').bind(id).first());
+
 async function ban(env: Env, a: Ask): Promise<string> {
   const id = a.target!.id, days = a.get<number>('length')!, until = days ? a.now + days * DAY : null;
-  if (await banOf(env, id)) return 'They are already banned. To change how long, use /unban first.';
   const drop = () => env.DB.prepare('DELETE FROM bans WHERE user_id = ?').bind(id).run();
+  if (await banOf(env, id)) {
+    if (until || !(await ends(env, id))) return 'They are already banned. To change how long, use /unban first.';
+    return act(env, a, { kind: 'ban', done: `${named(a)} was banned for a while, and now is for good`, run: drop });
+  }
   return act(env, a, {
     kind: 'ban', until, done: `Banned ${named(a)} ${until ? `until ${when(until)}` : 'for good'}`,
     // Someone who is not in the server gets no message: the bot shares no server with them.
@@ -141,10 +152,16 @@ async function unban(env: Env, a: Ask): Promise<string> {
   });
 }
 
+/**
+ * Work that is due is taken in no order, here and in the other jobs of this kind: one that can't be done, such as a message
+ * in a channel the bot lost, would otherwise stand first at every run and hold up the rest.
+ */
+export const DUE = 'ORDER BY RANDOM()';
 /** Lifts the timed bans that have ended. A ban somebody set again by hand is not this bot's, and stays. */
 export async function endBans(env: Env, now: number): Promise<void> {
-  const { results } = await env.DB.prepare('SELECT user_id, case_id FROM bans WHERE until <= ? ORDER BY until LIMIT 10').bind(now).all<{ user_id: string, case_id: number }>();
+  const { results } = await env.DB.prepare(`SELECT user_id, case_id FROM bans WHERE until <= ? ${DUE} LIMIT 10`).bind(now).all<{ user_id: string, case_id: number }>();
   for (const b of results) {
+    if (enough(env)) return;
     try {
       const mine = (await banOf(env, b.user_id))?.reason?.startsWith(`case ${b.case_id},`);
       if (mine) await call(env, 'DELETE', banPath(env, b.user_id), undefined, `case ${b.case_id} has ended`);
@@ -231,7 +248,7 @@ async function mark(env: Env, a: Ask): Promise<string> {
   const tag = tags.find((t) => t.name === as);
   const others = (post.applied_tags ?? []).filter((id) => !MARKS.includes(tags.find((t) => t.id === id)?.name ?? ''));
   if (tag) await call(env, 'PATCH', `/channels/${post.id}`, { applied_tags: [tag.id, ...others].slice(0, 5) }, `/mark by ${a.me.username}`);
-  await call(env, 'POST', `/channels/${post.id}/messages`, { content: `<@${post.owner_id}> ${text[as]}`, allowed_mentions: { users: [post.owner_id] } });
+  await sendMessage(env, post.id, { content: `<@${post.owner_id}> ${text[as]}`, allowed_mentions: { users: [post.owner_id] } });
   if (as === 'Closed') await call(env, 'PATCH', `/channels/${post.id}`, { archived: true, locked: true }, `/mark by ${a.me.username}`);
   return `Marked as ${as} and told the author.${tag ? '' : ` This forum has no "${as}" tag, so I set none.`}`;
 }

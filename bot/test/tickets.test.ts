@@ -19,7 +19,7 @@ beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   for (const t of ['cases', 'state', 'uses', 'posts', 'tickets', 'ticket_blocks', 'ticket_calls', 'call_fixes']) await env.DB.exec(`DELETE FROM ${t}`);
   await env.DB.exec("INSERT INTO state (k, v) VALUES ('notice', '11'), ('tickets_desk', '1')");
-  env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();
+  env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen(); env.spent = 0;
   calls = []; refuse = () => undefined; inVoice = {}; next = 7000; gone = new Set();
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const path = url.replace('https://discord.com/api/v10', '');
@@ -31,6 +31,7 @@ beforeEach(async () => {
     if (who) return inVoice[who] ? Response.json({ channel_id: inVoice[who] }) : Response.json({ code: 10065 }, { status: 404 });
     const at = /^\/channels\/(\d+)$/.exec(path)?.[1];
     if (at && gone.has(at)) return Response.json({ code: 10003 }, { status: 404 });
+    if (c.method === 'GET' && path === '/guilds/1/channels') return Response.json(Array.from({ length: next - 7000 }, (_, n) => ({ id: String(7000 + n), name: '' })).filter((x) => !gone.has(x.id)));
     if (c.method === 'DELETE' || c.method === 'PUT') { if (at) gone.add(at); return new Response(null, { status: 204 }); }
     return Response.json({ id: String(next++) });
   });
