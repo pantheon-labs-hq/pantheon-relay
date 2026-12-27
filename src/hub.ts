@@ -64,8 +64,7 @@ export class Hub extends DurableObject<Env> {
   async notify(items: Item[]): Promise<number> {
     let sent = 0;
     for (const { fp, note, scopes, own } of items) {
-      // A browser on the posts page hears of feeds only, and which part changed: it asks again only for posts.
-      if (note.t === 'feed') for (const ws of this.ctx.getWebSockets('w:' + fp)) { try { ws.send(JSON.stringify({ ...note, s: scopes || [] })); } catch { /* a closing socket */ } }
+      if (note.t === 'feed' && note.from && scopes) await this.tellPages(fp, note.from, scopes);
       if (own) continue;
       if (note.t !== 'feed') this.bump('m:' + fp);
       const msg = JSON.stringify(note);
@@ -74,6 +73,15 @@ export class Hub extends DurableObject<Env> {
       }
     }
     return sent;
+  }
+  // A browser on the posts page hears only of the parts it may be given: whose, and that there is something new.
+  private async tellPages(fp: string, from: string, scopes: string[]): Promise<void> {
+    if (!this.ctx.getWebSockets('w:' + fp).length) return;
+    const rows = (await this.env.DB.prepare('SELECT id, parts FROM browsers WHERE fp = ? AND parts IS NOT NULL').bind(fp).all<{ id: string, parts: string }>()).results;
+    for (const b of rows) {
+      const may = (JSON.parse(b.parts) as Record<string, string[]>)[from] || [];
+      if (scopes.some(s => may.includes(s))) for (const ws of this.ctx.getWebSockets('b:' + b.id)) { try { ws.send(JSON.stringify({ t: 'feed', from })); } catch { /* a closing socket */ } }
+    }
   }
   async online(fp: string): Promise<number> { return this.ctx.getWebSockets('p:' + fp).length; }
   // The posts page (src/posts): one browser, by its id.
@@ -99,8 +107,7 @@ export class Hub extends DurableObject<Env> {
       // One for each browser: the tab opened last is the live one.
       for (const old of this.ctx.getWebSockets('b:' + browser)) { try { old.close(4000, 'opened in another tab'); } catch { /* */ } }
       const pair = new WebSocketPair();
-      // One that waits to be let in hears only that, and connects again after it.
-      this.ctx.acceptWebSocket(pair[1], req.headers.get('x-pnth-waits') ? ['b:' + browser] : ['w:' + fp, 'b:' + browser]);
+      this.ctx.acceptWebSocket(pair[1], ['w:' + fp, 'b:' + browser]);
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     // One socket per device: an older one for the same device is closed.

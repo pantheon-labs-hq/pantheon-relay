@@ -27,6 +27,7 @@ button:disabled{opacity:.5;cursor:default}
 .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--mist)}.tabs button[aria-selected=true]{border-color:var(--gold);color:var(--bright)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{font-weight:400}
 .new{display:block;width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px}
 .note{padding:10px 14px;border:1px solid var(--orange);border-radius:8px}
 /* One post */
 .head{display:flex;align-items:center;gap:12px}

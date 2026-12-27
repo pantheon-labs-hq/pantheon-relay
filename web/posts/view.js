@@ -71,6 +71,8 @@ function post(x, s, on) {
   const counts = T.REACTIONS.filter((r) => (p.reacts || {})[r.id]).map((r) => h('span', {}, `${r.label} ${p.reacts[r.id]}`));
   const all = (p.comments || []).filter((c) => !s.hidden.has(c.from)).sort((a, b) => a.at - b.at), shown = s.open.has(p.id) ? all : all.slice(-LAST);
   const by = (c) => (c.from === s.me.id ? 'You' : s.known.get(c.from) || c.name || 'A player');
+  // A comment can come from a friend of the friend, under any name: then it says so, with that player's code, as the app does.
+  const other = (c) => (c.from === s.me.id || s.known.has(c.from) ? null : h('span', { class: 'dim small' }, ' Not your friend', h('span', { 'data-code-of': c.from }), ' \u00b7 '));
   return h('li', { class: 'card stack', 'data-post': p.id },
     h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
     p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s.names),
@@ -78,7 +80,7 @@ function post(x, s, on) {
     all.length ? h('div', { class: 'thread stack' },
       all.length > shown.length ? h('button', { type: 'button', onclick: () => on.open(p.id) }, `Show all ${all.length} comments`) : null,
       h('ul', { 'aria-label': 'Comments' }, shown.map((c) => h('li', { class: 'comment' }, face(c.from, c.from === s.me.id ? s.me.name || 'You' : by(c), true),
-        h('div', {}, h('b', {}, by(c)), ' ', h('span', { class: 'dim small' }, clock(c.at)), h('p', { class: 'words' }, c.text)))))) : null);
+        h('div', {}, h('b', {}, by(c)), ' ', other(c), h('span', { class: 'dim small' }, clock(c.at)), h('p', { class: 'words' }, c.text)))))) : null);
 }
 
 // The page once signed in. s, beside what post() takes: { list, show, waiting (names of friends whose newest posts this
@@ -98,10 +100,23 @@ export function feed(s, on) {
     h('p', { class: 'dim' }, 'On a shared computer, sign out when you are done.'))];
 }
 
+// A link was opened: nothing happens until the player presses. signedIn: whom this browser shows already, if anyone.
+export function invite(signedIn, on) {
+  return h('div', { class: 'card stack' }, h('h2', {}, 'Let this browser read your friends\' posts?'),
+    h('p', {}, 'Go on only if you made this link yourself, in Pantheon, just now.'),
+    signedIn ? h('p', { class: 'note' }, 'This browser is signed in already. That sign-in ends once Pantheon has let this one in.') : null,
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'main', onclick: on.yes }, 'Go on'), h('button', { type: 'button', onclick: on.no }, signedIn ? 'Stay as it is' : 'Cancel')),
+    h('p', { class: 'dim' }, 'Next, this page shows a number, and Pantheon asks whether it is the same.'));
+}
 // Waiting for the player's yes in Pantheon.
-export function waiting(number) {
+export function waiting(number, cancel) {
   return h('div', { class: 'card stack' }, h('h2', {}, 'One more step, in Pantheon'), h('p', {}, 'Pantheon on your PC now asks whether to let this browser in. Check that it shows the same number:'),
-    h('p', { class: 'number' }, number), h('p', { class: 'dim' }, 'Then press "Yes, let it in" there. This page goes on by itself.'));
+    h('p', { class: 'number' }, `${number.slice(0, 3)} ${number.slice(3)}`), h('p', { class: 'dim' }, 'Then press "Yes, let it in" there. This page goes on by itself.'),
+    h('div', { class: 'row' }, h('button', { type: 'button', onclick: cancel }, 'Cancel')));
+}
+// The posts are off the screen: another tab has them, nobody looked, or the relay can't be reached.
+export function away(title, words, label, go) {
+  return h('div', { class: 'card stack' }, h('h2', {}, title), h('p', {}, words), h('div', { class: 'row' }, h('button', { type: 'button', class: 'main', onclick: go }, label)));
 }
 
 // Not signed in. why: what happened, if something did.
@@ -109,6 +124,6 @@ export function door(why) {
   return h('div', { class: 'card stack' }, h('h2', {}, 'See your friends\' posts'), why ? h('p', { class: 'note', role: 'status' }, why) : null,
     h('p', {}, 'You sign in from Pantheon on your PC. There is no password.'),
     h('ul', { class: 'steps' }, h('li', {}, 'In Pantheon, open Mitra, then the You tab.'), h('li', {}, 'Under "Posts in your browser", press "Open in this PC\'s browser", or "Show a code for my phone" and point your phone\'s camera at it.')),
-    h('p', { class: 'dim' }, 'You stay signed in here until you sign out, or until 30 days pass without a visit.'),
+    h('p', { class: 'dim' }, 'You stay signed in here until you sign out, until 30 days pass without a visit, or for 90 days at most.'),
     h('p', { class: 'dim' }, 'No Pantheon yet? ', h('a', { href: 'https://pantheon-labs-hq.com/download' }, 'Get it here'), '.'));
 }
