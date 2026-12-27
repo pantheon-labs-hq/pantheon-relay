@@ -39,7 +39,7 @@ export function notice(step, rule, days) {
 }
 export const STANDING = { good: ['In good standing', 'good'], warned: ['Warned', 'look'], limited: ['Limited', 'look'], banned: ['Banned', 'bad'] };
 export const DID = { warn: 'Warned', limit: 'Limited', ban: 'Banned', unban: 'Lifted' };
-export const LOGGED = { signin: 'Signed in', door: 'Sign-in link made', device: 'New device added', look: 'Looked up a player', warn: 'Warned a player', limit: 'Limited a player', ban: 'Banned a player', unban: 'Lifted a ban, limit or warning',
+export const LOGGED = { signin: 'Signed in', door: 'Sign-in link made', device: 'New device added', look: 'Looked up a player', traffic: 'Looked at a player\'s traffic', grant: 'Decided on a player\'s daily limit', warn: 'Warned a player', limit: 'Limited a player', ban: 'Banned a player', unban: 'Lifted a ban, limit or warning',
   erase: 'Erased a player under 13', close: 'Closed a report', reopen: 'Opened a report again', staff: 'Changed who has access', errors: 'Marked error reports', tilesets: 'Changed the map tilesets' };
 
 // A tileset's name is the planet and the game's folder ("KuvaFortress_Grineer"). Folders with another name in the game:

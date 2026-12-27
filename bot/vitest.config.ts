@@ -14,6 +14,9 @@ export default defineConfig(async () => ({
     remoteBindings: false,   // the AI model is played by the tests
     wrangler: { configPath: here('./wrangler.jsonc') },
     miniflare: {
+      // Stands in for the relay, with nobody near a limit; test/newcomers.test.ts plays its own.
+      workers: [{ name: 'pantheon-relay', modules: true, compatibilityDate: '2026-12-01',
+        script: "import { WorkerEntrypoint } from 'cloudflare:workers'; export class Office extends WorkerEntrypoint { near() { return []; } } export default { fetch: () => new Response(null, { status: 404 }) };" }],
       bindings: {
         TEST_MIGRATIONS: await readD1Migrations(here('./migrations')),
         TEST_SIGN_KEY: privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64'),

@@ -55,6 +55,7 @@ The tests use made-up players and the published RFC 8032 test keys. No real play
 | `src/routes/identity.ts` | sessions, device lists with the 72-hour cooling-off, cards, the name directory, me, export, forget |
 | `src/routes/mail.ts` | sending sealed mail, the inbox (cursors, 304s), acks across a player's devices, refusing keys |
 | `src/routes/feed.ts` | publishing scope envelopes, slots, the ACL, friends' feeds, deleting, R2 bodies by hash |
+| `src/newcomers.ts` | new players' daily limit for messages: the note when one comes near it, the higher limit an admin gives, and a player's traffic in numbers |
 | `src/routes/link.ts` | the pairing box for linking a second PC |
 | `src/routes/reports.ts` | reports with the send log's record, and moderators' actions (warn, limit, ban) |
 | `src/routes/errors.ts` | error reports: cleaning, counting by kind, and the admin's list |
@@ -195,7 +196,7 @@ Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, an
 ## The moderation page
 
 `mod.pantheon-labs-hq.com` is where players' reports are handled: read them, warn, limit, ban, lift, close, look up a player,
-see error reports and tilesets, decide who else may moderate, and read the log. It is the same Worker on an address of its
+see how much new players send and allow more, see error reports and tilesets, decide who else may moderate, and read the log. It is the same Worker on an address of its
 own (`MOD_ORIGIN`): the page's files are in `mod/`, its routes (`POST /v1/mod/<step>`) in `src/mod/`. The players' address
 serves none of it, and it serves none of theirs. `npm run moderation` runs it on your PC with made-up players and reports.
 
@@ -210,13 +211,22 @@ Pantheon does it, or `node tools/mod-link.mjs <key file>`), later ones on the pa
 | Read reports | all, with who made them | not child safety, not who made them |
 | Warn, limit, ban | yes | up to 30 days |
 | Lift | yes | not a ban for good |
-| Erase (under 13), error reports, tilesets, people, log | yes | no |
+| Erase (under 13), traffic, error reports, tilesets, people, log | yes | no |
+
+**New players near their limit.** For its first 7 days (`new_key_days`) an identity may send 50 messages a day (`send_new`)
+instead of 300. At 40 (`send_new_near`), or when a call is refused for the limit, the relay notes it once that day, and the
+page Traffic lists the player: messages, friend requests and shares by day, and by hour for two days. An admin allows more
+there, until the first week ends; at four fifths of the new number the relay notes it again. Reports and Find a player lead to
+the same player's traffic, and Traffic leads back. The Discord bot asks the relay every 10 minutes, through a binding between
+the two Workers (`Office` in `src/newcomers.ts`), whether anyone new is on that list, and gets times and numbers only, no
+name or key. The numbers in `src/limits.ts` can be changed without a deploy (`POST /v1/admin/limits`, which replaces all
+changes made before; `GET /v1/info` shows what applies now).
 
 **If something is stolen.**
 
 | What | What it gives | What to do |
 |---|---|---|
-| A sign-in (the cookie) | reading and, within 10 minutes of the passkey's last use, closing reports and marking errors and tilesets, until it ends: 12 hours, or 1 hour without use. No step on a player and no change to who has access: each needs the passkey for exactly that step | Moderators > Sign out everywhere |
+| A sign-in (the cookie) | reading and, within 10 minutes of the passkey's last use, closing reports, allowing new players more messages and marking errors and tilesets, until it ends: 12 hours, or 1 hour without use. No step on a player and no change to who has access: each needs the passkey for exactly that step | Moderators > Sign out everywhere |
 | A link | a way in, if it is opened before the right person does | make a new one (it ends the old); remove a device you don't know |
 | A device | nothing without its PIN, face or finger | Moderators > remove the device, from another one |
 | The admin key file | everything | take its public key out of `ADMIN_KEYS` and deploy; then remove devices you don't know |

@@ -65,13 +65,13 @@ describe('mail', () => {
     await call('POST', '/v1/ack', { as: b, body: { ids: [e.id] } });
     expect(await E.BLOBS.get('b/' + r.results[0].hash.slice(0, 2) + '/' + r.results[0].hash)).toBeNull();
   });
-  it('limits sends; a new key gets a tenth; requests 3 a day for new keys', async () => {
+  it('limits sends; a new key gets 50; requests 3 a day for new keys', async () => {
     const a = await ready('Ana'), b = await ready('Bo');
     for (let i = 0; i < 3; i++) expect((await send(a, [{ env: sealTo(a, b.box), req: true }])).status).toBe(200);
     expect((await send(a, [{ env: sealTo(a, b.box), req: true }])).status).toBe(429);
-    // 30 envelopes a day for a new key (a tenth of 300): 3 sent, 27 more fit, 28 do not.
-    expect((await send(a, Array.from({ length: 28 }, () => ({ env: sealTo(a, b.box) })))).status).toBe(429);
-    expect((await send(a, Array.from({ length: 27 }, () => ({ env: sealTo(a, b.box) })))).status).toBe(200);
+    // 50 envelopes a day for a new key: 3 sent, 47 more fit, 48 do not.
+    expect((await send(a, Array.from({ length: 48 }, () => ({ env: sealTo(a, b.box) })))).status).toBe(429);
+    expect((await send(a, Array.from({ length: 47 }, () => ({ env: sealTo(a, b.box) })))).status).toBe(200);
     // After 7 days a key has the full limits.
     const later = T0 + 8 * DAYMS;
     const { signIn } = await import('./helpers');

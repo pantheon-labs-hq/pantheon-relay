@@ -1,5 +1,5 @@
 // What the bot does by itself, every 10 minutes: tells Discord its commands, picture and description when they changed,
-// posts a new public release and whether the relay is up, lifts timed bans, puts up the art a boost level unlocks
+// posts a new public release and whether the relay is up, tells the owner of new players near the relay's limit (src/newcomers.ts), lifts timed bans, puts up the art a boost level unlocks
 // (src/boost.ts), writes down how big the server is and how often Pantheon was downloaded (src/downloads.ts), deletes what is old, and copies the database once a week (src/backup.ts).
 import { DAY, HOUR, YEAR, type Env } from './env';
 import { call, DiscordError, post } from './discord';
@@ -24,6 +24,7 @@ import { meetingCare } from './staff/meetings';
 import { care, desk } from './tickets/index';
 import { voiceCare } from './voice';
 import { callsOver } from './tickets/calls';
+import { nearLimit } from './newcomers';
 
 export async function registerCommands(env: Env): Promise<void> {
   const body = JSON.stringify(COMMANDS);
@@ -142,7 +143,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 // Their names as the dashboard shows them: a function's own name does not survive the build.
 const JOBS = new Map<(env: Env, now: number) => Promise<void>, string>([
   [registerCommands, 'commands list'], [setPicture, 'own picture'], [setAbout, 'own description'], [writeEverywhere, 'rights in channels'], [serverPosts, "server's posts"], [endBans, 'timed bans'], [newRelease, 'new release'],
-  [relayUp, 'relay check'], [boostArt, 'boost art'], [waiting, 'ban requests'], [desk, 'talk-to-staff'], [callsOver, 'voice rooms'], [care, 'tickets'], [meetingCare, 'staff meetings'], [libraryCare, 'word library'], [voiceCare, 'voice alerts'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [measure, 'server size'], [readDownloads, 'downloads'], [cleanUp, 'clean-up'], [weeklyCopy, 'weekly copy']
+  [relayUp, 'relay check'], [nearLimit, 'new players near the limit'], [boostArt, 'boost art'], [waiting, 'ban requests'], [desk, 'talk-to-staff'], [callsOver, 'voice rooms'], [care, 'tickets'], [meetingCare, 'staff meetings'], [libraryCare, 'word library'], [voiceCare, 'voice alerts'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [measure, 'server size'], [readDownloads, 'downloads'], [cleanUp, 'clean-up'], [weeklyCopy, 'weekly copy']
 ]);
 export async function everyTenMinutes(plain: Env, now: number): Promise<void> {
   if (!plain.APP_ID || !plain.GUILD_ID || !plain.DISCORD_TOKEN) return;   // not set up yet
