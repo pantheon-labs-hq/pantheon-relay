@@ -152,18 +152,19 @@ const plainName = (n) => String(n || '').replace(/[\p{Cc}\p{Cf}]/gu, '').replace
 async function pull(before) {
   const p = s.pub;
   if (p.busy || !s.live) return;   // without a live line nobody would hear of removed ones
-  p.busy = true; p.said = '';
+  p.busy = true; p.said = ''; goneIds.clear();
   await tryPub(async () => {
     try {
       if (!before) p.fresh = false;
       const o = await ask('public', { tag: p.tag, ...(before ? { before } : {}) }), words = (x) => ({ ...x, text: P.cleanText(x.text), name: plainName(x.name) });
-      const got = o.posts.map(words), had = before ? p.list : [];
+      const got = o.posts.filter((x) => !goneIds.has(x.id)).map(words), had = before ? p.list : [];
       p.list = had.concat(got.filter((x) => !had.some((y) => y.id === x.id))); p.next = o.next; p.hides = o.hides;
     } finally { p.busy = false; if (!p.list) p.list = []; }
   });
 }
+const goneIds = new Set();   // removed while a page of posts was still on its way: left out when it comes
 function publicWord(gone) {
-  if (gone) { if (s.pub.list?.some((x) => gone.includes(x.id))) { s.pub.list = s.pub.list.filter((x) => !gone.includes(x.id)); if (s.tab === 'public') draw(); } } else if (s.pub.list && !s.pub.fresh) { s.pub.fresh = true; if (s.tab === 'public') draw(); }
+  if (gone) { for (const id of gone) goneIds.add(id); if (s.pub.list?.some((x) => gone.includes(x.id))) { s.pub.list = s.pub.list.filter((x) => !gone.includes(x.id)); if (s.tab === 'public') draw(); } } else if (s.pub.list && !s.pub.fresh) { s.pub.fresh = true; if (s.tab === 'public') draw(); }
 }
 function draw() {
   if (!box || paused || lost) return;

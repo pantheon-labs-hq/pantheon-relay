@@ -32,9 +32,12 @@ const SEEN = /[^\p{C}\p{Z}\p{M}]/u;   // one sign that anyone can see
 export const plainName = (name: unknown) => unpiled(String(name ?? '').replace(UNSEEN, '').replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ')).trim().slice(0, 40);
 // The same as strangers see it. One that speaks for Pantheon or for the page is left out: the
 // page then says "A player", with their friend code as always.
+const LOOKS: Record<string, string> = { ...Object.fromEntries([...'\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0442\u043c\u043d\u043a\u0501\u03bf\u03b1\u03b9\u03c1\u03c4\u03bd'].map((x, i) => [x, [...'aeopcyxijstmhkdoaiptv'][i]])), 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '|': 'i' };
 export function strangersName(name: unknown): string | null {
   const s = plainName(name);
-  return !SEEN.test(s) || /^(you|your friend|a player|pantheon|mitra)$|moderat|admin|pantheon.*(team|staff|support)|^(mod|staff|support|system)\b/i.test(s.normalize('NFKC')) ? null : s;
+  // Read as an eye reads it: lookalike letters and digits as the letters they pass for, without spaces and marks.
+  const read = s.normalize('NFKD').toLowerCase().replace(/./gsu, x => LOOKS[x] ?? x).replace(/[^\p{L}\p{N}]/gu, '');
+  return !SEEN.test(s) || /^(you|yourfriend|aplayer|pantheon|mitra|lotus|thelotus)$|moderat|admin|(pantheon|lotus|warframe).*(team|staff|support|official)|^(mod|staff|support|system)$|^(staff|support|system)(team|bot|pantheon)/.test(read) || /^(mod|staff|support|system)\b/i.test(s.normalize('NFKC')) ? null : s;
 }
 // Links and addresses, also with a dot of another kind or a space before it. It can't catch all: reports are for the rest.
 const ENDS = 'com|net|org|gg|io|me|tv|ru|cn|xyz|shop|store|site|online|link|info|app|dev|co|cc|to|ly|gl|be|club|top|live|gift|de|uk|fr|pl|br|eu|us|ws|pro|biz|su|tk|vip|fun|page|cloud|space|website';
