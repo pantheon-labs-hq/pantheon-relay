@@ -6,7 +6,8 @@ The pages on `pantheon-labs-hq.com`:
 | --- | --- |
 | `/` | What Pantheon is |
 | `/download` | The newest release, how to set it up, and how to check the file |
-| `/news` | New versions in a few lines, and the clips, newest first |
+| `/news` | One line for each update, newest first, and the clips |
+| `/news/0.1.96` and so on | The post for one update, with an address of its own |
 | `/help` | About 80 answers with a search box |
 | `/builds`, `/rivens`, `/missions`, `/map`, `/goals`, `/overlay` | One page for each thing players look for, to be found by a search |
 | `/forma`, `/sell`, `/drops`, `/mastery`, `/resets`, `/eelog`, `/allowed` | Guides: questions players ask about the game itself, answered whether or not they use Pantheon |
@@ -17,6 +18,7 @@ The pages on `pantheon-labs-hq.com`:
 
 - **The download** always follows the newest public release. The button asks GitHub for the newest file when it is pressed (`public/download.js`); without JavaScript, or when GitHub does not answer, it leads to the release's page. The page names the zip's rough size: change it when that is far off.
 - **The help page is written by a script.** `tools/make-help.mjs` makes `public/help.html` from the Discord bot's answers (`bot/src/answers.ts`), so both say the same. It is not committed: the tests and the deploy make it. Where an answer names a bot command, the script holds the website's words for it, and stops when they no longer fit.
+- **The news pages are written by a script** too, `tools/make-news.mjs`, from the short texts in `site/news`. They are not committed.
 - **What the pages say must be true of the public version**, not of one still being worked on.
 - **The feature pages** each answer one question, say how to use the feature, and say what it can't do. A new page also goes into `sitemap.xml`; the tests check that. Their pictures (`fight`, `missions`, `riven`, `bests`) show a made-up account in the look of 0.1.95 (`riven`: 0.1.96, without the line about the weapon); `map.mp4` is a real mission without a name, played in the app's own viewer and filmed frame by frame, with captions added; it left out the lines about standing, gear, challenges and companions. `builds.mp4` and `goals.mp4` show the real pages of 0.1.96 with a made-up account, filmed the same way, with parts moved closer together or left out.
 - **The guides** answer the question first and show Pantheon after it. Their numbers come from the sources linked at the foot of each, read in December 2026: look at them again when the game changes its rules (reset times, Mastery points, trading, the policy on outside tools). `forma`, `sell`, `mastery` and `resets` show the real pages of 0.1.95 with a made-up account; the prices in `sell` are made up too, and the page says so.
@@ -44,7 +46,7 @@ Deploy: the `deploy-site` workflow, started by hand from `main`, waits for the o
 2. Compare the zip's size with the one on `/download`.
 3. Go through `bot/src/answers.ts`, which `/help` is made from.
 4. Look at the two pictures of the app: do they still look like it?
-5. Add the version to the top of `/news`: up to five lines, with the date and the link to the full notes.
+5. Write the update's post, `site/news/<version>.md` (`tools/make-news.mjs` says how), and add its address to `sitemap.xml`. Ko-fi and Discord can link to it.
 6. Merge, then run `deploy-site`, and `deploy-bot` when an answer changed.
 
 The download button needs nothing: it follows the newest release by itself.

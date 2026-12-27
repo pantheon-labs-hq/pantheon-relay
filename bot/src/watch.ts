@@ -98,7 +98,7 @@ export async function newRelease(env: Env): Promise<void> {
       embeds: [card(`${FIGURE.hermes} ${name} is out`, `## What's new\n${notes.text}\n-# Hermes ran all the way. To update: Settings > Update in Pantheon.`, {
         url, timestamp: rel.published_at, ...(notes.image ? { image: { url: notes.image } } : {})
       })],
-      components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', url], ['Website', SITE])
+      components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', url], ['News', `${SITE}/news`])
     });
   }
   await setState(env, 'release', name);

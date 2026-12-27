@@ -90,6 +90,10 @@ main .note h2{margin:0}
 .feature>ul:not(.ways){padding-left:1.4rem}
 .feature>ul:not(.ways) li{margin:.35rem 0}
 .feature td span,.feature th span{color:var(--dim);font-weight:400;font-size:.92em}
+.feature>ul.posts{margin:0 0 1.4rem;padding:0;list-style:none}
+.feature>ul.posts li{margin:0;padding:14px 0;border-bottom:1px solid var(--edge)}
+.posts a{font-weight:600;font-size:1.08rem}
+.posts p{margin:.2rem 0 0}
 .scroll{overflow-x:auto;margin:1rem 0 1.4rem;border:1px solid var(--edge);border-radius:8px}
 .scroll:focus-visible{outline:3px solid var(--bright);outline-offset:3px}
 table{width:100%;border-collapse:collapse;font-size:.96rem;line-height:1.4}
