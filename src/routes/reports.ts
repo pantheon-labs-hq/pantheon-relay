@@ -31,7 +31,8 @@ export async function postReport(c: Ctx) {
   if (typeof o.reason !== 'string' || !REASONS.includes(o.reason)) fail(400, 'bad_request', 'Give one of the reasons: ' + REASONS.join(', ') + '.');
   const note = typeof o.note === 'string' ? o.note.slice(0, 500) : '';
   const hash = typeof o.hash === 'string' && /^[0-9a-f]{64}$/.test(o.hash) ? o.hash : null;
-  const evidence = typeof o.evidence === 'string' && /^[A-Za-z0-9_-]{1,90000}$/.test(o.evidence) ? o.evidence : null;
+  // Without a report key nobody could open it, so it is not kept.
+  const evidence = c.env.REPORT_KEY && typeof o.evidence === 'string' && /^[A-Za-z0-9_-]{1,90000}$/.test(o.evidence) ? o.evidence : null;
   if (o.target === caller.fp) fail(400, 'bad_request', 'You cannot report yourself.');
   const limits = await getLimits(c.env, c.now);
   await take(c.env, c.now, caller.fp, 'report', limits.report);
