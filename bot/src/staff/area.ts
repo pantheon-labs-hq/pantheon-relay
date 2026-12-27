@@ -8,6 +8,8 @@ const among = (p: Place, ids: string[]) => ids.some((id) => id !== '' && (id ===
 
 /** A channel of the staff's, or a post or thread in one. */
 export const staffArea = (env: Env, p: Place): boolean => among(p, [env.CAT_STAFF, env.CH_CASES, env.CH_TRAINING, env.CH_ADMIN, env.CH_MODERATORS]);
+/** Where /clear deletes nothing: the staff's channels, whose lines are a record, and those that only the bot and the owner write in. */
+export const keptWhole = (env: Env, p: Place): boolean => staffArea(env, p) || among(p, [env.CH_LOG, env.CH_NEWS, env.CH_WELCOME]);
 export const training = (env: Env, p: Place): boolean => among(p, [env.CH_TRAINING]);
 export const ELSEWHERE = 'Use this in one of the staff channels.';
 

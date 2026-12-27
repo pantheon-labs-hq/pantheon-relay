@@ -6,7 +6,9 @@ import { ipNet } from '../src/iphash';
 import { HttpError, readBody } from '../src/http';
 import { forgetLimitsCache } from '../src/limits';
 import { standingFromActions } from '../src/store';
-import { admin, call, DAYMS, E, j, newId, player, ready, register, scopeEnv, sealTo, signCard, signIn, T0 } from './helpers';
+import { hubFor } from '../src/hub';
+import { admin, call, DAYMS, E, edKey, j, newId, player, ready, register, scopeEnv, sealTo, signCard, signIn, signList, T0 } from './helpers';
+import { runInDurableObject } from 'cloudflare:test';
 
 type Items = { items: { id: string, from?: string }[] };
 const inbox = async (p: Parameters<typeof signIn>[0], now = T0) => (await j<Items>(await call('GET', '/v1/inbox', { as: p, now }))).items;
@@ -230,5 +232,59 @@ describe('moderation steps', () => {
     expect(one.total).toBe(before + 130);
     expect(one.reports).toHaveLength(100);
     expect(new Set([...one.reports, ...two.reports].map(r => r.id)).size).toBe(before + 130);
+  });
+});
+
+// The review of 2026-12-27: what one identity may keep or change in a day is counted the same way on every path.
+describe('the same counts on every path', () => {
+  const limitsAre = async (o: Record<string, number>) => { await E.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('limits', ?)").bind(JSON.stringify(o)).run(); forgetLimitsCache(); };
+  const asBefore = async () => { await E.DB.prepare("DELETE FROM settings WHERE k = 'limits'").run(); forgetLimitsCache(); };
+  it('a device list that comes with a card counts as one sent by itself', async () => {
+    const a = await ready('Ana'), got: number[] = [];
+    for (let seq = 2; seq <= 7; seq++) {
+      const extra = await edKey();
+      const dl = await signList(a.rec, { p: 'PNDL1', id: a.rec.pub, seq, made: T0, devs: [a.dl.devs[0], { k: extra.pub, label: 'L', since: T0 }] });
+      got.push((await call('POST', '/v1/card', { as: a, token: null, body: { card: await signCard(a, dl, a.devs[0], seq) } })).status);
+    }
+    expect(got).toEqual([200, 200, 200, 200, 200, 429]);
+    expect((await E.DB.prepare('SELECT dl_seq FROM keys WHERE fp = ?').bind(a.fp).first<{ dl_seq: number }>())!.dl_seq).toBe(6);
+  });
+  it('a feed holds a fixed number of parts; a slot\'s new version and a delete still go through', async () => {
+    const a = await ready('Ana'), scope = newId(), slot = newId();
+    await limitsAre({ feed_rows: 3 });
+    try {
+      const put = async (...envs: ReturnType<typeof scopeEnv>[]) => (await call('POST', '/v1/publish', { as: a, body: { envs: envs.map(env => ({ env })) } })).status;
+      const first = scopeEnv(a, scope);
+      expect(await put(first, scopeEnv(a, scope))).toBe(200);
+      expect(await put(scopeEnv(a, scope), scopeEnv(a, scope))).toBe(400);
+      expect(await put(scopeEnv(a, scope, slot))).toBe(200);
+      expect(await put(scopeEnv(a, scope))).toBe(400);
+      expect(await put(scopeEnv(a, scope, slot))).toBe(200);
+      expect((await call('POST', '/v1/delete', { as: a, body: { ids: [first.id] } })).status).toBe(200);
+      expect(await put(scopeEnv(a, scope))).toBe(200);
+    } finally { await asBefore(); }
+  });
+  it('sealed evidence is kept only while the relay has a report key', async () => {
+    const a = await ready('Ana'), b = await ready('Bo'), keep = E.REPORT_KEY;
+    const kept = async () => {
+      const { id } = await j<{ id: number }>(await call('POST', '/v1/report', { as: b, body: { target: a.fp, reason: 'spam', evidence: 'c2VhbGVk' } }));
+      return (await E.DB.prepare('SELECT evidence FROM reports WHERE id = ?').bind(id).first<{ evidence: string | null }>())!.evidence;
+    };
+    expect(await kept()).toBeNull();
+    try { (E as { REPORT_KEY: string }).REPORT_KEY = 'made-up'; expect(await kept()).toBe('c2VhbGVk'); } finally { (E as { REPORT_KEY: string }).REPORT_KEY = keep; }
+  });
+  it('the hub remembers only tags that exist, and a bounded number of them', async () => {
+    const hub = hubFor(E, '00'), key = (n: number) => 'f:' + n.toString(16).padStart(64, '0');
+    await hub.bumpVersion(key(1));
+    expect(await hub.versions([key(1), key(2), key(3)])).toEqual([expect.any(Number), 0, 0]);
+    await runInDurableObject(hub, (o) => {
+      const { vers } = o as unknown as { vers: Map<string, number> };
+      expect(vers.has(key(1))).toBe(true);
+      expect(vers.has(key(2))).toBe(false);
+      for (let n = 0; n < 60_000; n++) vers.set('x' + n, 1);
+    });
+    await hub.bumpVersion(key(4));
+    await runInDurableObject(hub, (o) => { expect((o as unknown as { vers: Map<string, number> }).vers.size).toBeLessThan(20_001); });
+    expect((await hub.versions([key(1)]))[0]).toBeGreaterThan(0);
   });
 });

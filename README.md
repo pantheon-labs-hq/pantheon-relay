@@ -173,7 +173,7 @@ node tools/make-key.mjs admin <a folder outside this one>/pantheon-admin-1.key  
 node tools/make-key.mjs admin <the USB stick>/pantheon-admin-spare.key        # the offline spare
 ```
 
-Both public keys go into `ADMIN_KEYS`, comma-separated. If the PC is lost or stolen, the spare signs the change that removes the lost key (a pull request to `ADMIN_KEYS`). Moderators' keys go into `MOD_KEYS` in the same way.
+Both public keys go into `ADMIN_KEYS`, comma-separated. If the PC is lost or stolen, the spare signs the change that removes the lost key (a pull request to `ADMIN_KEYS`). `MOD_KEYS` takes more keys in the same way, but stays empty: moderators get their access on the moderation page, where each has a name, a role and a log.
 
 Once the moderation page is set up, the admin key is only needed to get back into it, to build the tile library, and to open new tilesets.
 It can then live on the USB stick alone.

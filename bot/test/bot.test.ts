@@ -249,6 +249,20 @@ test('clear leaves old and pinned messages, and can keep to one person', async (
   expect(did('DELETE', '/channels/31/messages/1')).toHaveLength(1);
 });
 
+test('clear stays out of the staff channels and out of what only the bot writes', async () => {
+  messages = [{ id: '1', author: userOf('player'), timestamp: new Date().toISOString() }];
+  const at = where;
+  try {
+    for (const id of [env.CH_LOG, env.CH_MODERATORS, env.CH_ADMIN, env.CH_NEWS, env.CH_WELCOME].filter(Boolean)) {
+      where = { channel_id: id, channel: { parent_id: '' } };
+      expect(await run('mod', 'clear', { count: 1 }), id).toContain("I don't delete messages here");
+    }
+    where = { channel_id: '77', channel: { parent_id: env.CAT_STAFF } };
+    expect(await run('admin', 'clear', { count: 1 })).toContain("I don't delete messages here");
+  } finally { where = at; }
+  expect(did('DELETE', '/messages/')).toEqual([]);
+});
+
 test('history shows cases, and a pardoned warning no longer counts', async () => {
   await run('mod', 'warn', { user: 'player', reason: why });
   const id = (await cases())[0].id;
@@ -501,6 +515,33 @@ test('one staff account cannot empty the server', async () => {
   for (const name of ['kick', 'ban']) expect(await run('mod', name, { user: 'player', reason: why, length: 0 })).toContain('which is my limit');
   expect(did('DELETE', '/members/').concat(did('PUT', '/bans/'))).toEqual([]);
   expect(await run('mod2', 'kick', { user: 'player', reason: why })).toContain('Removed');
+});
+
+test('warnings, timeouts and lifted bans of one staff member have a day\'s total', async () => {
+  const most = LIMITS.ACTIONS_A_DAY.def;
+  for (let n = 0; n < most; n++) await env.DB.prepare("INSERT INTO cases (user_id, staff_id, kind, reason, at) VALUES ('5', '103', ?, 'x', ?)").bind(['warning', 'timeout', 'timeout ended', 'ban lifted'][n % 4], Date.now()).run();
+  bans.set(ids.gone, 'x');
+  for (const [name, more] of [['warn', {}], ['timeout', { length: 10 }], ['untimeout', {}], ['unban', { user: 'gone' }]] as const) expect(await run('mod', name, { user: 'player', reason: why, ...more }), name).toContain('which is my limit');
+  expect(did('PATCH', '/members/')).toEqual([]); expect(bans.has(ids.gone)).toBe(true);
+  expect(await run('mod', 'kick', { user: 'player', reason: why })).toContain('Removed');   // counted apart
+  expect(await run('mod2', 'warn', { user: 'player', reason: why })).toContain('Warned');
+});
+
+test('reports and tickets go on when the players\' total for the day is used up', async () => {
+  await run('player', 'status');
+  await env.DB.prepare("UPDATE uses SET n = ? WHERE k = 'players'").bind(PLAYERS_A_DAY).run();
+  expect(await run('player', 'status')).toContain('limit for today');
+  await send(reportOf('player'));
+  expect(did('POST', '/channels/21/')).toHaveLength(1);
+  expect(await run('player', 'ticket').catch(() => 'a form')).not.toContain('limit for today');
+});
+
+test('a body without its length is read only up to the cap', async () => {
+  let made = 0;
+  const body = new ReadableStream<Uint8Array>({ pull(c) { if (++made > 1000) c.close(); else c.enqueue(new Uint8Array(10_000)); } });
+  const headers = { 'X-Signature-Ed25519': 'ab'.repeat(64), 'X-Signature-Timestamp': String(Math.floor(Date.now() / 1000)) };
+  expect((await worker.fetch(new Request('https://bot.test/discord', { method: 'POST', body, headers }), env, createExecutionContext())).status).toBe(401);
+  expect(made).toBeLessThan(20);
 });
 
 test('a request that is not Discord\'s is turned away unread, and a limiter in trouble refuses nobody', async () => {
