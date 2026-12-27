@@ -17,7 +17,7 @@ import { listTilesets } from '../routes/tiles';
 import { getLimits } from '../limits';
 import { relayTraffic, trafficOf, WEEK } from '../newcomers';
 import { getKey, isNewKey, KeyRow, standingOf, sysMail } from '../store';
-import { dropPublic } from '../routes/public';
+import { dropPublic, plainName } from '../routes/public';
 import { addStaff, cleanName, cookie, INVITE_MS, join, makeDoor, Me, needProof, needRecent, newChallenge, note, openDoor, signIn, whoIs } from './signin';
 import { siteOf } from './passkey';
 
@@ -71,14 +71,16 @@ interface ReportRow { id: number, target: string, by_fp: string, record: string 
 const REPORT = "SELECT r.id, r.target, r.by_fp, r.reason, r.lane, r.note, r.record, r.t, r.state, r.closed, r.weight, r.post, EXISTS (SELECT 1 FROM public_posts p WHERE p.id = r.post) AS up, r.evidence IS NOT NULL AS sealed, k.made AS target_made, json_extract(k.card, '$.name') AS card_name, "
   + "k.state AS k_state, k.standing AS k_standing, k.standing_until AS k_until, b.made AS by_made, json_extract(b.card, '$.name') AS by_name, (SELECT COUNT(*) FROM actions a WHERE a.fp = r.target) AS target_actions "
   + "FROM reports r LEFT JOIN keys k ON k.fp = r.target LEFT JOIN keys b ON b.fp = r.by_fp ";
+// A name a player chose, without signs that could make it read as something else.
+const shown = (name: unknown) => (typeof name === 'string' ? plainName(name) : null);
 // A report for the page. A moderator is not told who made it.
 function shape(r: ReportRow & Record<string, unknown>, me: Me, now: number) {
   const { by_fp, by_name, by_made, k_state, k_standing, k_until, record, ...rest } = r;
-  let rec: { from?: string, text?: string } | null = null;
+  let rec: { from?: string, text?: string, name?: string } | null = null;
   try { rec = record ? JSON.parse(record) : null; } catch { /* none */ }
-  return { ...rest, sealed: !!r.sealed, record: rec ? { feed: rec.from === 'feed', text: rec.text } : null, up: !!r.up, code: friendCode(fromHex(r.target)!),
+  return { ...rest, sealed: !!r.sealed, record: rec ? { feed: rec.from === 'feed', text: rec.text, name: rec.name } : null, card_name: shown(r.card_name), up: !!r.up, code: friendCode(fromHex(r.target)!),
     standing: k_state === null ? null : standingOf({ state: k_state, standing: k_standing!, standing_until: k_until }, now), until: k_until,
-    ...(me.staff.role === 'admin' ? { by: by_fp, by_name, by_made } : {}) };
+    ...(me.staff.role === 'admin' ? { by: by_fp, by_name: shown(by_name), by_made } : {}) };
 }
 interface Act { fp: string, by: string | null, who: string | null }
 const ACTIONS = "SELECT a.id, a.fp, a.what, a.reason, a.since, a.until, a.notice, a.report, a.by, s.name AS who FROM actions a LEFT JOIN mod_staff s ON a.by = 'staff:' || s.id ";
@@ -113,7 +115,7 @@ const player: Step = async (c, me) => {
     const acts = (await db.prepare(ACTIONS + 'WHERE a.fp = ? ORDER BY a.since DESC, a.id DESC LIMIT 100').bind(fp).all<Act>()).results;
     const about = (await db.prepare(REPORT + 'WHERE r.target = ?' + noChild(me) + ' ORDER BY r.t DESC LIMIT 100').bind(fp).all<ReportRow & Record<string, unknown>>()).results;
     const made = (await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(state = 'abuse'), 0) AS abuse FROM reports WHERE by_fp = ?").bind(fp).first<{ n: number, abuse: number }>())!;
-    return { fp, code: friendCode(fromHex(fp)!), gone: !r, name: r?.name ?? null, made: r?.made ?? null, listed: !!r?.listed, standing: r ? standingOf(r, c.now) : null, until: r?.standing_until ?? null,
+    return { fp, code: friendCode(fromHex(fp)!), gone: !r, name: shown(r?.name), made: r?.made ?? null, listed: !!r?.listed, standing: r ? standingOf(r, c.now) : null, until: r?.standing_until ?? null,
       actions: acts.map(told), reports: about.map(x => shape(x, me, c.now)), reportsMade: me.staff.role === 'admin' ? made : null };
   }));
   const seen = found.filter(f => !f.gone || f.actions.length || f.reports.length);
@@ -131,7 +133,7 @@ const traffic: Step = async (c, me) => {
     : c.env.DB.prepare(NEARS + 'near_limit n JOIN keys k ON k.fp = n.fp GROUP BY k.fp ORDER BY open > 0 DESC, last DESC LIMIT 20 OFFSET ?').bind(skipOf(o.skip))).all<Pick<KeyRow, 'fp' | 'made' | 'state' | 'standing' | 'standing_until'> & { name: string | null, open: number }>()).results;
   if (one && rows.length) await note(c, me.staff.id, 'traffic', { fp: one });
   const limits = await getLimits(c.env, c.now);
-  const players = await Promise.all(rows.map(async r => ({ fp: r.fp, code: friendCode(fromHex(r.fp)!), name: r.name, made: r.made, standing: standingOf(r, c.now), until: r.standing_until, open: r.open > 0, traffic: await trafficOf(c.env, r, limits, c.now) })));
+  const players = await Promise.all(rows.map(async r => ({ fp: r.fp, code: friendCode(fromHex(r.fp)!), name: shown(r.name), made: r.made, standing: standingOf(r, c.now), until: r.standing_until, open: r.open > 0, traffic: await trafficOf(c.env, r, limits, c.now) })));
   return json({ players, total: (await c.env.DB.prepare('SELECT COUNT(DISTINCT fp) AS n FROM near_limit').first<{ n: number }>())!.n, near: await nearNow(c), now: c.now });
 };
 // The whole relay in numbers and its 10 busiest players, { days: 1 } (today) or 7 (admins). Counts only. The look is in the
@@ -141,7 +143,7 @@ const stats: Step = async (c, me) => {
   const days = c.json().days === WEEK ? WEEK : 1, SEEN = 'The busiest players';
   const r = await relayTraffic(c.env, days, c.now), limits = await getLimits(c.env, c.now);
   if (r.top.length && !await c.env.DB.prepare("SELECT 1 FROM mod_log WHERE staff = ? AND what = 'traffic' AND detail = ? AND t > ? LIMIT 1").bind(me.staff.id, SEEN, c.now - DAY / 24).first()) await note(c, me.staff.id, 'traffic', { detail: SEEN });
-  return json({ ...r, days, now: c.now, top: r.top.map(p => ({ fp: p.fp, code: friendCode(fromHex(p.fp)!), name: p.name, send: p.send, publish: p.publish, req: p.req, fresh: isNewKey(p as unknown as KeyRow, c.now, limits.new_key_days), standing: standingOf(p, c.now), until: p.standing_until })) });
+  return json({ ...r, days, now: c.now, top: r.top.map(p => ({ fp: p.fp, code: friendCode(fromHex(p.fp)!), name: shown(p.name), send: p.send, publish: p.publish, req: p.req, fresh: isNewKey(p as unknown as KeyRow, c.now, limits.new_key_days), standing: standingOf(p, c.now), until: p.standing_until })) });
 };
 // { fp, send }: that many messages a day until the player's first week ends; 0 goes back to the usual number; without
 // "send" the limit stays and the player leaves the list of those waiting.
@@ -162,7 +164,7 @@ const log: Step = async (c, me) => {
   admin(me);
   const rows = (await c.env.DB.prepare("SELECT l.id, l.t, l.what, l.fp, l.report, l.detail, l.done, s.name AS who, json_extract(k.card, '$.name') AS name FROM mod_log l LEFT JOIN mod_staff s ON s.id = l.staff LEFT JOIN keys k ON k.fp = l.fp ORDER BY l.id DESC LIMIT ? OFFSET ?")
     .bind(PAGE, skipOf(c.json().skip)).all()).results;
-  return json({ log: rows, total: (await c.env.DB.prepare('SELECT COUNT(*) AS n FROM mod_log').first<{ n: number }>())!.n, now: c.now });
+  return json({ log: rows.map(r => ({ ...r, name: shown(r.name) })), total: (await c.env.DB.prepare('SELECT COUNT(*) AS n FROM mod_log').first<{ n: number }>())!.n, now: c.now });
 };
 
 // ---- steps on players and reports ----

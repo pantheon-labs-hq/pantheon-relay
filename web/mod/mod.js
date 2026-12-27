@@ -174,7 +174,7 @@ function reportCard(r) {
       r.standing && fact('See also', toPlayer(r), ADMIN() && [', ', toTraffic(r)]),
       fact('Friend code', h('code', {}, r.code)),
       r.target_made && fact('Identity made', `${span(Date.now() - r.target_made)} ago`),
-      fact('Proof', r.record ? `The relay's own record: this player ${r.post ? 'wrote' : 'sent'} it${r.record.feed ? ' (their status)' : ''}.` : h('span', { class: 'look' }, 'No record that this player sent it. The words are only what the reporter\'s Pantheon says.')),
+      fact('Proof', r.record ? `The relay's own record: this player ${r.post ? 'wrote' : 'sent'} it${r.record.name ? `, under the name "${r.record.name}"` : ''}${r.record.feed ? ' (their status)' : ''}.` : h('span', { class: 'look' }, 'No record that this player sent it. The words are only what the reporter\'s Pantheon says.')),
       ADMIN() && fact('Reporter', r.by_name || 'No longer on the relay', r.by_made ? `, identity made ${span(Date.now() - r.by_made)} ago` : ''),
       r.weight < 1 && fact('Weight', `${r.weight}. Less than 1: a new identity, one whose reports were closed as abuse, or several from one network.`),
       r.post && fact('The post', r.up ? 'Still there. Enough reports hide it until someone here has looked.' : 'Gone: its writer or a moderator took it away, or it ran out.'),

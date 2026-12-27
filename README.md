@@ -237,7 +237,7 @@ A player can show a single post to every player who is signed in on the posts pa
   player's first 7 days, and not while limited or banned. 5 a day and 20 kept (`public_day`, `public_kept`), each for 90 days.
 - **Not sealed.** The relay can read them, so that they can be reported and removed.
 - **Reports** from the page carry the post's words as the relay has them. Enough of them hide a post until a moderator has
-  looked, one of danger to a child at once. Dismissing the reports shows it again; "Remove the post" on the moderation page
+  looked, one of danger to a child at once, when an established player sends it. Dismissing the reports shows it again; "Remove the post" on the moderation page
   deletes it and tells its writer why.
 - **Blocking** a player in Pantheon hides each one's posts from the other. "Hide this player" on the page hides them there.
 - A ban, erasing an identity, and "Forget me" delete the player's posts. A deleted one leaves the open pages at once.

@@ -19,6 +19,7 @@ import type { Ctx } from '../router';
 import { feedAfter, feedBlob, postsFeeds } from '../routes/feed';
 import { hidePublic, publicOpen, publicPost, readPublic } from '../routes/public';
 import { fileReport } from '../routes/reports';
+import { getKey, standingOf } from '../store';
 import { hubFor } from '../hub';
 import { again, cookie, endBrowsers, enter, join, postsOpen, whoReads } from './browsers';
 
@@ -58,6 +59,8 @@ async function answer(env: Env, req: Request, url: URL, ctx: ExecutionContext, n
   if (step === 'blob') return feedBlob(c, me.fp, me.parts, c.json().of, c.json().hash);
   if (step === 'hide' || step === 'report' || step === 'public') {
     if (!publicOpen(env)) fail(403, 'closed', 'Public posts are not open.');
+    const key = await getKey(env, me.fp);
+    if (!key || standingOf(key, now) === 'banned') fail(403, 'banned', 'Public posts are closed to this identity: it is banned. The reasons are in Pantheon, on the You tab.');
     if (step === 'public') return json(await readPublic(c, me.fp));
     if (step === 'hide') return hidePublic(c, me.fp);
     const { post: id, reason, note } = c.json(), post = await publicPost(env, id, now);

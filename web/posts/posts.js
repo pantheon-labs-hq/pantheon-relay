@@ -42,7 +42,7 @@ async function ask(step, body = {}) {
 let key = null, box = null, me = '';
 let feeds = new Map();         // whose feed (fingerprint) -> { etag, parts: [a posts part], locked: a newer part this browser has no key for }
 const opened = new Map();      // a part's hash -> what was in it
-const s = { me: {}, names: null, open: new Set(), hidden: new Set(), known: new Map(), list: [], show: 'all', waiting: [], tab: 'friends', tabs: null, pub: null };
+const s = { me: {}, names: null, open: new Set(), hidden: new Set(), known: new Map(), list: [], show: 'all', waiting: [], tab: 'friends', tabs: null, pub: null, live: false };
 const TABS = [['friends', 'Friends'], ['public', 'Public']], noPub = () => ({ list: null, next: null, fresh: false, busy: false, said: '', hides: 0, tag: '' });
 s.pub = noPub();
 
@@ -147,15 +147,16 @@ const on = {
 };
 // ---- public posts: asked for only while that tab is open ----
 async function tryPub(f) { try { await f(); } catch (e) { if (signedOut(e)) { trouble(e); return; } s.pub.said = e.message; } draw(); }
+const plainName = (n) => String(n || '').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/(\p{M}{3})\p{M}+/gu, '$1').slice(0, 40);
 // The newest page, or the next older one after "before". What came in the meantime for another filter is left alone.
 async function pull(before) {
   const p = s.pub;
-  if (p.busy) return;
+  if (p.busy || !s.live) return;   // without a live line nobody would hear of removed ones
   p.busy = true; p.said = '';
   await tryPub(async () => {
     try {
       if (!before) p.fresh = false;
-      const o = await ask('public', { tag: p.tag, ...(before ? { before } : {}) }), words = (x) => ({ ...x, text: P.cleanText(x.text), name: String(x.name || '').slice(0, 40) });
+      const o = await ask('public', { tag: p.tag, ...(before ? { before } : {}) }), words = (x) => ({ ...x, text: P.cleanText(x.text), name: plainName(x.name) });
       const got = o.posts.map(words), had = before ? p.list : [];
       p.list = had.concat(got.filter((x) => !had.some((y) => y.id === x.id))); p.next = o.next; p.hides = o.hides;
     } finally { p.busy = false; if (!p.list) p.list = []; }
@@ -213,10 +214,10 @@ function connect(wait) {
     was = true;
     clearInterval(beat); beat = setInterval(ping, PING_MS);
     // What came before the line was open would be missed: one look at everything.
-    refresh([box ? 'all' : 'box']).then(() => { if (line === w) { tries = 0; say('on', 'Live'); if (s.tab === 'public') pull(); } }).catch(trouble);
+    refresh([box ? 'all' : 'box']).then(() => { if (line === w) { tries = 0; say('on', 'Live'); s.live = true; if (s.tab === 'public') pull(); } }).catch(trouble);
   };
   w.onmessage = (e) => {
-    if (line === w) { clearTimeout(pong); pong = 0; }
+    if (line === w) { clearTimeout(pong); pong = 0; seen = Date.now(); }
     let o; try { o = JSON.parse(e.data); } catch { return; }
     if (o.t === 'box') later(['box']);
     if (o.t === 'public' && s.tabs) publicWord(o.gone);
@@ -232,12 +233,18 @@ function ended(w, code, was) {
   if (code === 4000) { rest('Open in another tab', 'Your friends\' posts are open in another tab of this browser.', 'Show them here'); return; }
   if (paused) return;
   say('off', 'Not live, trying again');
+  dropPublic();
   // A line that never opened doesn't say why. Signed out is the one reason not to try again, so that is asked first.
   if (!was) ask('me').then(() => connect(true), (x) => { if (signedOut(x)) trouble(x); else connect(true); }); else connect(true);
 }
+// Public posts go off the page with the line: which ones were removed meanwhile, nobody here would know.
+function dropPublic(quiet) {
+  s.live = false; s.pub = { ...noPub(), hides: s.pub.hides, tag: s.pub.tag };
+  if (s.tab === 'public' && !quiet) { document.querySelector('dialog')?.close(); draw(); }
+}
 // Takes the posts off the screen and closes the line, until the player comes back to this tab.
 function rest(title, words, label) {
-  paused = true; clearTimeout(timer); clearInterval(beat); clearTimeout(pong); pong = 0;
+  paused = true; dropPublic(true); clearTimeout(timer); clearInterval(beat); clearTimeout(pong); pong = 0;
   const w = line; line = null; if (w) w.close();
   say('off', title); blank(title, words, label, back);
 }
@@ -247,7 +254,8 @@ setInterval(() => {
   if (!key || paused || asking) return;
   if (document.hidden && hiddenAt && Date.now() - hiddenAt > HIDDEN_MS) rest('Paused', 'Nobody looked at this page for a while.', 'Show the posts');
   // Without an answer from the relay, nobody here knows whether this browser has been signed out meanwhile.
-  else if (!line && !lost && seen && Date.now() - seen > LOST_MS) { lost = true; blank('No connection', 'The posts show again as soon as our server can be reached.', 'Try now', () => { clearTimeout(timer); connect(); }); }
+  // (A line that hangs while it opens is given up here too.)
+  else if (!lost && seen && Date.now() - seen > LOST_MS) { if (line) { const w = line; w.close(); ended(w, 0, true); } lost = true; blank('No connection', 'The posts show again as soon as our server can be reached.', 'Try now', () => { clearTimeout(timer); connect(); }); }
 }, 15000);
 document.addEventListener('visibilitychange', () => {
   hiddenAt = document.hidden ? Date.now() : 0;
@@ -261,7 +269,7 @@ tabs.onmessage = (e) => { if (e.data.out && key?.pub === e.data.out) { if (askin
 // ---- signing in and out ----
 function leave(why, told) {
   if (key) { dropMine(key.pub).catch(() => {}); if (!told) tabs.postMessage({ out: key.pub }); }
-  key = box = null; asking = false; seen = 0; paused = lost = false; feeds.clear(); opened.clear(); wants.clear(); Object.assign(s, { me: {}, list: [], waiting: [], show: 'all', tab: 'friends', tabs: null, pub: noPub() }); document.querySelector('dialog')?.close(); s.open.clear(); s.known.clear(); s.hidden.clear();
+  key = box = null; asking = false; s.live = false; seen = 0; paused = lost = false; feeds.clear(); opened.clear(); wants.clear(); Object.assign(s, { me: {}, list: [], waiting: [], show: 'all', tab: 'friends', tabs: null, pub: noPub() }); document.querySelector('dialog')?.close(); s.open.clear(); s.known.clear(); s.hidden.clear();
   clearTimeout(timer); clearInterval(beat); clearTimeout(pong); pong = 0; const w = line; line = null; if (w) w.close();
   $('out').hidden = true; say('', '');
   $('page').className = 'one'; $('page').replaceChildren(door(why));
