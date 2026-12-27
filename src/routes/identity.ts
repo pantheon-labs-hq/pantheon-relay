@@ -258,6 +258,8 @@ export async function getExport(c: Ctx) {
     sendlog: await all('SELECT env_hash, dev, rt, keep_until FROM sendlog WHERE fp = ?'),
     reportsMade: await all('SELECT id, target, reason, t, state FROM reports WHERE by_fp = ?'),
     actions: await all('SELECT what, reason, since, until, notice FROM actions WHERE fp = ?'),
+    nearLimit: await all('SELECT day, t, n, max, seen FROM near_limit WHERE fp = ?'),
+    raisedLimit: await all('SELECT send, t FROM grants WHERE fp = ?'),
     counts: (await db.prepare('SELECT day, what, n, bytes FROM counts WHERE who = ?1 AND day IN (' + countKeys(c.now).map((_, i) => '?' + (i + 2)).join(',') + ')')
       .bind(fp, ...countKeys(c.now)).all()).results
   });
@@ -295,6 +297,7 @@ export async function eraseKey(env: Env, fp: string, now: number) {
     'DELETE FROM keys WHERE fp = ?1', 'DELETE FROM devices WHERE fp = ?1', 'DELETE FROM boxes WHERE fp = ?1', 'DELETE FROM sessions WHERE fp = ?1',
     'DELETE FROM names WHERE fp = ?1', 'DELETE FROM mail WHERE to_fp = ?1', 'DELETE FROM mail_ack WHERE to_fp = ?1', 'DELETE FROM feed WHERE owner = ?1',
     'DELETE FROM acl WHERE owner = ?1 OR reader = ?1', 'DELETE FROM refuse WHERE owner = ?1', 'DELETE FROM link WHERE owner = ?1',
+    'DELETE FROM near_limit WHERE fp = ?1', 'DELETE FROM grants WHERE fp = ?1',
     'DELETE FROM sendlog WHERE fp = ?1 AND keep_until <= ?2'
   ].map(sql => (sql.includes('?2') ? db.prepare(sql).bind(fp, c.now + 31 * DAY) : db.prepare(sql).bind(fp)))
     .concat(db.prepare('DELETE FROM counts WHERE who = ?1 AND day IN (' + countKeys(c.now).map((_, i) => '?' + (i + 2)).join(',') + ')').bind(fp, ...countKeys(c.now))));

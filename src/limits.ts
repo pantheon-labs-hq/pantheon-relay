@@ -16,7 +16,9 @@ export const DEFAULT_LIMITS = {
   tiles_net: 20, tiles_day: 5000, tiles_set: 200,
   // Error reports: from one network a day, kinds not seen before from one network a day, errors from everyone a day (0 turns them off), and kinds kept in all.
   errors_net: 20, errors_new: 40, errors_day: 5000, errors_kinds: 2000,
-  new_key_days: 7, new_key_share: 0.1, max_friends: 200
+  // A key's first days: messages a day (send_new) and the count at which an admin is told (send_new_near; src/newcomers.ts).
+  // new_key_share: what new keys get of publish, publish_bytes and send_bytes.
+  new_key_days: 7, new_key_share: 0.1, send_new: 50, send_new_near: 40, max_friends: 200
 };
 export type Limits = typeof DEFAULT_LIMITS;
 
@@ -47,8 +49,9 @@ export function weekKey(now: number) {
   return 'w' + new Date(now - day * DAY).toISOString().slice(0, 10);
 }
 
-// Counts n more (and bytes) against a limit; refuses with 429 when it would pass it. One D1 write.
-export async function take(env: Env, now: number, who: string, what: string, max: number, n = 1, bytes = 0, maxBytes = Infinity, period = dayKey(now)) {
+// Counts n more (and bytes) against a limit; refuses with 429 when it would pass it. One D1 write. Answers
+// the new count.
+export async function take(env: Env, now: number, who: string, what: string, max: number, n = 1, bytes = 0, maxBytes = Infinity, period = dayKey(now)): Promise<number> {
   const row = await env.DB.prepare(
     'INSERT INTO counts (day, who, what, n, bytes) VALUES (?1, ?2, ?3, ?4, ?5) ' +
     'ON CONFLICT (day, who, what) DO UPDATE SET n = n + ?4, bytes = bytes + ?5 ' +
@@ -59,6 +62,7 @@ export async function take(env: Env, now: number, who: string, what: string, max
     if (row) await env.DB.prepare('UPDATE counts SET n = n - ?4, bytes = bytes - ?5 WHERE day = ?1 AND who = ?2 AND what = ?3').bind(period, who, what, n, bytes).run();
     fail(429, 'limit', 'Over the limit for ' + what.replace(/_/g, ' ') + '. Try again tomorrow.', { what, max });
   }
+  return row!.n;
 }
 
 export async function refund(env: Env, now: number, who: string, what: string, n = 1, bytes = 0, period = dayKey(now)) {

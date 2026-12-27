@@ -18,6 +18,8 @@
   ],
   // The weekly copy of the database (src/backup.ts). Private: no public address, and no route of the bot reads it.
   "r2_buckets": [ { "binding": "BACKUPS", "bucket_name": "pantheon-bot-backups" } ],
+  // How many new players are near the relay's daily limit (src/newcomers.ts). The relay must be deployed first.
+  "services": [ { "binding": "RELAY", "service": "pantheon-relay", "entrypoint": "Office" } ],
   // The small model that picks an answer for /ask, inside Cloudflare's free daily allowance (src/ask.ts).
   "ai": { "binding": "AI" },
   // Bursts, in 60 seconds (src/limits.ts): one player, one of the staff, all players together.

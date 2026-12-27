@@ -257,6 +257,14 @@ The limits by the minute are approximate. A flood of players does not use up the
 Discord's signature is turned away before its body is read. Everything runs on Cloudflare's free plan, which stops at its
 limits and does not bill.
 
+## New players near the relay's limit
+
+Every ten minutes the bot asks the relay whether a new Pantheon player came near the daily limit for messages, and sends the
+server's owner one direct message (`src/newcomers.ts`), or writes in the Admins channel when that isn't possible. It has the
+numbers and a link to the moderation page, never who it is: the relay doesn't tell the bot. The switch is in the dashboard.
+The two Workers talk through a binding (`services` in `wrangler.jsonc`), so run `deploy` before `deploy-bot` when that
+part of the relay is new.
+
 ## What it keeps
 
 The database holds what the staff did (who, about whom, why, when), the timed bans, the known problems and how many reports

@@ -3,9 +3,10 @@ import type { Env } from '../env';
 import { isB64u } from '../bytes';
 import { sha256Hex } from '../crypto';
 import { checkEnvelope } from '../format';
-import { fail, json } from '../http';
+import { fail, HttpError, json } from '../http';
 import { getLimits, refund, take } from '../limits';
 import { getKey, isNewKey, KeyRow, MAIL_MS, PAGE, putBody, readCursor, standingOf } from '../store';
+import { noteNear, sendLimit } from '../newcomers';
 import { sessionAuth } from '../auth';
 import { hubFor, notifyAll } from '../hub';
 import type { Ctx } from '../router';
@@ -27,7 +28,7 @@ export async function postSend(c: Ctx) {
   if (!Array.isArray(o.envs) || !o.envs.length || o.envs.length > MAX_PER_CALL) fail(400, 'bad_request', 'Send 1 to 50 envelopes in "envs".');
   const key = await senderKey(c.env, caller.fp, c.now);
   const limits = await getLimits(c.env, c.now);
-  const share = isNewKey(key, c.now, limits.new_key_days) ? limits.new_key_share : 1;
+  const fresh = isNewKey(key, c.now, limits.new_key_days), { max, near } = await sendLimit(c.env, key, limits, c.now);
   const standing = standingOf(key, c.now);
 
   // Check every envelope first; refuse the whole call on a bad one (nothing half-sent).
@@ -41,10 +42,14 @@ export async function postSend(c: Ctx) {
   }
   const bytes = items.reduce((n, it) => n + it.env.text.length, 0);
   const reqs = items.filter(i => i.req).length;
-  if (reqs) await take(c.env, c.now, caller.fp, 'req', share < 1 ? limits.req_new : limits.req, reqs);
+  if (reqs) await take(c.env, c.now, caller.fp, 'req', fresh ? limits.req_new : limits.req, reqs);
   try {
-    await take(c.env, c.now, caller.fp, 'send', Math.floor(limits.send * share), items.length, bytes, Math.floor(limits.send_bytes * share));
+    // The bytes grow with a raised count.
+    const n = await take(c.env, c.now, caller.fp, 'send', max, items.length, bytes, Math.floor(limits.send_bytes * (fresh ? Math.max(limits.new_key_share, max / limits.send) : 1)));
+    if (near !== null && n >= near && n - items.length < near) await noteNear(c.env, caller.fp, n, max, c.now);
   } catch (e) {
+    // Many at once can jump over the mark: being refused counts as having reached it.
+    if (near !== null && e instanceof HttpError && e.status === 429) await noteNear(c.env, caller.fp, max, max, c.now);
     if (reqs) await refund(c.env, c.now, caller.fp, 'req', reqs);
     throw e;
   }

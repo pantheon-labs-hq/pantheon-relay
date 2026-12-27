@@ -1,10 +1,11 @@
 // The moderation page's server side: everything on the page's own address (MOD_ORIGIN). The page itself is plain files
 // (mod/). It has nothing of the players' API, and the players' address has nothing of this one.
 //   POST /v1/mod/<step>, JSON, from the page itself only. Before signing in: challenge, signin, door, join.
-//   Reading: me, reports, player, log, staff, errors, tilesets. Steps: warn, limit, ban, unban, erase, resolve, and
-//   changes to staff, errors and tilesets.
+//   Reading: me, reports, player, traffic, log, staff, errors, tilesets. Steps: warn, limit, ban, unban, erase, resolve,
+//   grant, and changes to staff, errors and tilesets.
 // Two roles. An admin may do everything. A moderator warns, limits, bans for up to 30 days and closes reports; does not
-// see child-safety reports or who made a report; and cannot lift a ban for good, erase, or see the log.
+// see child-safety reports or who made a report; and cannot lift a ban for good, erase, see the log, or
+// see how much a player sends.
 import { fromHex, friendCode, isB64u, readCode } from '../bytes';
 import { DAY, type Env } from '../env';
 import { nameKey } from '../format';
@@ -13,7 +14,9 @@ import type { Ctx } from '../router';
 import { adminAction } from '../routes/reports';
 import { listErrors } from '../routes/errors';
 import { listTilesets } from '../routes/tiles';
-import { KeyRow, standingOf } from '../store';
+import { getLimits } from '../limits';
+import { trafficOf } from '../newcomers';
+import { getKey, isNewKey, KeyRow, standingOf } from '../store';
 import { addStaff, cleanName, cookie, INVITE_MS, join, makeDoor, Me, needProof, needRecent, newChallenge, note, openDoor, signIn, whoIs } from './signin';
 import { siteOf } from './passkey';
 
@@ -65,7 +68,8 @@ const admin = (me: Me) => { if (me.staff.role !== 'admin') fail(403, 'not_admin'
 type Step = (c: Ctx, me: Me, step: string) => Promise<Response>;
 
 // ---- reading ----
-const show: Step = async (c, me) => json({ name: me.staff.name, role: me.staff.role, ends: me.made + DAY / 2, now: c.now, contact: c.env.CONTACT, waiting: await waiting(c, me) });
+const show: Step = async (c, me) => json({ name: me.staff.name, role: me.staff.role, ends: me.made + DAY / 2, now: c.now, contact: c.env.CONTACT, waiting: await waiting(c, me), near: me.staff.role === 'admin' ? await nearNow(c) : 0 });
+const nearNow = async (c: Ctx) => (await c.env.DB.prepare('SELECT COUNT(DISTINCT fp) AS n FROM near_limit WHERE t > ? AND seen IS NULL').bind(c.now - 2 * DAY).first<{ n: number }>())!.n;
 async function waiting(c: Ctx, me: Me) {
   const rows = (await c.env.DB.prepare("SELECT lane, COUNT(*) AS n, MIN(t) AS oldest FROM reports WHERE state = 'open' GROUP BY lane").all<{ lane: string, n: number, oldest: number }>()).results;
   return rows.filter(r => me.staff.role === 'admin' || r.lane !== 'child');
@@ -123,6 +127,34 @@ const player: Step = async (c, me) => {
   const seen = found.filter(f => !f.gone || f.actions.length || f.reports.length);
   for (const f of seen) await note(c, me.staff.id, 'look', { fp: f.fp });
   return json({ players: seen, now: c.now });
+};
+
+// New players who came near their daily limit for messages in the last 14 days, those not dealt with first; { fp }: one
+// player, new or not, and the look is in the log. Counts and times only (admins).
+const NEARS = "SELECT k.fp, k.made, json_extract(k.card, '$.name') AS name, k.state, k.standing, k.standing_until, MAX(n.t) AS last, COALESCE(SUM(n.t IS NOT NULL AND n.seen IS NULL), 0) AS open FROM ";
+const traffic: Step = async (c, me) => {
+  admin(me);
+  const o = c.json(), one = FP(o.fp) ? o.fp : null;
+  const rows = (await (one ? c.env.DB.prepare(NEARS + 'keys k LEFT JOIN near_limit n ON n.fp = k.fp WHERE k.fp = ? GROUP BY k.fp').bind(one)
+    : c.env.DB.prepare(NEARS + 'near_limit n JOIN keys k ON k.fp = n.fp GROUP BY k.fp ORDER BY open > 0 DESC, last DESC LIMIT 20 OFFSET ?').bind(skipOf(o.skip))).all<Pick<KeyRow, 'fp' | 'made' | 'state' | 'standing' | 'standing_until'> & { name: string | null, open: number }>()).results;
+  if (one && rows.length) await note(c, me.staff.id, 'traffic', { fp: one });
+  const limits = await getLimits(c.env, c.now);
+  const players = await Promise.all(rows.map(async r => ({ fp: r.fp, code: friendCode(fromHex(r.fp)!), name: r.name, made: r.made, standing: standingOf(r, c.now), until: r.standing_until, open: r.open > 0, traffic: await trafficOf(c.env, r, limits, c.now) })));
+  return json({ players, total: (await c.env.DB.prepare('SELECT COUNT(DISTINCT fp) AS n FROM near_limit').first<{ n: number }>())!.n, near: await nearNow(c), now: c.now });
+};
+// { fp, send }: that many messages a day until the player's first week ends; 0 goes back to the usual number; without
+// "send" the limit stays and the player leaves the list of those waiting.
+const grant: Step = async (c, me) => {
+  admin(me);
+  const o = c.json(), db = c.env.DB, limits = await getLimits(c.env, c.now), key = FP(o.fp) ? await getKey(c.env, o.fp) : null;
+  if (!key) fail(404, 'not_found', 'This player is not on the relay.');
+  if (!isNewKey(key!, c.now, limits.new_key_days)) fail(400, 'not_new', 'This player is past the first week and has the full limit already.');
+  if (o.send !== undefined && o.send !== 0 && !(int(o.send) && o.send > limits.send_new && o.send <= limits.send)) fail(400, 'bad_request', 'Give a number above ' + limits.send_new + ', up to ' + limits.send + '.');
+  await needRecent(c, me);
+  const done = [db.prepare('UPDATE near_limit SET seen = ? WHERE fp = ? AND seen IS NULL').bind(c.now, key!.fp)];
+  if (o.send === 0) done.push(db.prepare('DELETE FROM grants WHERE fp = ?').bind(key!.fp));
+  else if (o.send !== undefined) done.push(db.prepare('INSERT INTO grants (fp, send, t) VALUES (?1, ?2, ?3) ON CONFLICT (fp) DO UPDATE SET send = ?2, t = ?3').bind(key!.fp, o.send, c.now));
+  return logged(c, me, 'grant', { fp: key!.fp, detail: o.send === undefined ? 'Left as it is' : (o.send || limits.send_new) + ' messages a day' }, async () => { await db.batch(done); return json({ ok: true }); });
 };
 
 const log: Step = async (c, me) => {
@@ -250,4 +282,4 @@ const signOut: Step = async (c, me) => {
   return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
 };
 
-const STEPS: Record<string, Step> = { me: show, reports, player, log, staff, errors, tilesets, warn: act, limit: act, ban: act, unban: act, erase: act, resolve, signout: signOut };
+const STEPS: Record<string, Step> = { me: show, reports, player, traffic, grant, log, staff, errors, tilesets, warn: act, limit: act, ban: act, unban: act, erase: act, resolve, signout: signOut };

@@ -101,14 +101,14 @@ async function enter() {
   me = await send('me', '{}');
   $('who').textContent = `${me.name}, ${me.role === 'admin' ? 'admin' : 'moderator'}`;
   $('nav').hidden = $('out').hidden = false;
-  count(me.waiting); await show();
+  near = me.near; count(me.waiting); await show();
 }
 
 // ---- the pages ----
 const ADMIN = () => me.role === 'admin';
-const PAGES = { reports: ['Reports', reportsPage], players: ['Find a player', playersPage], errors: ['Error reports', errorsPage, true], tiles: ['Map tiles', tilesPage, true], people: ['Moderators', peoplePage], log: ['Log', logPage, true] };
+const PAGES = { reports: ['Reports', reportsPage], players: ['Find a player', playersPage], traffic: ['Traffic', trafficPage, true], errors: ['Error reports', errorsPage, true], tiles: ['Map tiles', tilesPage, true], people: ['Moderators', peoplePage], log: ['Log', logPage, true] };
 const allowed = (k) => PAGES[k] && (!PAGES[k][2] || ADMIN());
-let waiting = 0, turn = 0;
+let waiting = 0, near = 0, turn = 0;
 function count(rows) {
   waiting = rows.reduce((n, r) => n + r.n, 0);
   document.title = `${waiting ? `(${waiting}) ` : ''}Moderation - Pantheon`;
@@ -116,7 +116,8 @@ function count(rows) {
 }
 const here = () => { const k = location.hash.slice(1); return allowed(k) ? k : 'reports'; };
 function drawNav() {
-  $('nav').replaceChildren(...Object.entries(PAGES).filter(([k]) => allowed(k)).map(([k, [name]]) => h('a', { href: `#${k}`, 'aria-current': here() === k && 'page' }, k === 'people' && !ADMIN() ? 'My devices' : name, k === 'reports' && waiting ? h('span', { class: 'count', 'aria-label': `${waiting} waiting` }, waiting) : null)));
+  $('nav').replaceChildren(...Object.entries(PAGES).filter(([k]) => allowed(k)).map(([k, [name]]) => h('a', { href: `#${k}`, 'aria-current': here() === k && 'page' }, k === 'people' && !ADMIN() ? 'My devices' : name, k === 'reports' && waiting ? h('span', { class: 'count', 'aria-label': `${waiting} waiting` }, waiting) : null,
+    k === 'traffic' && near ? h('span', { class: 'count', 'aria-label': `${near} near the limit` }, near) : null)));
 }
 // Draws the page asked for. An answer that comes after another page was opened is let go.
 async function show() {
@@ -169,6 +170,7 @@ function reportCard(r) {
     n.own && h('div', {}, h('h3', {}, 'What the reporter wrote'), h('blockquote', {}, n.own)),
     h('dl', { class: 'facts' },
       fact('Player', h('b', {}, nameOf(r)), ' ', chip(r.standing, r.until)),
+      r.standing && fact('See also', toPlayer(r), ADMIN() && [', ', toTraffic(r)]),
       fact('Friend code', h('code', {}, r.code)),
       r.target_made && fact('Identity made', `${span(Date.now() - r.target_made)} ago`),
       fact('Proof', r.record ? `The relay's own record: this player sent it${r.record.feed ? ' (their status)' : ''}.` : h('span', { class: 'look' }, 'No record that this player sent it. The words are only what the reporter\'s Pantheon says.')),
@@ -253,10 +255,54 @@ function playersPage() {
         p.reportsMade && [h('dt', {}, 'Reports made'), h('dd', {}, `${p.reportsMade.n}${p.reportsMade.abuse ? `, ${p.reportsMade.abuse} closed as abuse` : ''}`)]),
       h('div', {}, h('h3', {}, 'Decided so far'), p.actions.length ? pastList(p.actions) : h('p', { class: 'dim' }, 'Nothing: no warning, limit or ban.')),
       h('div', {}, h('h3', {}, 'Reports about this player'), p.reports.length ? h('ul', { class: 'lines' }, p.reports.map((r) => { const n = readNote(r.note); return h('li', {}, h('b', {}, REASONS[r.reason] || r.reason), `, ${when(r.t)}, ${CLOSED[r.state].toLowerCase()}`, n.said && h('blockquote', {}, n.said), r.state === 'open' && h('div', {}, h('button', { type: 'button', class: 'link', onclick: () => { view.closed = false; view.open = r.id; location.hash = 'reports'; } }, 'Open this report'))); })) : h('p', { class: 'dim' }, 'None in the last year.')),
+      ADMIN() && !p.gone && h('p', {}, toTraffic(p)),
       h('div', { class: 'row' }, stepButtons(p)))))];
+}
+const toPlayer = (p) => h('button', { type: 'button', class: 'link', onclick: async () => { const find = fpOf(p); looked = { find, players: null }; await againPlayer(find); } }, 'Reports and decisions about them');
+async function againPlayer(find) {
+  try { looked.players = (await ask('player', { find })).players; } catch (e) { if (e.code !== 'signin') tell(e.message, true); return; }
+  location.hash = 'players';
 }
 // After a step: the player on the page, read again.
 const again = async () => { if (here() === 'players' && looked.players) looked.players = (await ask('player', { find: looked.find })).players; };
+
+// ---- traffic: how much new players send ----
+// one: the player whose traffic was asked for from another page, shown first.
+let one = null;
+const toTraffic = (p) => h('button', { type: 'button', class: 'link', onclick: () => { one = fpOf(p); location.hash = 'traffic'; } }, 'How much they send');
+function bars(hours) {
+  const NS = 'http://www.w3.org/2000/svg', H = 36e5, end = Math.floor(Date.now() / H) * H, from = end - 47 * H, most = Math.max(1, ...hours.map((x) => x.n));
+  const make = (tag, props, text) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) el.setAttribute(k, v); if (text) el.append(text); return el; };
+  const svg = make('svg', { viewBox: '0 0 480 60', preserveAspectRatio: 'none', class: 'bars', role: 'img', 'aria-label': `The last 48 hours, hour by hour. The most in one hour: ${most}.` });
+  svg.append(make('line', { x1: 0, y1: 59.5, x2: 480, y2: 59.5 }));
+  for (const x of hours) {
+    const at = (x.t - from) / H, tall = Math.max(3, Math.round(56 * x.n / most)); if (at < 0 || at > 47) continue;
+    const r = make('rect', { x: at * 10 + 1, y: 59 - tall, width: 8, height: tall }); r.append(make('title', {}, `${when(x.t)}: ${x.n}`)); svg.append(r);
+  }
+  return h('div', {}, svg, h('div', { class: 'row apart dim' }, h('small', {}, when(from)), h('small', {}, 'now')));
+}
+const utcDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+async function trafficPage() {
+  const wanted = one, rows = []; let r;
+  do { r = await ask('traffic', { skip: rows.length }); rows.push(...r.players.filter((x) => !rows.some((y) => y.fp === x.fp))); } while (r.players.length && rows.length < Math.min(r.total, 100));
+  near = r.near; drawNav();
+  const extra = wanted ? (await ask('traffic', { fp: wanted })).players : [], rest = rows.filter((p) => p.fp !== wanted);
+  const set = (p, send) => async () => { await ask('grant', { fp: p.fp, ...(send === undefined ? {} : { send }) }); tell(send === undefined ? `${nameOf(p)} keeps ${p.traffic.max} a day.` : `${nameOf(p)} may now send ${send || p.traffic.usual} a day until the first week ends.`); await show(); };
+  const card = (p) => {
+    const t = p.traffic, today = t.days.find((d) => d.day === t.today)?.send ?? 0, last = t.near[0], left = t.newUntil && t.newUntil > r.now;
+    const more = [100, 200, t.most].filter((n, i, all) => n > t.max && n <= t.most && all.indexOf(n) === i);
+    return h('article', { class: 'card stack' }, h('div', { class: 'row' }, h('h2', {}, nameOf(p)), chip(p.standing, p.until), p.open && h('span', { class: 'chip look' }, 'Near the limit')),
+      h('dl', { class: 'facts' }, h('dt', {}, 'Messages today'), h('dd', {}, h('b', {}, `${today} of ${t.max}`), t.grant && left ? `, raised from ${t.usual} on ${when(t.grant.t)}` : ''),
+        last && [h('dt', {}, 'Came near the limit'), h('dd', {}, `${when(last.t)}, at ${last.n} of ${last.max}${t.near.length > 1 ? `; ${some(t.near.length, 'day')} in all` : ''}`)],
+        h('dt', {}, 'Identity made'), h('dd', {}, `${when(p.made)}${left ? `, new until ${when(t.newUntil)}` : ', past the first week'}`), h('dt', {}, 'Friend code'), h('dd', {}, h('code', {}, p.code))),
+      h('div', {}, h('h3', {}, 'The last 48 hours'), t.hours.length ? bars(t.hours) : h('p', { class: 'dim' }, 'Nothing sent.')),
+      t.days.length > 0 && h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Day', 'Messages', 'Friend requests', 'Updates shared'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, t.days.map((d) => h('tr', {}, [utcDay(d.day), d.send, d.req, d.publish].map((x) => h('td', {}, String(x)))))))),
+      h('div', { class: 'row' }, left && [more.map((n) => press(`Allow ${n} a day`, set(p, n), { class: n === more[0] && p.open ? 'main' : null })), t.grant && press(`Back to ${t.usual}`, set(p, 0)), p.open && press('Leave it as it is', set(p))], toPlayer(p)));
+  };
+  return [h('div', { class: 'stack' }, h('div', { class: 'row apart' }, h('p', { class: 'dim grow' }, `New players who came near their daily limit for messages. The relay can't read what they send, only count it. Days begin at midnight UTC. A new friend takes about six messages.`), press('Read again', show)),
+    extra.map(card), wanted && !extra.length && h('div', { class: 'card empty' }, 'That player is no longer on the relay.'), wanted && press('Show only the list', async () => { one = null; await show(); }),
+    !rest.length && !wanted && h('div', { class: 'card empty close' }, h('h2', {}, 'Nobody came near the limit'), h('p', { class: 'dim' }, 'In the last 14 days.')), rest.map(card))];
+}
 
 // ---- error reports ----
 async function errorsPage() {
@@ -325,7 +371,7 @@ async function logPage() {
 }
 
 // ---- going ----
-$('out').addEventListener('click', async () => { await send('signout', '{}').catch(() => {}); me = null; Object.assign(view, { rows: [], open: null }); looked = { find: '', players: null }; start('You are signed out.'); });
+$('out').addEventListener('click', async () => { await send('signout', '{}').catch(() => {}); me = null; Object.assign(view, { rows: [], open: null }); looked = { find: '', players: null }; one = null; start('You are signed out.'); });
 $('box').addEventListener('close', () => { $('box').replaceChildren(); });
 // New reports show by themselves every 2 minutes, while the page is in front and someone has used it in the last half hour
 // (reading keeps a sign-in alive, so an empty chair must not).
