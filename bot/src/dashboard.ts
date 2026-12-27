@@ -17,6 +17,7 @@ import { decide, nominations } from './staff/nominate';
 import { NO_COOKIE, open, signedIn, signOut } from './signin';
 import { getState } from './state';
 import { failed } from './metrics';
+import { downloads } from './downloads';
 import { card, FIGURE, linkButtons } from './look';
 
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer' };
@@ -34,13 +35,14 @@ async function changed({ env, now }: Ask, what: string, old: string | null = nul
 
 // ---- Reading ----
 const DAYS = [7, 30, 90];
+const spanOf = (url: URL) => { const days = Number(url.searchParams.get('days')); return DAYS.includes(days) ? days : 30; };
 /** The bot's own numbers and settings, all from its database. */
 async function numbers({ env, plain, now, url }: Ask): Promise<Response> {
-  const days = Number(url.searchParams.get('days')), span = DAYS.includes(days) ? days : 30;
+  const span = spanOf(url);
   const today = Math.floor(now / DAY), first = today - span + 1;
   const all = <T>(sql: string, ...v: (string | number)[]) => env.DB.prepare(sql).bind(...v).all<T>().then((r) => r.results);
   const [counts, answers, errors, sizes, cases, bans, known, changes, state, used, news, signins] = await Promise.all([
-    all("SELECT day, k, n FROM counts WHERE day >= ? AND k NOT LIKE 'answer:%' AND k NOT LIKE 'error:%' ORDER BY day", first),
+    all("SELECT day, k, n FROM counts WHERE day >= ? AND k NOT LIKE 'answer:%' AND k NOT LIKE 'error:%' AND k NOT LIKE 'dl:%' ORDER BY day", first),
     all("SELECT substr(k, 8) AS id, SUM(n) AS n FROM counts WHERE day >= ? AND k LIKE 'answer:%' GROUP BY k ORDER BY n DESC LIMIT 10", first),
     all("SELECT substr(k, 7) AS what, SUM(n) AS n, MAX(day) AS day FROM counts WHERE day >= ? AND k LIKE 'error:%' GROUP BY k ORDER BY day DESC, n DESC LIMIT 20", first),
     // SQLite takes the other columns from the row that holds the MAX: the last size of each day. Online is the day's highest.
@@ -266,6 +268,8 @@ async function setDraft({ env, body, now }: Ask): Promise<Response> {
   return r.problem ? no(r.problem) : reply({ ok: true, id: r.id });
 }
 
+const showDownloads = async ({ env, now, url }: Ask): Promise<Response> => reply(await downloads(env, Math.floor(now / DAY) - spanOf(url) + 1));
+
 const showTickets = async ({ env, now }: Ask): Promise<Response> => reply(await overview(env, now));
 async function setTickets(a: Ask): Promise<Response> {
   if (a.body.do !== 'allow') return no('Unknown step.');
@@ -308,7 +312,7 @@ async function setVoice(a: Ask): Promise<Response> {
   return reply({ ok: true });
 }
 
-const READ: Record<string, (a: Ask) => Promise<Response>> = { numbers, server, answers: replies, handbook: showHandbook, templates: showTemplates, tickets: showTickets, voice: showVoice };
+const READ: Record<string, (a: Ask) => Promise<Response>> = { numbers, downloads: showDownloads, server, answers: replies, handbook: showHandbook, templates: showTemplates, tickets: showTickets, voice: showVoice };
 const CHANGE: Record<string, (a: Ask) => Promise<Response>> = { setting: setSetting, known: setKnown, answer: setAnswer, news: setNews, handbook: setHandbook, template: setTemplate, draft: setDraft, tickets: setTickets, voice: setVoice };
 const LARGEST = 20_000;
 
