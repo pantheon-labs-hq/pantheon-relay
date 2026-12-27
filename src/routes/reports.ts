@@ -10,7 +10,7 @@ import { adminAuth, sessionAuth } from '../auth';
 import { ownerDoor } from '../mod/signin';
 import { hmacHex, ipNet, ipSalt } from '../iphash';
 import { dayKey } from '../limits';
-import { dropPublic, hideIfReported, showAgain, type PublicPost } from './public';
+import { dropPublic, hideIfReported, plainName, showAgain, type PublicPost } from './public';
 import type { Ctx } from '../router';
 
 export const REASONS = ['harassment', 'sexual', 'threats', 'spam', 'impersonation', 'rmt', 'cheating', 'personal_info', 'child_safety', 'other'];
@@ -49,11 +49,13 @@ export async function fileReport(c: Ctx, caller: { fp: string }, o: Record<strin
   // (Moderation, 2026-12-25) Reports a moderator closed as abuse of reports, in the last year, lower this reporter's next
   // ones, as the Moderation tab says: half after one, a quarter after two, nothing after three. They are still kept.
   const abuse = (await c.env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE by_fp = ? AND state = 'abuse'").bind(caller.fp).first<{ n: number }>())!.n;
-  const weight = blocked || sameNet || abuse >= 3 ? 0 : (me && isNewKey(me, c.now, limits.new_key_days) ? 0.25 : 1) / 2 ** abuse;
+  // One who is limited or banned: kept as well, and counted as nothing.
+  const poor = me && ['limited', 'banned'].includes(standingOf(me, c.now));
+  const weight = blocked || sameNet || poor || abuse >= 3 ? 0 : (me && isNewKey(me, c.now, limits.new_key_days) ? 0.25 : 1) / 2 ** abuse;
   // The relay's own record: that the target sent the reported envelope (and from which device, when), from the send
   // log; kept a year while the report is open. (Cost pass, 2026-12-20) The log is kept by sender, so only the target's
   // own entries are looked at: an envelope the target did not send is "not recorded".
-  let record: string | null = post ? JSON.stringify({ sender: post.fp, dev: null, rt: post.t, matchesTarget: true, from: 'public', text: post.text }) : null;
+  let record: string | null = post ? JSON.stringify({ sender: post.fp, dev: null, rt: post.t, matchesTarget: true, from: 'public', text: post.text, name: plainName(post.name) }) : null;
   if (hash) {
     const s = await c.env.DB.prepare('SELECT fp, dev, rt FROM sendlog WHERE fp = ? AND env_hash = ?').bind(o.target, hash).first<{ fp: string, dev: string, rt: number }>();
     if (s) {

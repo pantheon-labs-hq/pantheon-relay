@@ -34,7 +34,7 @@ button:disabled{opacity:.5;cursor:default}
 .head b{display:block;line-height:1.3}
 .face{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;color:#fff;font-weight:700;font-size:1.1rem}
 .face.s{width:28px;height:28px;font-size:.82rem}
-.words{overflow-wrap:anywhere;white-space:pre-wrap}
+.words{overflow-wrap:anywhere;white-space:pre-wrap;overflow:clip}.head b{overflow:clip;overflow-wrap:anywhere}
 .thing{padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--night)}
 .thing>*+*{margin-top:8px}
 .thing ul{display:flex;flex-wrap:wrap;gap:6px}

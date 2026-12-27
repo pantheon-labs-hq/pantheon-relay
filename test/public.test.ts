@@ -56,10 +56,18 @@ describe('writing', () => {
     const a = await someone('Ana'), b = await someone('Bo');
     await post(a, '  one\u202e two\u200b\r\n\n\n\nthree <b>x</b>  ', { tag: 'riven' });
     expect((await seen(b))[0]).toEqual({ id: expect.any(String), key: a.rec.pub, name: 'Ana', text: 'one  two\n\nthree <b>x</b>', tag: 'riven', t: NOW, mine: false });
-    for (const bad of ['', ' \n ', 'x'.repeat(501), 'see https://x.example', 'www.x.example', 'buy at plat-shop.com now', 'mail me a@b.example', 'discord.gg/abc']) expect((await write(a, bad)).status, bad).toBe(400);
+    for (const bad of ['', ' \n ', 'x'.repeat(501), 'see https://x.example', 'www.x.example', 'buy at plat-shop.com now', 'mail me a@b.example', 'discord.gg/abc', 'plat\uff0dshop\uff0ecom', 'platshop .com', 'my-plat.zzz/abc', 'join 203.0.113.9', '\u3164\u2800', '\u{e0041}\u200b', '\u0301\u0301']) expect((await write(a, bad)).status, bad).toBe(400);
     expect((await write(a, 'x', { tag: 'made-up' })).status).toBe(400);
     expect((await write(a, 'x', { id: 'x' })).status).toBe(400);
-    for (const good of ['1.5x crit, e.g. Viral. Fine', 'Ends 9.30pm']) expect((await write(a, good)).status, good).toBe(200);
+    for (const good of ['1.5x crit, e.g. Viral. Fine', 'Ends 9.30pm', '\u2764\ufe0f', 'r\u00e9sum\u00e9 1.2.3']) expect((await write(a, good)).status, good).toBe(200);
+  });
+  it('a letter carries three marks at most, in the words and the name; a name that speaks for Pantheon is left out', async () => {
+    const a = await someone('Ana'), b = await someone('Bo'), named = async (name: string) => { await E.DB.prepare("UPDATE keys SET card = json_set(card, '$.name', ?) WHERE fp = ?").bind(name, a.fp).run(); return (await seen(b))[0].name; };
+    await post(a, 'Z' + '\u0301'.repeat(400) + ' hi');
+    expect((await seen(b))[0].text).toBe('Z\u0301\u0301\u0301 hi');
+    expect(await named('\u202eAn\u200ba\u0301\u0301\u0301\u0301\u0301')).toBe('Ana\u0301\u0301\u0301');
+    for (const n of ['You', 'Moderator', '\uff2doderator', 'Pantheon Support', 'M\u200boderator Bob', '\u3164']) expect(await named(n), n).toBeNull();
+    for (const n of ['Youssef', 'PantheonFan', 'Modest']) expect(await named(n), n).toBe(n);
   });
   it('not in the first week, not while limited or banned; 5 a day and 20 kept', async () => {
     const a = await someone('Ana'), fresh = await someone('New', NOW - DAYMS);
@@ -101,6 +109,8 @@ describe('reading', () => {
     expect(await j(await ask(c, 'hide', { post: ofA }))).toEqual({ hides: 1 });
     expect(await texts(c)).toEqual(['from c', 'from b']);
     expect((await ask(a, 'hide', { post: ofA })).status).toBe(404);   // oneself
+    await E.DB.prepare("UPDATE counts SET n = 100 WHERE who = ? AND what = 'public_hide'").bind(c.fp).run();
+    expect((await ask(c, 'hide', { post: ofA })).status).toBe(429);
     expect(await j(await ask(c, 'hide', { all: true }))).toEqual({ hides: 0 });
     expect(await texts(c)).toEqual(['from c', 'from b', 'from a']);
   });
@@ -128,11 +138,38 @@ describe('reports and moderators', () => {
     expect(await texts(r[3])).toEqual([]);
     expect((await j<O>(await call('GET', '/v1/public', { as: a, now: NOW }))).posts[0].hidden).toBe(true);
     const list = (await j<O>(await admin('reports', {}, NOW))).reports as O[];
-    expect(list.map(x => [x.target, x.note, JSON.parse(x.record)])).toEqual(Array(2).fill([a.fp, 'About a public post. It is spam.', { sender: a.fp, dev: null, rt: NOW, matchesTarget: true, from: 'public', text: 'Buy my things' }]));
+    expect(list.map(x => [x.target, x.note, JSON.parse(x.record)])).toEqual(Array(2).fill([a.fp, 'About a public post. It is spam.', { sender: a.fp, dev: null, rt: NOW, matchesTarget: true, from: 'public', text: 'Buy my things', name: 'Ana' }]));
     for (const x of list) await admin('resolve', { report: x.id, state: 'dismissed' }, NOW);
     expect(await texts(r[3])).toEqual(['Buy my things']);
     await report(r[2], id); await report(r[3], id);
     expect(await texts(r[0])).toEqual(['Buy my things']);
+  });
+  it('danger to a child: one established player is enough, others need a second; cleared, two new ones', async () => {
+    const a = await someone('Ana'), [n1, n2] = [await someone('N1', NOW - DAYMS), await someone('N2', NOW - DAYMS)], old: Reader[] = []; for (const n of ['O1', 'O2', 'O3']) old.push(await someone(n));
+    const id = await post(a, 'x'), up = async () => (await texts(old[0])).length === 1, clear = async () => { for (const x of (await j<O>(await admin('reports', {}, NOW))).reports) await admin('resolve', { report: x.id, state: 'dismissed' }, NOW); };
+    await report(n1, id, 'child_safety'); expect(await up()).toBe(true);
+    expect((await j<O>(await admin('reports', {}, NOW))).reports[0].lane).toBe('child');   // kept, and first in line
+    await report(n2, id, 'child_safety'); expect(await up()).toBe(false);
+    await clear(); expect(await up()).toBe(true);
+    await report(n1, id, 'child_safety'); await report(n2, id, 'child_safety'); await report(old[0], id, 'child_safety'); expect(await up()).toBe(true);
+    await report(old[1], id, 'child_safety'); expect(await up()).toBe(false);
+    await clear(); expect(await up()).toBe(true);
+    await report(old[0], id, 'child_safety'); await report(old[1], id, 'child_safety'); await report(old[2], id, 'child_safety'); expect(await up()).toBe(true);   // two of them had their say
+  });
+  it('a limited player\'s report is kept and counts for nothing; a banned one is out', async () => {
+    const a = await someone('Ana'), [b, c, d] = [await someone('Bo'), await someone('Cat'), await someone('Dan')], id = await post(a, 'x');
+    await admin('limit', { fp: b.fp, reason: 'Rule 1', notice: 'Made up.' }, NOW); await admin('ban', { fp: c.fp, reason: 'Rule 1', notice: 'Made up.' }, NOW);
+    expect((await report(b, id, 'child_safety')).status).toBe(201);
+    expect((await E.DB.prepare('SELECT weight FROM reports').first<O>())!.weight).toBe(0);
+    for (const s of ['public', 'hide', 'report']) expect((await ask(c, s, { post: id, reason: 'spam' })).status, s).toBe(403);
+    expect((await texts(d)).length).toBe(1);
+  });
+  it('a post that was acted on doesn\'t come back with another report\'s dismissal', async () => {
+    const a = await someone('Ana'), [b, c, d] = [await someone('Bo'), await someone('Cat'), await someone('Dan')], id = await post(a, 'x');
+    await report(b, id); await report(c, id);
+    const [x, y] = (await j<O>(await admin('reports', {}, NOW))).reports;
+    await admin('resolve', { report: x.id, state: 'actioned' }, NOW); await admin('resolve', { report: y.id, state: 'dismissed' }, NOW);
+    expect(await texts(d)).toEqual([]);
   });
   it('danger to a child hides it at once; a report that counts for nothing doesn\'t', async () => {
     const a = await someone('Ana'), b = await someone('Bo'), c = await someone('Cat'), id = await post(a, 'x');
@@ -152,7 +189,7 @@ describe('reports and moderators', () => {
     await report(b, id);
     const plain = await j<{ id: number }>(await call('POST', '/v1/report', { as: b, now: NOW, body: { target: a.fp, reason: 'spam' } }));
     const one = async () => ((await j<O>(await hit(MOD, '/v1/mod/reports', {}, cookie))).reports as O[]).find(x => x.post === id)!;
-    const x = await one(); expect(x).toMatchObject({ up: true, record: { feed: false, text: 'Bad words' } });
+    const x = await one(); expect(x).toMatchObject({ up: true, record: { feed: false, text: 'Bad words', name: 'Ana' } });
     const body = { report: x.id, reason: 'Rule 1 (be decent)', notice: 'Made up.', req: 'made-up-request-0001' };
     expect((await hit(MOD, '/v1/mod/remove', body, cookie)).status).toBe(428);
     expect((await step('remove', { ...body, report: plain.id })).status).toBe(404);

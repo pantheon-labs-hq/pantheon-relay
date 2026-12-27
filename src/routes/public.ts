@@ -6,7 +6,8 @@
 //   GET  /v1/public                     one's own: { posts, left (today), max }
 // They are read on the posts page only (src/posts), a page at a time, newest first.
 // Who can't write: a new identity (new_key_days), and one that is limited or banned. Enough reports hide a post until a
-// moderator has looked; a report of danger to a child hides it at once.
+// moderator has looked; a report of danger to a child hides it at once
+// when an established player sends it.
 import { DAY, type Env } from '../env';
 import { isB64u } from '../bytes';
 import { fail, json } from '../http';
@@ -22,10 +23,23 @@ export const PUBLIC_MS = 90 * DAY, PUBLIC_TEXT = 500, TAGS = ['build', 'fashion'
 const PAGE = 25, HIDE_AT = 2, HIDE_AGAIN_AT = 5, HIDES_MAX = 500;
 
 // The words as they are shown: as the app's own cleanText (engine/social-posts.js), without marks that turn the reading
-// direction around, and also without invisible ones, since these come from strangers.
-export const cleanWords = (s: string) => s.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, ' ')
-  .replace(/[ \u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-const LINK = /:\/\/|\bwww\.|\b[a-z0-9][a-z0-9-]*\.(com|net|org|gg|io|me|tv|ru|cn|xyz|shop|store|site|online|link|info|app|dev|co|cc|to|ly|gl|be|club|top|live|gift|de|uk|fr|pl|br|eu|us)\b|\S@\S+\.\S/i;
+// direction around, and also without invisible or blank signs and piles of combining marks, since these come from strangers.
+const UNSEEN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff9-\ufffb\u{e0000}-\u{e0fff}]/gu;
+const unpiled = (s: string) => s.replace(/(\p{M}{3})\p{M}+/gu, '$1');
+export const cleanWords = (s: string) => unpiled(s.replace(/\r\n?/g, '\n').replace(UNSEEN, ' ')).replace(/[ \u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+const SEEN = /[^\p{C}\p{Z}\p{M}]/u;   // one sign that anyone can see
+// A player's own name for themselves, without such signs.
+export const plainName = (name: unknown) => unpiled(String(name ?? '').replace(UNSEEN, '').replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ')).trim().slice(0, 40);
+// The same as strangers see it. One that speaks for Pantheon or for the page is left out: the
+// page then says "A player", with their friend code as always.
+export function strangersName(name: unknown): string | null {
+  const s = plainName(name);
+  return !SEEN.test(s) || /^(you|your friend|a player|pantheon|mitra)$|moderat|admin|pantheon.*(team|staff|support)|^(mod|staff|support|system)\b/i.test(s.normalize('NFKC')) ? null : s;
+}
+// Links and addresses, also with a dot of another kind or a space before it. It can't catch all: reports are for the rest.
+const ENDS = 'com|net|org|gg|io|me|tv|ru|cn|xyz|shop|store|site|online|link|info|app|dev|co|cc|to|ly|gl|be|club|top|live|gift|de|uk|fr|pl|br|eu|us|ws|pro|biz|su|tk|vip|fun|page|cloud|space|website';
+const LINK = new RegExp(String.raw`:\/\/|\bwww\.|\b[a-z0-9][a-z0-9-]*\.(${ENDS})\b|[a-z0-9]\s+\.(${ENDS})\b|[a-z0-9]\.[a-z]{2,}\/\S|\b\d{1,3}(\.\d{1,3}){3}\b|\S@\S+\.\S`, 'i');
+export const hasLink = (s: string) => LINK.test(s.normalize('NFKC').replace(/[\u3002\u2027\u00b7]/g, '.'));
 
 export async function postPublic(c: Ctx) {
   const caller = await sessionAuth(c.env, c.req, c.now), o = c.json(), db = c.env.DB;
@@ -37,9 +51,9 @@ export async function postPublic(c: Ctx) {
   if (!publicOpen(c.env)) fail(403, 'closed', 'Public posts are not open on this relay.');
   if (!isB64u(o.id, 16) || typeof o.text !== 'string' || o.text.length > 4 * PUBLIC_TEXT || (o.tag && !TAGS.includes(o.tag as string))) fail(400, 'bad_request', 'Send "id" (16 bytes), "text" and a known "tag".');
   const text = cleanWords(o.text as string);
-  if (!text) fail(400, 'empty', 'Write something first.');
+  if (!SEEN.test(text)) fail(400, 'empty', 'Write something first.');
   if (text.length > PUBLIC_TEXT) fail(400, 'too_long', 'A public post has at most ' + PUBLIC_TEXT + ' characters.');
-  if (LINK.test(text)) fail(400, 'no_links', 'Public posts can\'t hold links or addresses.');
+  if (hasLink(text)) fail(400, 'no_links', 'Public posts can\'t hold links or addresses.');
   const key = await getKey(c.env, caller.fp), limits = await getLimits(c.env, c.now);
   if (!key) fail(404, 'not_found', 'This identity is not on the relay.');
   const standing = standingOf(key!, c.now);
@@ -70,19 +84,23 @@ export async function forgetPublic(env: Env, fp: string): Promise<void> {
 }
 
 // ---- reports (routes/reports.ts) ----
-export interface PublicPost { id: string, fp: string, text: string, t: number, checked: number }
+export interface PublicPost { id: string, fp: string, text: string, t: number, checked: number, name: string | null }
 export const publicPost = (env: Env, id: unknown, now: number) => isB64u(id, 16)
-  ? env.DB.prepare('SELECT id, fp, text, t, checked FROM public_posts WHERE id = ? AND exp > ?').bind(id, now).first<PublicPost>() : Promise.resolve(null);
+  ? env.DB.prepare("SELECT p.id, p.fp, p.text, p.t, p.checked, json_extract(k.card, '$.name') AS name FROM public_posts p JOIN keys k ON k.fp = p.fp WHERE p.id = ? AND p.exp > ?").bind(id, now).first<PublicPost>() : Promise.resolve(null);
 /** After a report: is it time to hide the post until a moderator has looked? */
 export async function hideIfReported(env: Env, post: PublicPost): Promise<void> {
-  const r = (await env.DB.prepare("SELECT COALESCE(SUM(weight), 0) AS w, COALESCE(SUM(lane = 'child' AND weight > 0), 0) AS child FROM reports WHERE post = ? AND state = 'open'").bind(post.id).first<{ w: number, child: number }>())!;
-  if (!r.child && r.w < (post.checked ? HIDE_AGAIN_AT : HIDE_AT)) return;
+  // Once a moderator has cleared the post, only players who hadn't reported it before count.
+  const r = (await env.DB.prepare("SELECT COALESCE(SUM(weight), 0) AS w, COALESCE(SUM(lane = 'child' AND weight > 0), 0) AS child, COALESCE(SUM(lane = 'child' AND weight >= 1), 0) AS sure FROM reports r WHERE post = ?1 AND state = 'open' "
+    + "AND (?2 = 0 OR NOT EXISTS (SELECT 1 FROM reports o WHERE o.post = ?1 AND o.by_fp = r.by_fp AND o.state != 'open'))").bind(post.id, post.checked).first<{ w: number, child: number, sure: number }>())!;
+  // Danger to a child: one report by an established player is enough, or two by others; on a cleared post, two by established ones.
+  const child = post.checked ? r.sure >= 2 : r.sure >= 1 || r.child >= 2;
+  if (!child && r.w < (post.checked ? HIDE_AGAIN_AT : HIDE_AT)) return;
   const done = await env.DB.prepare('UPDATE public_posts SET hidden = 1 WHERE id = ? AND hidden = 0').bind(post.id).run();
   if (done.meta.changes) await everyPage(env, { t: 'public', gone: [post.id] });
 }
-/** The last open report on it was closed without a step: it shows again. */
+/** The last open report on it was closed without a step: it shows again, unless a moderator acted on another one. */
 export async function showAgain(env: Env, id: string): Promise<void> {
-  if (await env.DB.prepare("SELECT 1 FROM reports WHERE post = ? AND state = 'open' LIMIT 1").bind(id).first()) return;
+  if (await env.DB.prepare("SELECT 1 FROM reports WHERE post = ? AND state IN ('open', 'actioned') LIMIT 1").bind(id).first()) return;
   await env.DB.prepare('UPDATE public_posts SET hidden = 0, checked = 1 WHERE id = ?').bind(id).run();
 }
 
@@ -98,13 +116,14 @@ export async function readPublic(c: Ctx, me: string) {
     + 'AND NOT EXISTS (SELECT 1 FROM refuse r WHERE (r.owner = ?4 AND r.fp = p.fp) OR (r.owner = p.fp AND r.fp = ?4)) '
     + 'AND NOT EXISTS (SELECT 1 FROM public_hides h WHERE h.owner = ?4 AND h.fp = p.fp) ORDER BY p.n DESC LIMIT ' + (PAGE + 1)).bind(before, c.now, tag, me).all<Row>()).results;
   const page = rows.slice(0, PAGE), hides = (await c.env.DB.prepare('SELECT COUNT(*) AS n FROM public_hides WHERE owner = ?').bind(me).first<{ n: number }>())!.n;
-  return { posts: page.map(({ n: _, fp, ...p }) => ({ ...p, mine: fp === me })), next: rows.length > PAGE ? page[page.length - 1].n : null, hides };
+  return { posts: page.map(({ n: _, fp, ...p }) => ({ ...p, name: strangersName(p.name), mine: fp === me })), next: rows.length > PAGE ? page[page.length - 1].n : null, hides };
 }
 // { post }: no more of this post's writer here.
 // { all: true }: everyone hidden here shows again.
 export async function hidePublic(c: Ctx, me: string) {
   const o = c.json(), db = c.env.DB;
   if (o.all === true) { await db.prepare('DELETE FROM public_hides WHERE owner = ?').bind(me).run(); return json({ hides: 0 }); }
+  await take(c.env, c.now, me, 'public_hide', (await getLimits(c.env, c.now)).public_hide);
   const post = await publicPost(c.env, o.post, c.now);
   if (!post || post.fp === me) fail(404, 'not_found', 'That post is gone.');
   await db.prepare('INSERT OR IGNORE INTO public_hides (owner, fp) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM public_hides WHERE owner = ?1) < ?3').bind(me, post!.fp, HIDES_MAX).run();

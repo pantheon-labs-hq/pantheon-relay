@@ -112,13 +112,13 @@ function open(p, s, on) {
 }
 // s.pub: { list, next, fresh (there are newer ones), busy, said, hides, tag }.
 export function publicFeed(s, on) {
-  const p = s.pub, tags = [['', 'Everything'], ...PantheonPosts.TAGS.map((t) => [t.id, t.label])];
+  const p = s.pub, list = p.list && p.list.filter((x) => !s.hidden.has(x.key)), tags = [['', 'Everything'], ...PantheonPosts.TAGS.map((t) => [t.id, t.label])];
   return [h('div', { class: 'stack' }, tabs(s, on),
     h('p', { class: 'dim' }, 'From players you may not know. A name can be anyone\'s; the code beside it can\'t. Never share your password or meet a trade outside Warframe.'),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'What to show' }, tags.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(p.tag === id), 'data-show': id || 'all', onclick: () => on.tag(id) }, label))),
     p.said ? h('p', { class: 'note', role: 'status' }, p.said) : null,
     p.fresh ? h('button', { type: 'button', class: 'new', onclick: on.fresh }, 'Show new posts') : null,
-    p.list ? (p.list.length ? h('ul', { class: 'stack' }, p.list.map((x) => open(x, s, on))) : h('p', { class: 'card empty dim' }, 'No public posts here yet. Write one in Pantheon: Mitra, then the Feed tab.')) : h('p', { class: 'card empty dim' }, 'Loading...'),
+    list ? (list.length ? h('ul', { class: 'stack' }, list.map((x) => open(x, s, on))) : h('p', { class: 'card empty dim' }, 'No public posts here yet. Write one in Pantheon: Mitra, then the Feed tab.')) : h('p', { class: 'card empty dim' }, s.live ? 'Loading...' : 'They show as soon as this page is connected.'),
     p.next ? h('button', { type: 'button', class: 'new', onclick: on.more, disabled: p.busy }, 'Show older posts') : null,
     p.hides ? h('p', { class: 'dim' }, `${some(p.hides, 'player')} hidden here. `, h('button', { type: 'button', class: 'quiet', onclick: on.unhide }, 'Show them again')) : null),
   side(s)];
