@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { b64u, randomBytes } from '../src/bytes';
 import { expireTiles } from '../src/routes/tiles';
+import { setGithubKeys } from '../src/github';
 import { forgetLimitsCache, resetLoadCache, dayKey } from '../src/limits';
 import { admin, adminKey, call, DAYMS, E, edKey, j, T0 } from './helpers';
 
@@ -102,5 +103,53 @@ describe('map tiles', () => {
     expect((await admin('tiles', { set: 'CorpusShip' }, T0, await edKey())).status).toBe(403);
     expect((await call('POST', '/v1/admin/tiles', { body: { set: 'CorpusShip' } })).status).toBe(401);
     expect((await adminKey()).pub).toBeTruthy();
+  });
+});
+
+describe('the weekly workflow\'s way to the map tiles', () => {
+  const RSA = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, text = (o: object) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  const wf = 'made-up/repo/.github/workflows/tiles.yml@refs/heads/master', good = { iss: 'https://token.actions.githubusercontent.com', aud: 'pantheon-relay-tiles', repository_id: '4242', workflow_ref: wf, ref: 'refs/heads/master', iat: T0 / 1000 - 5, nbf: T0 / 1000 - 5, exp: T0 / 1000 + 300 };
+  let github: CryptoKeyPair, other: CryptoKeyPair;
+  const token = async (claims: object = {}, head: object = {}, key = github) => {
+    const t = text({ alg: 'RS256', typ: 'JWT', kid: 'k1', ...head }) + '.' + text({ ...good, ...claims });
+    return t + '.' + b64u(new Uint8Array(await crypto.subtle.sign(RSA.name, key.privateKey, new TextEncoder().encode(t))));
+  };
+  const read = (t: string | null, query = '', now = T0) => call('GET', '/v1/tiles/samples' + query, { token: null, now, headers: t ? { authorization: 'Bearer ' + t } : {} });
+  beforeEach(async () => {
+    github ??= await crypto.subtle.generateKey(RSA, true, ['sign', 'verify']) as CryptoKeyPair; other ??= await crypto.subtle.generateKey(RSA, true, ['sign', 'verify']) as CryptoKeyPair;
+    E.TERMS_DATE = '2026-12-31'; setGithubKeys([{ ...await crypto.subtle.exportKey('jwk', github.publicKey) as JsonWebKey, kid: 'k1' }], T0);
+    await E.DB.prepare('DELETE FROM tile_samples').run(); await E.DB.prepare('DELETE FROM counts').run(); await E.DB.prepare('DELETE FROM settings').run(); forgetLimitsCache();
+    await admin('tilesets', { open: ['CorpusShip'] });
+  });
+  afterEach(() => { E.TERMS_DATE = ''; setGithubKeys([], 0); });
+
+  it('lets in that workflow alone, by GitHub\'s signature', async () => {
+    expect((await read(await token())).status).toBe(200);
+    expect((await read(null)).status).toBe(401);
+    for (const c of [{ iss: 'https://example.test' }, { aud: 'another' }, { aud: ['pantheon-relay-tiles'] }, { repository_id: '4243' }, { repository_id: 4242 }, { workflow_ref: wf.replace('tiles.yml', 'test.yml') }, { workflow_ref: wf.replace('master', 'x') }, { ref: 'refs/heads/x' },
+      { exp: T0 / 1000 - 90 }, { iat: T0 / 1000 + 90 }, { nbf: T0 / 1000 + 90 }, { exp: undefined }]) expect((await read(await token(c))).status, JSON.stringify(c)).toBe(401);
+    expect((await read(await token({}, {}, other))).status).toBe(401);
+    expect((await read(await token({}, { alg: 'none' }))).status).toBe(401);
+    expect((await read(await token({}, { alg: 'HS256' }))).status).toBe(401);
+    expect((await read(await token({}, { kid: 'k2' }))).status).toBe(401);   // (asked for less than a minute ago: GitHub isn't asked again)
+    const [h, , s] = (await token()).split('.'); expect((await read([h, text({ ...good, exp: good.exp + 9 }), s].join('.'))).status).toBe(401);
+    for (const odd of ['x', 'a.b.c', '..']) expect((await read(odd)).status).toBe(401);
+  });
+  it('lets nobody in while no workflow is named, or the privacy page is not published', async () => {
+    const was = E.TILES_READER; E.TILES_READER = '';
+    try { expect((await read(await token())).status).toBe(401); } finally { E.TILES_READER = was; }
+    E.TERMS_DATE = ''; expect((await read(await token())).status).toBe(403);
+  });
+  it('gives the tilesets, then one\'s tiles by the page, with numbers in place of the marks', async () => {
+    const t = await token(); expect(await j(await read(t))).toEqual({ sets: [] });
+    for (let i = 0; i < 23; i++) await send({}, '203.0.' + (i % 11) + '.' + i);
+    expect(await j(await read(t))).toEqual({ sets: ['CorpusShip'] });
+    type Page = { samples: { pc: string, net: string, day: string, tiles: object[] }[], next: number | null };
+    const a = await j<Page>(await read(t, '?set=CorpusShip')), b = await j<Page>(await read(t, '?set=CorpusShip&after=' + a.next)), all = [...a.samples, ...b.samples];
+    expect([a.samples.length, a.next, b.samples.length, b.next]).toEqual([20, 20, 3, null]);
+    expect([new Set(all.map(x => x.pc)).size, new Set(all.map(x => x.net)).size, all.every(x => /^p\d+$/.test(x.pc) && /^n\d+$/.test(x.net) && x.tiles.length === 1)]).toEqual([23, 11, true]);
+    const marks = (await E.DB.prepare('SELECT who, net FROM tile_samples').all<{ who: string, net: string }>()).results, said = JSON.stringify(all);
+    for (const m of marks) { expect(said).not.toContain(m.who.slice(0, 12)); expect(said).not.toContain(m.net.slice(0, 12)); }
+    for (const q of ['?set=../x', '?set=CorpusShip&after=-1', '?set=CorpusShip&after=x']) expect((await read(t, q)).status).toBe(400);
   });
 });
