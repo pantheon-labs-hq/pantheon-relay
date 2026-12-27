@@ -49,11 +49,24 @@ test('scripts and frames come only from this site, Tally and Discord', () => {
   assert.match(policy, /connect-src https:\/\/api\.github\.com;/);   // the Download button, download.js
   assert.match(policy, /frame-src https:\/\/tally\.so https:\/\/discord\.com;/);
   assert.match(policy, /frame-ancestors 'none'/);
-  for (const page of pages) assert.doesNotMatch(read(page), /<script(?! src="\/)|\son\w+=/, `${page} has a script the policy refuses`);
+  for (const page of pages) assert.doesNotMatch(read(page), /<script(?! src="\/| type="application\/ld\+json">)|\son\w+=/, `${page} has a script the policy refuses`);
 });
 
 test('search engines are told of every page, by the address it has', () => {
   const listed = [...read('sitemap.xml').matchAll(/<loc>https:\/\/pantheon-labs-hq\.com\/([^<]*)<\/loc>/g)].map((m) => `${m[1] || 'index'}.html`);
   assert.deepEqual(listed.sort(), pages.filter((p) => p !== '404.html').sort());
-  for (const page of pages) for (const [, at] of read(page).matchAll(/rel="canonical" href="https:\/\/pantheon-labs-hq\.com\/([^"]*)"/g)) assert.equal(`${at}.html`, page);
+  for (const page of pages) for (const [, at] of read(page).matchAll(/(?:rel="canonical" href|property="og:url" content)="https:\/\/pantheon-labs-hq\.com\/([^"]*)"/g)) assert.equal(`${at || 'index'}.html`, page);
+});
+
+test('a search result and a shared link have something of the page\'s own to show', () => {
+  const seen = new Map();
+  for (const page of pages.filter((p) => p !== '404.html')) {
+    const html = read(page), one = (rx) => rx.exec(html)?.[1] ?? '';
+    const title = one(/<title>(.*?)<\/title>/), about = one(/name="description" content="([^"]*)"/), picture = one(/property="og:image" content="https:\/\/pantheon-labs-hq\.com\/([^"]*)"/);
+    assert.ok(title && title.length <= 70, `${page}: title "${title}"`);
+    assert.ok(about.length > 40 && about.length <= 165, `${page}: description of ${about.length} letters`);
+    for (const words of [title, about]) { assert.ok(!seen.has(words), `${page} and ${seen.get(words)} say the same`); seen.set(words, page); }
+    assert.ok(picture && existsSync(new URL(picture, root)), `${page}: its preview picture is missing`);
+  }
+  for (const [, data] of read('index.html').matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(data);
 });
