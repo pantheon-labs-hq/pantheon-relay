@@ -55,7 +55,7 @@ const alertRow = async () => (await rows('SELECT * FROM voice_alerts'))[0];
 const posted = (channel: string) => calls.filter((c) => c.method === 'POST' && c.path === `/channels/${channel}/messages`);
 
 test('without the right key nothing happens, and a new key ends the old one', async () => {
-  for (const what of ['pulse', 'alert', 'more', 'transcript']) for (const k of ['', 'x', 'A'.repeat(43)]) expect((await send(what, alertOf(), k)).status).toBe(401);
+  for (const what of ['pulse', 'alert', 'more', 'transcript', 'summary']) for (const k of ['', 'x', 'A'.repeat(43)]) expect((await send(what, alertOf(), k)).status).toBe(401);
   expect((await send('nothing', {})).status).toBe(404);
   expect((await fetchIt(new Request('https://bot.test/voice/pulse', { headers: { Authorization: `Bearer ${key}` } }))).status).toBe(404);
   const old = key; key = await newKey(env);

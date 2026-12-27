@@ -248,7 +248,8 @@ export async function care(env: Env, now: number): Promise<void> {
     // The one who waits hears of it at the first reminder and then once a day.
     if (t.reminded !== 1) await post(env, t.room!, { content: `<@${t.user_id}> You are not forgotten: nobody was free to take this yet, and I have just reminded the staff. You can already write down everything that matters.`, users: [t.user_id] }).catch((e) => failed(env, 'telling someone who waits', e));
   }
-  const { results: over } = await env.DB.prepare('SELECT id, room FROM tickets WHERE closed <= ? AND room_gone = 0 ORDER BY closed LIMIT 5').bind(now - DAY).all<{ id: number, room: string | null }>();
+  // A call's text can be corrected for a day, so its room stays that long.
+  const { results: over } = await env.DB.prepare('SELECT id, room FROM tickets t WHERE closed <= ?1 AND room_gone = 0 AND NOT EXISTS (SELECT 1 FROM ticket_calls c WHERE c.ticket_id = t.id AND c.note_at > ?1) ORDER BY closed LIMIT 5').bind(now - DAY).all<{ id: number, room: string | null }>();
   for (const t of over) {
     try { if (t.room) await drop(env, t.room, `ticket ${t.id} was closed a day ago`); } catch (e) { await failed(env, 'old ticket room', e); continue; }
     await env.DB.prepare('UPDATE tickets SET room_gone = 1 WHERE id = ?').bind(t.id).run();

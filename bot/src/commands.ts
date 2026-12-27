@@ -43,6 +43,7 @@ export const COMMANDS = [
   staff('sop', "The staff's handbook: ask it something, or pick a section", [{ type: STRING, name: 'question', description: 'Your question; leave it out to see all sections', max_length: 200 }]),
   staff('rights', 'What each staff role may do', []),
   staff('training', 'Practise with made-up cases', []),
+  staff('meeting', 'Start a staff meeting that the voice bot writes down and sums up', [{ type: USER, name: 'leader', description: 'Who leads it; left out, the one with the highest role' }]),
   staff('known', 'The known problems /status shows', [
     { type: SUB, name: 'add', description: 'Add one', options: [{ type: STRING, name: 'text', description: 'In one line', required: true, min_length: 5, max_length: 200 }] },
     { type: SUB, name: 'remove', description: 'Remove one', options: [{ type: INTEGER, name: 'number', description: 'Its number in /status', required: true, min_value: 1 }] }]),

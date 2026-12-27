@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import worker from '../src/index';
 import type { Env } from '../src/env';
 import { reopen } from '../src/limits';
-import { callsOver, keepTranscript, openCalls } from '../src/tickets/calls';
+import { callsOver, keepSummary, keepTranscript, openCalls } from '../src/tickets/calls';
 import { care, desk } from '../src/tickets/index';
 import { history } from '../src/moderation';
 
@@ -17,7 +17,7 @@ const VIEW = 1n << 10n, MIN = 60_000, DAY = 864e5;
 
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-  for (const t of ['cases', 'state', 'uses', 'posts', 'tickets', 'ticket_blocks', 'ticket_calls']) await env.DB.exec(`DELETE FROM ${t}`);
+  for (const t of ['cases', 'state', 'uses', 'posts', 'tickets', 'ticket_blocks', 'ticket_calls', 'call_fixes']) await env.DB.exec(`DELETE FROM ${t}`);
   await env.DB.exec("INSERT INTO state (k, v) VALUES ('notice', '11'), ('tickets_desk', '1')");
   env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();
   calls = []; refuse = () => undefined; inVoice = {}; next = 7000; gone = new Set();
@@ -55,7 +55,7 @@ const newest = async () => (await env.DB.prepare('SELECT * FROM tickets ORDER BY
 const made = () => calls.filter((c) => c.method === 'POST' && c.path.endsWith('/channels') && c.body.type !== 4);
 const seenBy = (c: Call) => c.body.permission_overwrites.filter((o: any) => BigInt(o.allow) & VIEW).map((o: any) => o.id);
 const words = () => JSON.stringify(calls.map((c) => c.body ?? null));
-const pulse = () => env.DB.exec(`INSERT OR REPLACE INTO state (k, v) VALUES ('voice_pulse', '${Date.now()}'), ('voice_bots', '801 802')`);
+const pulse = (sums = false) => env.DB.exec(`INSERT OR REPLACE INTO state (k, v) VALUES ('voice_pulse', '${Date.now()}'), ('voice_bots', '801 802'), ('voice', '${JSON.stringify({ at: Date.now(), here: true, ready: true, sums, rooms: [] })}')`);
 
 test('each kind of ticket is seen by the right rungs only', async () => {
   const { ROLE_HELPER: h, ROLE_MODERATOR: m, ROLE_ADMIN: a } = env;
@@ -211,7 +211,7 @@ test('a written call: both are told, the voice bot is let in, and the text goes 
   expect(await keepTranscript(env, c.id, '[12:03] player: hello', Date.now())).toBe(true);
   expect(gone.has(c.room)).toBe(true);
   const file = calls.find((x) => x.path === `/channels/${env.CH_ADMIN}/messages` && x.body['files[0]'])!;
-  expect(await (file.body['files[0]'] as File).text()).toBe('[12:03] player: hello');
+  expect(await (file.body['files[0]'] as File).text()).toBe('1. [12:03] player: hello');
   expect(await keepTranscript(env, c.id, 'again', Date.now())).toBe(false);
   expect(JSON.stringify((await env.DB.prepare('SELECT * FROM ticket_calls').all()).results)).not.toContain('hello');
   const { note_id } = (await env.DB.prepare('SELECT note_id FROM ticket_calls').first<any>())!;
@@ -219,6 +219,68 @@ test('a written call: both are told, the voice bot is let in, and the text goes 
   await callsOver(env, Date.now() + 29 * DAY); expect(deleted()).toBe(false);
   await callsOver(env, Date.now() + 31 * DAY); expect(deleted()).toBe(true);
   expect(t.kind).toBe('staff');
+});
+
+test('both see the text in the room and can correct it for a day; the first words stay', async () => {
+  await pulse(true); await env.DB.exec("UPDATE state SET v = '14' WHERE k = 'notice'");
+  const { t, c } = await agreed();
+  expect(words()).toContain('can correct it for 24 hours'); expect(words()).toContain('adds a short summary');
+  expect((await openCalls(env))[0].summary).toBe(true);
+  // Discord gives back the file that was last put on a message.
+  const plain = globalThis.fetch;
+  let file = '';
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url === 'https://cdn.test/file') return new Response(file);
+    const r = await plain(url, init), last = calls.at(-1)!;
+    if (last.body?.['files[0]']) file = await (last.body['files[0]'] as File).text();
+    return last.method === 'GET' && /messages\/\d+$/.test(last.path) ? Response.json({ attachments: [{ url: 'https://cdn.test/file' }] }) : r;
+  });
+  const now = Date.now();
+  expect(await keepTranscript(env, c.id, '[12:03] player: hello\n\n[12:04] mod: a bad word', now)).toBe(true);
+  expect(await keepSummary(env, c.id, { points: ['They said **hello**.'], decisions: [], tasks: ['mod: writes [back](x)'] })).toBe(true);
+  expect(await keepSummary(env, c.id, null)).toBe(false);
+  const short = calls.at(-1)!;
+  expect(short.path).toContain(`/channels/${env.CH_MODERATORS}/messages/`);
+  expect(short.body.embeds[0].description).toContain('- They said \\*\\*hello');
+  const [staff, room] = calls.filter((x) => x.body?.['files[0]']);
+  expect(staff.path).toBe(`/channels/${env.CH_MODERATORS}/messages`);
+  expect(room.path).toBe(`/channels/${t.room}/messages`);
+  expect(await (room.body['files[0]'] as File).text()).toBe('1. [12:03] player: hello\n2. [12:04] mod: a bad word');
+
+  expect((await press('player', `call:fix:${c.id}`)).type).toBe(9);
+  expect((await press('mod2', `call:fix:${c.id}`)).data.content).toContain('Only the two');
+  expect(await press('mod2', `call:fixed:${c.id}`, { line: '2', words: 'x' })).toContain('Only the two');
+  expect(await press('player', `call:fixed:${c.id}`, { line: '3', words: 'x' })).toContain('no line with that number');
+  expect(await press('player', `call:fixed:${c.id}`, { line: '2', words: 'a glad\n1. bird' })).toBe('Added under line 2.');
+  const handler = (await env.DB.prepare('SELECT staff_id FROM ticket_calls').first<any>())!.staff_id;
+  expect(await press(Object.keys(people).find((p) => people[p].id === handler)!, `call:fixed:${c.id}`, { line: '2', words: 'a sad bird' })).toBe('Added under line 2.');
+  expect(file.split('\n')).toEqual(['1. [12:03] player: hello', '2. [12:04] mod: a bad word', expect.stringMatching(/player says it was: a glad 1\. bird$/), expect.stringMatching(/ says it was: a sad bird$/)]);
+  expect(calls.filter((x) => x.method === 'PATCH' && x.body?.['files[0]'])).toHaveLength(4);
+
+  // Closed or not, the room stays for that day, and the corrections end with it.
+  await env.DB.prepare('UPDATE tickets SET closed = ?').bind(now - 2 * 3600_000).run();
+  expect((await press('player', `call:fix:${c.id}`)).type).toBe(9);
+  await care(env, now + DAY - 3600_000); expect(gone.has(t.room)).toBe(false);
+  expect((await press('player', `call:fix:${c.id}`, undefined, now)).type).toBe(9);
+  await env.DB.prepare('UPDATE ticket_calls SET note_at = ?').bind(now - DAY).run();
+  expect((await press('player', `call:fix:${c.id}`)).data.content).toContain('is over');
+  await care(env, now + DAY); expect(gone.has(t.room)).toBe(true);
+  await callsOver(env, now + 31 * DAY);
+  expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM call_fixes').first<any>())!.n).toBe(0);
+});
+
+test('the text reaches the room later when it failed at first, and stays with the staff before the notice names it', async () => {
+  await pulse(); const { t, c } = await agreed();
+  expect(words()).not.toContain('24 hours');
+  await keepTranscript(env, c.id, 'x', Date.now());
+  expect(await keepSummary(env, c.id, { points: ['x'], decisions: [], tasks: [] })).toBe(false);   // nobody agreed to one
+  expect(calls.filter((x) => x.body?.['files[0]'])).toHaveLength(1);
+  await env.DB.exec("UPDATE state SET v = '14' WHERE k = 'notice'");
+  const plain = globalThis.fetch;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => url === 'https://cdn.test/file' ? new Response('1. x')
+    : init?.method === 'GET' && url.includes('/messages/') ? Response.json({ attachments: [{ url: 'https://cdn.test/file' }] }) : plain(url, init));
+  for (const _ of [1, 2]) await callsOver(env, Date.now());
+  expect(calls.filter((x) => x.path === `/channels/${t.room}/messages` && x.body?.['files[0]'])).toHaveLength(1);
 });
 
 test('when the voice bot stops, they are told once; closing the ticket ends the call', async () => {

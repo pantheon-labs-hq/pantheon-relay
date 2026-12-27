@@ -12,7 +12,9 @@ import { log, moderate, why, type Ask } from './moderation';
 import { HELPER, MODERATOR, rank } from './roles';
 import { getState, setState } from './state';
 import { newCode, sha } from './signin';
-import { keepTranscript, openCalls } from './tickets/calls';
+import { keepSummary, keepTranscript, openCalls } from './tickets/calls';
+import * as meetings from './staff/meetings';
+import { plain, readMinutes, readSummary } from './notes';
 
 /** Every kind of alert, in words for the dashboard and as the first words of a reason. */
 export const KINDS: Record<string, string> = {
@@ -69,14 +71,17 @@ export const dropKey = (env: Env) => env.DB.prepare("DELETE FROM voice_settings 
 export const hasKey = async (env: Env) => !!(await env.DB.prepare("SELECT 1 FROM voice_settings WHERE k = 'key'").first());
 
 // ---- What the PC sends ----
-export interface Status { at: number; here: boolean; ready: boolean; off?: boolean; rooms: { channel: string, call: boolean, people: number }[] }
+export interface Status { at: number; here: boolean; ready: boolean; off?: boolean; sums?: boolean; rooms: { channel: string, call: boolean, people: number }[] }
 export const status = async (env: Env): Promise<Status | null> => JSON.parse((await getState(env, 'voice')) ?? 'null') as Status | null;
+
+/** Whether the voice bot can write summaries now. An older version of it can't, and people are told of one only when it can. */
+export const summarizes = async (env: Env, now: number): Promise<boolean> => { const s = await status(env); return !!s && s.here && s.ready && s.sums === true && now - s.at < SILENT; };
 
 type Body = Record<string, unknown>;
 async function pulse(env: Env, b: Body, here: boolean, now: number): Promise<Response> {
   const rooms = (Array.isArray(b.rooms) ? b.rooms : []).slice(0, 4).filter((r) => isId(r?.channel)).map((r) => ({ channel: r.channel as string, call: r.call === true, people: Number(r.people) || 0 }));
   const ready = b.ready === true && b.off !== true;
-  await setState(env, 'voice', JSON.stringify({ at: now, here, ready, off: b.off === true, rooms } satisfies Status));
+  await setState(env, 'voice', JSON.stringify({ at: now, here, ready, off: b.off === true, sums: b.sums === true, rooms } satisfies Status));
   // Tickets offer a written-down call only while these two say that somebody can write (src/tickets/calls.ts).
   if (here) {
     await setState(env, 'voice_pulse', String(ready ? now : 0));
@@ -84,7 +89,7 @@ async function pulse(env: Env, b: Body, here: boolean, now: number): Promise<Res
   }
   if (!here) return reply({ controls: await controls(env), calls: [], public: true });   // there the PC's own list counts
   const open = await covered(env);
-  return reply({ controls: await controls(env), calls: await openCalls(env), public: open, channels: open ? await channels(env) : [] });
+  return reply({ controls: await controls(env), calls: [...await openCalls(env), ...await meetings.openMeetings(env)], public: open, channels: open ? await channels(env) : [] });
 }
 
 interface Alert { id: string; kind: string; urgent: boolean; checked: boolean; title: string; note: string; user: string; lines: { name: string, text: string, flagged: boolean }[]; room?: string }
@@ -94,8 +99,6 @@ function readAlert(v: unknown): Alert | null {
   const lines = (Array.isArray(a.lines) ? a.lines : []).slice(-60).map((l: Body) => ({ name: text(l?.name, 40), text: text(l?.text, 600), flagged: l?.flagged === true }));
   return { id: String(a.id), kind: String(a.kind), urgent: a.urgent === true, checked: a.checked === true, title: text(a.title, 120), note: text(a.note, 300), user: a.user_id, lines, room: isId(a.room) ? a.room : undefined };
 }
-/** What people said is shown as it is: it can't become a link, a mention or formatting. */
-const plain = (s: string) => s.replace(/([\\*_~`|>#[\]()-])/g, '\\$1').replace(/([@<:/])/g, '$1\u200b');
 function alertCard(a: Alert, now: number, claimed?: string): object {
   let words = a.lines.map((l) => `${l.flagged ? '**\u25b6** ' : ''}**${plain(l.name)}:** ${plain(l.text)}`).join('\n');
   if (words.length > 3000) words = `\u2026${words.slice(-3000)}`;
@@ -132,7 +135,7 @@ export const practiceAlert = (env: Env, me: string, now: number): Promise<Respon
   lines: [{ name: 'Example One', text: 'I think we should wait for the others.', flagged: false }, { name: 'Example Two', text: '(an insult would stand here)', flagged: true }, { name: 'Example One', text: 'Let us just play.', flagged: false }]
 }, now, true);
 
-const LARGEST: Record<string, number> = { pulse: 4_000, alert: 80_000, more: 80_000, transcript: 2_500_000 };
+const LARGEST: Record<string, number> = { pulse: 4_000, alert: 80_000, more: 80_000, transcript: 2_500_000, summary: 40_000 };
 /** POST /voice/<path>, from the voice bot only. */
 export async function voice(req: Request, env: Env, path: string, now: number): Promise<Response> {
   const most = Object.hasOwn(LARGEST, path) ? LARGEST[path] : 0;
@@ -148,7 +151,14 @@ export async function voice(req: Request, env: Env, path: string, now: number): 
     const here = b.guild === env.GUILD_ID;
     if (path === 'pulse') return await pulse(env, b, here, now);
     if (!here) return no('That is another server.', 409);
-    if (path === 'transcript') return await keepTranscript(env, Number(b.call), String(b.text ?? ''), now) ? reply({ ok: true }) : no('There is no such call.', 409);
+    if (path === 'transcript' || path === 'summary') {
+      const [, meeting, digits] = /^(m?)(\d{1,12})$/.exec(String(b.call)) ?? [], id = Number(digits);
+      if (!digits) return no('Not understood.', 400);
+      const words = String(b.text ?? '');
+      const kept = path === 'transcript' ? (meeting ? meetings.keepNotes(env, id, words, now) : keepTranscript(env, id, words, now))
+        : meeting ? meetings.keepSummary(env, id, readMinutes(b.summary)) : keepSummary(env, id, readSummary(b.summary));
+      return await kept ? reply({ ok: true }) : no('There is no such call.', 409);
+    }
     const a = readAlert(b.alert);
     if (!a) return no('Not understood.', 400);
     if (!env.CH_MODERATORS || !(await covered(env))) return no('Voice alerts have not started here.', 409);

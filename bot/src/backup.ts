@@ -20,8 +20,9 @@ export const COPIED: Record<string, string> = {
   // The key of the owner's PC is not copied, not even as its hash: after a loss a new one is made.
   voice_settings: "k <> 'key'"
 };
-/** Sign-ins must not outlive their hours, the daily counters start again by themselves, the numbers are only statistics, and voice alerts are gone after two weeks. */
-export const LEFT_OUT = ['signins', 'uses', 'counts', 'sizes', 'voice_alerts'];
+/** Sign-ins must not outlive their hours, the daily counters start again by themselves, the numbers are only statistics, and voice alerts are gone
+    after two weeks, and what belongs to the text of a call or a meeting after 30 days. */
+export const LEFT_OUT = ['signins', 'uses', 'counts', 'sizes', 'voice_alerts', 'call_fixes', 'meetings', 'meeting_people'];
 
 /** One INSERT for each row. SQLite writes them itself: the free plan gives the bot little time of its own to work with text. */
 export async function copyOf(env: Env, now: number): Promise<string[]> {

@@ -9,9 +9,11 @@ import { NEEDS, RANK_NAMES, rank } from './roles';
 import { COMMANDS, REPORT } from './commands';
 import type { Ask } from './moderation';
 import * as staff from './staff/index';
+import * as meetings from './staff/meetings';
 import * as players from './players';
 import * as tickets from './tickets/index';
 import * as calls from './tickets/calls';
+import * as fixes from './tickets/fixes';
 import * as voice from './voice';
 import * as answers from './ask';
 import { everyTenMinutes } from './watch';
@@ -86,7 +88,10 @@ async function answer(plain: Env, ctx: ExecutionContext, i: Interaction, now: nu
   if (i.type === 3 && i.data.custom_id === 'handled') return players.handled(env, i);
   if (i.type === 3 && i.data.custom_id?.startsWith('answer:')) return answers.chosen(env, i);
   if (i.type === 3 && staff.isStaffs(i.data.custom_id)) return staff.pressed(env, ctx, i, now);
+  if (i.type === 3 && i.data.custom_id?.startsWith('meeting:')) return meetings.pressed(env, i);
   if (i.type === 3 && i.data.custom_id?.startsWith('ticket:call:')) return calls.offer(env, i, now);
+  if (i.type === 3 && i.data.custom_id?.startsWith('call:fix:')) return fixes.form(env, i, now);
+  if (i.type === 5 && i.data.custom_id?.startsWith('call:fixed:')) return later(env, ctx, i, fixes.fix(env, i, now));
   if (i.type === 3 && i.data.custom_id?.startsWith('call:')) return later(env, ctx, i, calls.pressed(env, i, now));
   if (i.data.custom_id?.startsWith('ticket:')) { const p = tickets.pressed(env, i, now); return 'now' in p ? p.now : later(env, ctx, i, p.later); }
   if (i.type === 3 && i.data.custom_id?.startsWith('voice:')) return voice.pressed(env, i, now);
