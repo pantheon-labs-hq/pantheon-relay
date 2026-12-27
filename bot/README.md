@@ -165,8 +165,9 @@ a person.
 - **Once a minute** the voice bot says that it is there. It gets back the owner's settings (strictness, own words, quiet hours,
   whether it may speak or remind) and the ticket calls both sides agreed to have written down. When it has been silent for
   some minutes, the line under the voice channel's name is changed to "No bot is listening". That needs the right Manage Channels.
-- **Public voice channels are off** until `NOTICE_WITH_VOICE` in `wrangler.jsonc` names the version of the live privacy notice that
-  covers them. Until then the voice bot is told not to join them, and alerts are turned away. "Send a practice alert" on the
+- **Public voice channels:** the owner picks them on the dashboard; to begin with there are none. They also wait until the live
+  privacy notice has the version in `NOTICE_WITH_VOICE` (`wrangler.jsonc`) or a newer one. Until then the voice bot is told not to
+  join them, and alerts are turned away. "Send a practice alert" on the
   dashboard shows one whose buttons do nothing to anybody.
 - **On another server**, where the owner tries it, the voice bot gets the settings, and nothing that is said there comes in here.
 

@@ -72,22 +72,26 @@ test('a sign of life gives back the settings, and calls only for this server', a
   await env.DB.exec("INSERT INTO tickets (id, user_id, kind, staff_id, at) VALUES (7, '106', 'report', '103', 1)");
   await env.DB.exec("INSERT INTO ticket_calls (id, ticket_id, asked_by, staff_id, written, state, room, at) VALUES (3, 7, '106', '103', 1, 'open', '900', 1)");
   const body = { bots: ['801', 'x', '802'], ready: true, rooms: [{ channel: '30', call: false, people: 3 }] };
-  expect(await (await send('pulse', body)).json()).toMatchObject({ controls: { strictness: 'strict', speak: true, quiet_hours: null, own_words: [] }, calls: [{ call: 3, channel: '900', people: ['106', '103'] }], public: true });
+  expect(await (await send('pulse', body)).json()).toMatchObject({ controls: { strictness: 'strict', speak: true, quiet_hours: null, own_words: [] }, calls: [{ call: 3, channel: '900', people: ['106', '103'] }], public: true, channels: [] });
+  await save(env, 'channels', '["30"]');
+  expect(await (await send('pulse', body)).json()).toMatchObject({ channels: ['30'] });
   expect(await rows("SELECT v FROM state WHERE k = 'voice_bots'")).toEqual([{ v: '801 802' }]);
   expect(Number((await rows("SELECT v FROM state WHERE k = 'voice_pulse'"))[0].v)).toBeGreaterThan(Date.now() - 10_000);
   await send('pulse', { ...body, rooms: [], off: true });
   expect(await rows("SELECT v FROM state WHERE k = 'voice_pulse'")).toEqual([{ v: '0' }]);
   // A trial on another server: settings, but none of this server's calls, and tickets don't count on it.
-  expect(await (await send('pulse', { ...body, guild: '2' })).json()).toMatchObject({ controls: { strictness: 'strict' }, calls: [], public: true });
+  const away = await (await send('pulse', { ...body, guild: '2' })).json<object>();
+  expect(away).toMatchObject({ controls: { strictness: 'strict' }, calls: [], public: true }); expect(away).not.toHaveProperty('channels');
   expect(await rows("SELECT v FROM state WHERE k = 'voice_pulse'")).toEqual([{ v: '0' }]);
   expect((await send('alert', { ...alertOf(), guild: '2' })).status).toBe(409);
   expect((await send('transcript', { call: '3', text: 'x', guild: '2' })).status).toBe(409);
 });
 
 test('nothing public is listened to, and no alert taken, before the privacy notice covers it', async () => {
+  await save(env, 'channels', '["30"]');
   for (const [from, live] of [['0', '12'], ['13', '12'], ['', '12']]) {
     env.NOTICE_WITH_VOICE = from; await env.DB.prepare("UPDATE state SET v = ? WHERE k = 'notice'").bind(live).run();
-    expect(await (await send('pulse', { ready: true })).json()).toMatchObject({ public: false });
+    expect(await (await send('pulse', { ready: true })).json()).toMatchObject({ public: false, channels: [] });
     expect((await send('alert', alertOf())).status).toBe(409);
   }
   expect(calls).toEqual([]);

@@ -274,12 +274,23 @@ async function setTickets(a: Ask): Promise<Response> {
 }
 
 const showVoice = async ({ env, now }: Ask): Promise<Response> => reply(await voice.overview(env, now));
+const MOST_ROOMS = 10;
 const VOICE: Record<string, string> = { strictness: 'strictness', speak: 'speaks aloud', reminders: 'reminders', quiet_hours: 'quiet hours', own_words: 'own words' };
 async function setVoice(a: Ask): Promise<Response> {
   const { env, body: b } = a, todo = String(b.do ?? '');
   if (todo === 'key') { const key = await voice.newKey(env); await changed(a, 'Voice: a new key for the PC'); return reply({ ok: true, key }); }
   if (todo === 'nokey') { await voice.dropKey(env); await changed(a, 'Voice: the PC was signed out'); return reply({ ok: true }); }
   if (todo === 'practice') return voice.practiceAlert(env, a.me, a.now);
+  if (todo === 'channel') {
+    const id = String(b.id), on = b.on === true, picked = await voice.channels(env);
+    // One that is gone, or that the staff have closed since, can always be taken off the list.
+    const c = on ? (await call<Channel[]>(env, 'GET', `/guilds/${env.GUILD_ID}/channels`)).find((x) => x.id === id) : undefined;
+    if (on && (c?.type !== 2 || hidden(env, c))) return no('Pick a voice channel that players can see.');
+    if (on && picked.length >= MOST_ROOMS) return no(`At most ${MOST_ROOMS} channels.`);
+    await voice.save(env, 'channels', JSON.stringify([...picked.filter((x) => x !== id), ...(on ? [id] : [])]));
+    if (on !== picked.includes(id)) await changed(a, `Voice: ${on ? 'may listen in' : 'no longer listens in'} ${/^\d+$/.test(id) ? `<#${id}>` : 'a channel'}`);
+    return reply({ ok: true });
+  }
   const k = String(b.k), c = voice.checked(k, b.v);
   if ('problem' in c) return no(c.problem);
   const before = (await voice.controls(env))[k as keyof voice.Controls], say = (v: unknown) => (v === null ? 'off' : typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v));
