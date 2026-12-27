@@ -21,6 +21,12 @@ export const MAX_TILES_BODY = 256 * 1024;
 export const TILES_KEEP_MS = 180 * DAY;
 const TILES_MAX = 64, OUTLINE_MAX = 128, WALL_POINTS = 1024, DOORS_MAX = 16, SPAN = 32767, PAGE = 20;
 const SET = /^[A-Za-z][A-Za-z0-9_]{0,59}$/, NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}(\/[A-Za-z][A-Za-z0-9_]{0,79})?$/;
+// Taken without the owner opening them first (2026-12-27, "automatically"): the game's own places and level folders, as Pantheon
+// names them (Lua_Orokin). Any other name waits until the owner opens it, and one the owner closed stays closed.
+const PLACES = new Set(('Mercury Venus Earth Lua Mars Deimos Phobos Ceres Jupiter Europa Saturn Uranus Neptune Pluto Sedna Eris Void KuvaFortress '
+  + 'Zariman ZarimanTenZero Hollvania Fornax Perita').split(' '));
+const FOLDERS = new Set('Orokin Corpus Grineer Infestation Narmer EntratiLab TauPrequel Vania TauFornax TauHighMoon Zariman'.split(' '));
+export function knownSet(name: string): boolean { const at = name.indexOf('_'); return at > 0 && PLACES.has(name.slice(0, at)) && FOLDERS.has(name.slice(at + 1)); }
 
 const int = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 // A line: [x, y, dx, dy, dx, dy, ...], the first point and then each step from the one before (shorter than whole points).
@@ -75,7 +81,8 @@ export async function postTiles(c: Ctx) {
   const tiles = (o.tiles as unknown[]).map(cleanTile);
   if (tiles.includes(null) || new Set(tiles.map(t => t!.ref)).size !== tiles.length) fail(400, 'bad_tile', 'A tile is not in the right shape.');
   const db = c.env.DB, name = set as string;
-  if (!(await db.prepare('SELECT 1 FROM tile_sets WHERE name = ? AND open = 1').bind(name).first())) fail(404, 'unknown_set', 'This relay does not take that tileset.');
+  const row = await db.prepare('SELECT open FROM tile_sets WHERE name = ?').bind(name).first<{ open: number }>();
+  if (row ? !row.open : !knownSet(name)) fail(404, 'unknown_set', 'This relay does not take that tileset.');
   await take(c.env, c.now, await ipHash(c.env, c.req, c.now), 'tiles_net', limits.tiles_net);
   await take(c.env, c.now, '*', 'tiles_day', limits.tiles_day);
   const who = await whoOf(name, o.tag as string), text = JSON.stringify(tiles);
@@ -87,6 +94,7 @@ export async function postTiles(c: Ctx) {
     + 'ON CONFLICT (name, who) DO UPDATE SET net = excluded.net, day = excluded.day, n = excluded.n, size = excluded.size')
     .bind(name, who, net, dayKey(c.now), tiles.length, text.length, limits.tiles_set).run();
   if (!done.meta.changes) return json({ ok: true, kept: 0, full: true });
+  if (!row) await db.prepare('INSERT INTO tile_sets (name, open, added) VALUES (?, 1, ?) ON CONFLICT (name) DO NOTHING').bind(name, c.now).run();   // (so that the owner sees it, and can close it)
   await c.env.BLOBS.put(keyOf(name, who), text);
   return json({ ok: true, kept: tiles.length });
 }
