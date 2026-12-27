@@ -86,10 +86,19 @@ export function helpPage() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Help with Pantheon</title>
-<meta name="description" content="Answers about installing and using Pantheon, the free Warframe companion for Windows.">
+<title>Help with Pantheon, the Warframe companion</title>
+<meta name="description" content="Answers about Pantheon, the free Warframe companion for Windows: installing it, loading your account, builds, goals, missions, and what it sends.">
 <meta name="theme-color" content="#0B1022">
+<meta property="og:site_name" content="Pantheon">
+<meta property="og:title" content="Help with Pantheon, the Warframe companion">
+<meta property="og:description" content="Answers about Pantheon, the free Warframe companion for Windows: installing it, loading your account, builds, goals, missions, and what it sends.">
+<meta property="og:image" content="https://pantheon-labs-hq.com/art/card.jpg">
+<meta property="og:url" content="https://pantheon-labs-hq.com/help">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://pantheon-labs-hq.com/help">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/art/temple.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
