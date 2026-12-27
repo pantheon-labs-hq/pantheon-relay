@@ -4,6 +4,7 @@ import type { Env } from './env';
 import { route } from './router';
 import { scheduled } from './cron';
 export { Hub } from './hub';
+export { Office } from './newcomers';
 
 export default {
   fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

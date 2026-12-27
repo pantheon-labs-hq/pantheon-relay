@@ -10,7 +10,8 @@ import { expireTiles } from './routes/tiles';
 import { expireErrors } from './routes/errors';
 import { expireMod } from './mod/signin';
 import { signHead } from './klog';
-import { dayKey, weekKey } from './limits';
+import { dayKey, getLimits, weekKey } from './limits';
+import { expireNewcomers } from './newcomers';
 
 export const DAILY_HOUR = 3;   // UTC
 
@@ -49,6 +50,7 @@ export async function expire(env: Env, now: number, daily = true): Promise<Recor
   await run('usage', 'DELETE FROM usage WHERE day < ?', dayKey(now - 90 * DAY));
   // (Moderation, 2026-12-22) A report goes a year after it was closed (the privacy notice); open ones stay.
   await run('reports', 'DELETE FROM reports WHERE closed IS NOT NULL AND closed <= ?', now - 365 * DAY);
+  out.newcomers = await expireNewcomers(env, await getLimits(env, now), now);
   out.tiles = await expireTiles(env, now);
   out.errors = await expireErrors(env, now);
   return out;
