@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import worker from '../src/index';
 import { DAY, type Env } from '../src/env';
 import { reopen } from '../src/limits';
+import { copyOf } from '../src/backup';
+import { library, readLibrary } from '../src/library';
 import { checked, controls, KINDS, newKey, practiceAlert, save, status, voiceCare } from '../src/voice';
 
 const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1], TEST_SIGN_KEY: string };
@@ -206,4 +208,26 @@ test('settings are checked', async () => {
   expect(checked('quiet_hours', '23:00-07:00')).toEqual({ v: '23:00-07:00' }); expect(checked('quiet_hours', null)).toEqual({ v: null });
   expect(Object.keys(await controls(env)).sort()).toEqual(['own_words', 'quiet_hours', 'reminders', 'speak', 'strictness']);
   expect(Object.keys(KINDS).length).toBe(12);
+});
+
+test('the PC sends what it listens for once, and the page gets it as it is', async () => {
+  const kind = { kind: 'hate', catches: 'Attacks  on a group.', how: 'words+ai', after: 'The moderators are told.', missed: ['Mockery.'], lists: [{ name: 'Slurs', cover: true, words: ['made-up one', '', 'made-up two'] }] };
+  const lib = { id: 'ab'.repeat(8), missed: ['Other languages.'], kinds: [kind, { ...kind, kind: 'unheard of' }, null] };
+  expect((await (await send('pulse', {})).json<any>()).library).toBe(null);
+  expect((await send('library', { library: lib }, 'A'.repeat(43))).status).toBe(401);
+  for (const bad of [undefined, {}, { ...lib, id: 'x' }, { ...lib, kinds: 'hate' }]) expect((await send('library', { library: bad })).status).toBe(400);
+  expect((await send('library', { library: { ...lib, missed: ['x'.repeat(400_000)] } })).status).toBe(413);
+  expect((await send('library', { library: lib })).status).toBe(200);
+  expect((await (await send('pulse', {})).json<any>()).library).toBe(lib.id);
+  expect((await (await send('pulse', { guild: '999' })).json<any>()).library).toBe(lib.id);
+  expect(await library(env)).toEqual({ id: lib.id, at: expect.any(Number), missed: lib.missed, kinds: [{ ...kind, catches: 'Attacks on a group.', lists: [{ name: 'Slurs', words: ['made-up one', 'made-up two'] }] }] });
+  // Its words go nowhere else: not to Discord, not into the settings the PC gets, not into the weekly copy.
+  expect(calls).toEqual([]);
+  expect(JSON.stringify(await controls(env)) + (await copyOf(env, Date.now())).join()).not.toContain('made-up');
+});
+
+test('a library that is too long is cut, not refused', () => {
+  const words = Array.from({ length: 4000 }, (_, i) => `w${i}`), l = readLibrary({ id: 'a'.repeat(16), kinds: [{ kind: 'hate', lists: [{ name: 'a', words }, { name: 'b', words }] }] }, ['hate'], 1)!;
+  expect(l.kinds[0].lists.map((x) => x.words.length)).toEqual([4000, 1000]);
+  expect(l.kinds[0].missed).toEqual([]);
 });

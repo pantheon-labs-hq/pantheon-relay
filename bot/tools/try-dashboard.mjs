@@ -49,7 +49,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   } }]
 }));
 const db = await mf.getD1Database('DB');
-for (const f of readdirSync(here('../migrations')).sort()) for (const s of readFileSync(here(`../migrations/${f}`), 'utf8').replace(/^--.*$/gm, '').split(';')) if (s.trim()) await db.prepare(s).run();
+for (const f of readdirSync(here('../migrations')).sort()) for (const s of readFileSync(here(`../migrations/${f}`), 'utf8').replace(/--.*$/gm, '').split(';')) if (s.trim()) await db.prepare(s).run();
 
 // ---- Example numbers, the same each time ----
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, some = (n) => Math.round(n * (0.6 + 0.8 * rnd()));
@@ -80,6 +80,11 @@ for (const [user, kind, ago, claimed, closed] of [[600, 'staff', 95], [601, 'rep
 put('INSERT INTO ticket_blocks VALUES (?, ?, ?)', '604', '503', now + 5 * DAY);
 put('INSERT INTO state VALUES (?, ?)', 'tickets_desk', '1');
 put('INSERT INTO state VALUES (?, ?)', 'voice', JSON.stringify({ at: now, here: true, ready: true, rooms: [{ channel: channels[5].id, call: false, people: 4 }] }));
+// Harmless stand-ins: the real words are never written into this repository.
+put('INSERT INTO state VALUES (?, ?)', 'voice_library', JSON.stringify({ id: '0123456789abcdef', at: now - 36e5, missed: ['Languages other than English (example).', 'New codes that nobody has added yet (example).'], kinds: [
+  { kind: 'hate', catches: 'Slurs, and open attacks on a group of people.', how: 'words+ai', after: 'The moderators are told at once, with what was said around it.', missed: ['Mockery and imitated accents (example).'], lists: [{ name: 'Slurs', words: Array.from({ length: 60 }, (_, i) => `example slur ${i + 1}`) }, { name: 'Phrases', words: ['I hate + a group', 'go back to your country'] }] },
+  { kind: 'threat', catches: 'Saying that somebody will be hurt or found.', how: 'words+ai', after: 'The moderators are told at once.', missed: [], lists: [{ name: 'Phrases', words: ['example threat', 'another example threat'] }] },
+  { kind: 'noise', catches: 'A microphone that is loud for a while.', how: 'sound', after: 'A reminder first, then the staff.', missed: ['One short shout (example).'], lists: [] }] }));
 for (const [k, x] of [['key', 'made-up'], ['strictness', '"normal"'], ['own_words', '["example word","another example"]']]) put('INSERT INTO voice_settings VALUES (?, ?)', k, x);
 for (const [k, a, d] of [['insult', 6, 2], ['noise', 3, 0], ['repeat', 2, 0], ['threat', 1, 1]]) { count(today - 2, `voice:alert:${k}`, a); count(today - 2, `voice:dismissed:${k}`, d); }
 for (let i = 0; i < todo.length; i += 80) await db.batch(todo.slice(i, i + 80));

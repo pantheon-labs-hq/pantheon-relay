@@ -99,6 +99,10 @@ details .scroll{max-height:260px;overflow-y:auto}
 .at,.when{padding:0 3px;border-radius:3px;background:#3c4270;color:#c9cdfb}.when{background:#36363e;color:inherit}
 .post mark{padding:0 4px;border-radius:3px;background:#5b4312;color:#ffdf94}
 .link{display:inline-block;margin-top:8px;padding:5px 14px;border-radius:6px;background:#3b3b44;color:#f0f0f4;font-size:.9rem}
+/* The voice page: what it listens for. */
+#library input{margin-top:12px}#library .grid{margin-top:16px}.kind p,.gaps{margin:10px 0 0}.kind h4{margin:14px 0 6px;font-size:.9rem;color:var(--mist)}
+.kind ul:not(.said),.gaps ul{margin:4px 0 0;padding-left:20px}
+.said{display:flex;flex-wrap:wrap;gap:6px;max-height:240px;margin:0;padding:0;overflow-y:auto;list-style:none}.said li{padding:2px 9px;border:1px solid var(--line);border-radius:5px;background:var(--night);overflow-wrap:anywhere}
 /* The news page: templates by group, then the blanks of the one picked. */
 .group{display:grid;gap:6px 14px;grid-template-columns:7rem 1fr;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)}.group:first-of-type{margin-top:10px}
 .group .row{gap:7px}.group button{padding:4px 11px;font-weight:400}button.plain[aria-pressed=true]{border-color:var(--gold);color:var(--bright)}
