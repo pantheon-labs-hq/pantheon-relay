@@ -26,8 +26,9 @@
     { "name": "STAFF_BURST", "namespace_id": "4102", "simple": { "limit": 40, "period": 60 } },
     { "name": "SERVER_BURST", "namespace_id": "4103", "simple": { "limit": 150, "period": 60 } }
   ],
+  // Every minute: many joins at once, and whether the voice bot is there (src/minute.ts).
   // Every 10 minutes: new release, relay up or down, timed bans that ended, old rows.
-  "triggers": { "crons": ["*/10 * * * *"] },
+  "triggers": { "crons": ["*/10 * * * *", "* * * * *"] },
   "vars": {
     // From the application's page in Discord's developer portal. Both are public by design.
     "APP_ID": "1586393240561520743",
@@ -48,6 +49,7 @@
     "CH_CASES": "1586409669159821403",
     "CH_TRAINING": "1586409619633217566",
     "CH_ADMIN": "1586409821794730174",
+    "CH_STAFF_VOICE": "1586409734351626240",   // where staff meetings are held
     // Where the bot keeps each level's part of the handbook. Each must be hidden from the levels below it.
     "CH_GUIDE_HELPER": "1586409569540772073",
     "CH_GUIDE_MODERATOR": "",
