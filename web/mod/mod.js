@@ -160,7 +160,8 @@ function drawReports() {
 const chip = (standing, until) => { const [t, c] = STANDING[standing] || ['No longer on the relay', 'hint']; return h('span', { class: `chip ${c}` }, `${t}${standing === 'good' || !standing ? '' : until ? ` until ${day(until)}` : standing === 'banned' ? ' for good' : ''}`); };
 const pastList = (list) => h('ul', { class: 'lines' }, list.map((a) => h('li', {}, h('b', {}, DID[a.what] || a.what), a.what === 'unban' ? '' : `${a.until ? ` until ${day(a.until)}` : a.what === 'ban' ? ' for good' : ''}: ${a.reason}`, h('div', { class: 'dim' }, `${when(a.since)}, by ${a.who}${a.report ? `, report ${a.report}` : ''}`), a.notice && h('details', {}, h('summary', {}, 'What the player was told'), h('blockquote', {}, a.notice)))));
 function reportCard(r) {
-  const n = readNote(r.note), child = r.lane === 'child', fact = (k, ...v) => [h('dt', {}, k), h('dd', {}, ...v)];
+  const n = { ...readNote(r.note) }, child = r.lane === 'child', fact = (k, ...v) => [h('dt', {}, k), h('dd', {}, ...v)];
+  if (r.record?.text) n.said = r.record.text;   // a public post, as the relay itself had it
   const others = view.rows.filter((x) => x.target === r.target && x.id !== r.id && x.state === 'open');
   return h('article', { class: 'card stack' },
     h('button', { class: 'back', type: 'button', onclick: () => { view.open = null; redraw(); } }, 'Back to the list'),
@@ -173,9 +174,10 @@ function reportCard(r) {
       r.standing && fact('See also', toPlayer(r), ADMIN() && [', ', toTraffic(r)]),
       fact('Friend code', h('code', {}, r.code)),
       r.target_made && fact('Identity made', `${span(Date.now() - r.target_made)} ago`),
-      fact('Proof', r.record ? `The relay's own record: this player sent it${r.record.feed ? ' (their status)' : ''}.` : h('span', { class: 'look' }, 'No record that this player sent it. The words are only what the reporter\'s Pantheon says.')),
+      fact('Proof', r.record ? `The relay's own record: this player ${r.post ? 'wrote' : 'sent'} it${r.record.name ? `, under the name "${r.record.name}"` : ''}${r.record.feed ? ' (their status)' : ''}.` : h('span', { class: 'look' }, 'No record that this player sent it. The words are only what the reporter\'s Pantheon says.')),
       ADMIN() && fact('Reporter', r.by_name || 'No longer on the relay', r.by_made ? `, identity made ${span(Date.now() - r.by_made)} ago` : ''),
       r.weight < 1 && fact('Weight', `${r.weight}. Less than 1: a new identity, one whose reports were closed as abuse, or several from one network.`),
+      r.post && fact('The post', r.up ? 'Still there. Enough reports hide it until someone here has looked.' : 'Gone: its writer or a moderator took it away, or it ran out.'),
       r.state !== 'open' && fact('Closed', `${CLOSED[r.state]}, ${when(r.closed)}`)),
     others.length > 0 && h('div', {}, h('h3', {}, `${some(others.length, 'other report')} waiting about this player`), h('ul', { class: 'lines' }, others.map((o) => h('li', {}, h('button', { type: 'button', class: 'link', onclick: () => { view.open = o.id; redraw(); } }, `${REASONS[o.reason] || o.reason}, ${span(Date.now() - o.t)} ago`))))),
     h('div', {}, h('h3', {}, 'Decided before'), r.past.length ? pastList(r.past) : h('p', { class: 'dim' }, 'Nothing: no warning, limit or ban.')),
@@ -186,11 +188,12 @@ function reportCard(r) {
 // ---- a step on a player ----
 // p: { fp or target, name, code, standing }. r: the report it answers, if any.
 function stepButtons(p, r = null) {
+  const take = r?.post && r.up ? [h('button', { type: 'button', onclick: () => stepBox('remove', p, r) }, `${STEPS.remove.label}...`)] : [];
   const gone = !p.standing, on = p.standing && p.standing !== 'good', locked = !ADMIN() && p.standing === 'banned' && !p.until;
   if (gone) return h('span', { class: 'dim' }, 'This identity is no longer on the relay, so there is no one to warn or ban.');
   if (locked) return h('span', { class: 'dim' }, 'Banned for good. Only an admin can change that.');
-  return ['warn', 'limit', 'ban'].map((s) => h('button', { type: 'button', class: s === 'ban' ? 'danger' : null, onclick: () => stepBox(s, p, r) }, `${STEPS[s].label}...`))
-    .concat(on ? h('button', { type: 'button', onclick: () => stepBox('unban', p, r) }, 'Lift it...') : [], ADMIN() ? h('button', { type: 'button', class: 'danger', onclick: () => eraseBox(p, r) }, 'Erase (under 13)...') : []);
+  return [...take, ...['warn', 'limit', 'ban'].map((s) => h('button', { type: 'button', class: s === 'ban' ? 'danger' : null, onclick: () => stepBox(s, p, r) }, `${STEPS[s].label}...`))]
+    .concat(on ? h('button', { type: 'button', onclick: () => stepBox('unban', p, r) }, 'Lift it...') : [], ADMIN() ? h('button', { type: 'button', class: 'danger', onclick: () => eraseBox(p, r) }, 'Erase (under 18)...') : []);
 }
 function openBox(title, ...parts) {
   $('box').replaceChildren(h('div', { class: 'stack' }, h('h2', { id: 'box-title' }, title), ...parts));
@@ -210,7 +213,7 @@ function stepBox(step, p, r) {
   const go = press(s.send, async () => {
     const body = { fp: fpOf(p), reason: step === 'unban' ? 'Lifted' : rule.value, notice: words.value.trim(), req, ...(days ? { days: Number(days.value) } : {}), ...(r ? { report: r.id } : {}) };
     if (!body.notice) throw new Refused(-1, { message: 'Write what the player is told.' });
-    await ask(step, body);
+    await ask(step, step === 'remove' ? { report: r.id, reason: body.reason, notice: body.notice, req } : body);
     let end = '';
     // Closing the report is a step of its own: if it fails, the first one still stands.
     if (r && shut.checked) await ask('resolve', { report: r.id, state: 'actioned' }).then(() => { end = ` Report ${r.id} is closed.`; }, (e) => { end = ` The report is still open: ${e.message}`; });
@@ -225,12 +228,12 @@ function stepBox(step, p, r) {
 function eraseBox(p, r) {
   const why = h('input', { type: 'checkbox' }), sure = h('input', { type: 'checkbox' });
   const go = press('Erase this player', async () => {
-    await ask('erase', { fp: fpOf(p), confirm: fpOf(p), reason: 'The age rule (13 or older)', ...(r ? { report: r.id } : {}) });
+    await ask('erase', { fp: fpOf(p), confirm: fpOf(p), reason: 'The age rule (18 or older)', ...(r ? { report: r.id } : {}) });
     $('box').close(); tell('Erased, and banned for good.'); await again(); await show();
   }, { class: 'danger', disabled: true });
   const both = () => { go.disabled = !(why.checked && sure.checked); }; why.addEventListener('change', both); sure.addEventListener('change', both);
-  openBox('Erase a player under 13', h('p', { class: 'dim' }, `${nameOf(p)}, ${p.code}`), h('p', {}, 'The relay bans this identity for good and deletes everything else it holds for it: the card, name, mail, what it shared, and closed reports. Only the ban and reports that are still open stay. The player gets no message.'),
-    h('label', { class: 'tick' }, why, 'I have good reason to believe this player is under 13.'), h('label', { class: 'tick' }, sure, 'I understand that this cannot be undone.'), confirmNote(), h('div', { class: 'row end' }, cancel(), go));
+  openBox('Erase a player under 18', h('p', { class: 'dim' }, `${nameOf(p)}, ${p.code}`), h('p', {}, 'The relay bans this identity for good and deletes everything else it holds for it: the card, name, mail, what it shared, and closed reports. Only the ban and reports that are still open stay. The player gets no message.'),
+    h('label', { class: 'tick' }, why, 'I have good reason to believe this player is under 18.'), h('label', { class: 'tick' }, sure, 'I understand that this cannot be undone.'), confirmNote(), h('div', { class: 'row end' }, cancel(), go));
 }
 function closeBox(r, state) {
   const child = r.lane === 'child', sure = child && h('input', { type: 'checkbox' });

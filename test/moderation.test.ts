@@ -99,7 +99,7 @@ describe('the ladder', () => {
     await register(d, later); await signIn(d, later);
     expect((await j<{ standing: string }>(await call('GET', '/v1/me', { as: d, now: later }))).standing).toBe('good');
   });
-  it('erase (a player under 13): only an admin, named twice; everything goes but the ban, open reports and what they hold', async () => {
+  it('erase (a player under 18): only an admin, named twice; everything goes but the ban, open reports and what they hold', async () => {
     const kid = await ready('Kid'), b = await ready('Bo'), c = await ready('Cy');
     const sent = await j<{ results: { hash: string }[] }>(await call('POST', '/v1/send', { as: kid, body: { envs: [{ env: sealTo(kid, b.box) }] } }));
     await call('POST', '/v1/send', { as: b, body: { envs: [{ env: sealTo(b, kid.box) }] } });

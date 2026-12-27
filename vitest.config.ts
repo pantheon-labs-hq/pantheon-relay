@@ -22,6 +22,7 @@ export default defineConfig(async () => ({
         RELAY_HOST: 'relay.test',
         MOD_ORIGIN: 'https://mod.test',
         TILES_READER: '4242 made-up/repo/.github/workflows/tiles.yml@refs/heads/master',
+        POSTS_ORIGIN: 'https://posts.test',
         TERMS_DATE: ''   // the tests that need the pages published set their own date
       }
     }
