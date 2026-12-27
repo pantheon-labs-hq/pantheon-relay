@@ -115,6 +115,9 @@ owner can change without a deploy. The page is in `assets/dashboard`, the server
 - **Every change** and every sign-in is a line in its change log and in mod-log. Drafts are not: nobody sees them yet.
 - **The numbers** (`src/metrics.ts`) are totals a day, without a name, an id or anybody's words. The bot can't see who joins
   or leaves, or how much is written: that needs a constant connection and more rights than it has.
+- **Downloads** (`src/downloads.ts`): new downloads and updates, by day and by version, from the totals GitHub keeps for each
+  release's files. An update is told apart by the check file that Pantheon fetches with the zip. Pantheon sends nothing for this.
+  The bot reads 30 releases every 10 minutes. There are no days before the first full reading, as GitHub's totals have no dates.
 - **Tickets** (`src/tickets/overview.ts`) is the one page that names people: the open tickets of every kind, who took them and
   how long they wait, and who may not open one. The names come from Discord each time and are not stored. It shows neither
   words nor outcomes.
