@@ -1,4 +1,5 @@
 // The bot's settings (bot/wrangler.jsonc) and the parts of Discord's interaction object the bot reads.
+import type { Near } from './newcomers';
 import type { Settings } from './settings';
 
 /** The part of Cloudflare's AI binding that /ask uses. */
@@ -7,6 +8,8 @@ export interface Env {
   DB: D1Database; ASSETS: Fetcher; AI?: Model;
   /** Where the weekly copies of the database go (src/backup.ts). */
   BACKUPS?: R2Bucket;
+  /** The relay's own answers for this bot (class Office in the relay's src/newcomers.ts): counts, never names. */
+  RELAY?: { near(after: number): Promise<Near[]> };
   PERSON_BURST?: RateLimit; STAFF_BURST?: RateLimit; SERVER_BURST?: RateLimit;
   APP_ID: string; PUBLIC_KEY: string; GUILD_ID: string;
   ROLE_ADMIN: string; ROLE_MODERATOR: string; ROLE_HELPER: string; ROLE_NEWS: string; ROLE_LIBRARY: string;
