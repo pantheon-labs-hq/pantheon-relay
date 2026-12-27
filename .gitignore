@@ -161,5 +161,7 @@ vite.config.ts.timestamp-*
 .dev.vars
 .dev.vars.*
 
-# The website's help page, written by site/tools/make-help.mjs
+# The website's help and news pages, written by site/tools/make-help.mjs and make-news.mjs
 site/public/help.html
+site/public/news.html
+site/public/news/

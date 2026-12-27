@@ -9,7 +9,7 @@
     "dev": "wrangler dev",
     "test": "vitest run",
     "test:bot": "vitest run --config bot/vitest.config.ts",
-    "build:site": "node site/tools/make-help.mjs",
+    "build:site": "node site/tools/make-help.mjs && node site/tools/make-news.mjs",
     "test:site": "npm run build:site && node --test site/test/site.test.mjs",
     "moderation": "node tools/try-mod.mjs",
     "posts": "node tools/try-posts.mjs",

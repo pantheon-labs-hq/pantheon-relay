@@ -1,8 +1,9 @@
-// Pantheon's website: what it is, the download, help, Discord and the player forms. Files only, no code of ours runs for a visit, so visits
-// don't count against the account's free daily requests that the relay and the bot live on. Read site/README.md first.
+// Pantheon's website: what it is, the download, help, Discord and the player forms. Files only: code of ours runs
+// for a clip alone (src/index.mjs says why), so other visits don't count against the account's free daily requests that the relay and the bot live on. Read site/README.md first.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "pantheon-site",
+  "main": "src/index.mjs",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
@@ -10,5 +11,5 @@
   // The help page is written from the bot's answers before every deploy and `wrangler dev`.
   "build": { "command": "npm run build:site" },
   // /report is served from report.html. An unknown address gets 404.html.
-  "assets": { "directory": "./public", "html_handling": "drop-trailing-slash", "not_found_handling": "404-page" }
+  "assets": { "directory": "./public", "html_handling": "drop-trailing-slash", "not_found_handling": "404-page", "binding": "ASSETS", "run_worker_first": ["/art/*.mp4"] }
 }

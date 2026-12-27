@@ -103,7 +103,7 @@ export function helpPage() {
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
-<nav class="bar" aria-label="Site"><a class="home" href="/"><img src="/art/temple.svg" alt="">Pantheon</a><a href="/download">Download</a><a href="/help" aria-current="page">Help</a><a href="/discord">Discord</a><a href="/report">Report a problem</a><a href="/idea">Share an idea</a></nav>
+<nav class="bar" aria-label="Site"><a class="home" href="/"><img src="/art/temple.svg" alt="">Pantheon</a><a href="/download">Download</a><a href="/news">News</a><a href="/help" aria-current="page">Help</a><a href="/discord">Discord</a><a href="/report">Report a problem</a><a href="/idea">Share an idea</a></nav>
 <header>
 <div class="key"></div>
 <div class="top">
