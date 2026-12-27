@@ -9,18 +9,21 @@ import { added, decide, libraryCare, nominate, nominations, pressed } from '../s
 
 const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1] };
 interface Call { method: string; path: string; body: any }
-let calls: Call[], next: number, refuse: (c: Call) => number | undefined;
+let calls: Call[], next: number, refuse: (c: Call) => number | undefined, made: { id: string, name: string }[];
 const OWNER = String((1n << 60n) - 1n), RULES = '/guilds/1/auto-moderation/rules';
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   for (const t of ['state', 'posts', 'uses', 'nominations', 'voice_settings']) await env.DB.exec(`DELETE FROM ${t}`);
-  calls = []; next = 900; refuse = () => undefined; env.ROLE_LIBRARY = '';
+  calls = []; made = []; env.spent = 0; next = 900; refuse = () => undefined; env.ROLE_LIBRARY = '';
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const c: Call = { method: init.method!, path: url.replace('https://discord.com/api/v10', ''), body: init.body ? JSON.parse(init.body as string) : undefined };
     calls.push(c);
     const no = refuse(c);
     if (no) return Response.json({ code: 1 }, { status: no });
+    if (c.method === 'GET' && c.path === RULES) return Response.json(made);
     if (c.path === '/guilds/1') return Response.json({ owner_id: '101' });
+    if (c.method === 'POST' && c.path === RULES) made.push({ id: String(next), name: c.body.name });
+    if (c.method === 'DELETE' && c.path.startsWith(RULES)) made = made.filter((r) => !c.path.endsWith(`/${r.id}`));
     return c.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ id: String(next++) });
   });
 });

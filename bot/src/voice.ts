@@ -3,7 +3,7 @@
 // as everywhere else; once a minute it says that it is there and gets the owner's settings and the agreed calls back.
 // The PC's key opens the paths in this file and nothing else. It is made in the dashboard, and only its SHA-256 is kept.
 import { DAY, MINUTE, type Env, type Interaction, type Member, type User } from './env';
-import { call, DiscordError, post, say, type Out } from './discord';
+import { call, DiscordError, enough, post, say, type Out } from './discord';
 import { TIMEOUTS } from './commands';
 import { card, FIGURE } from './look';
 import { within } from './limits';
@@ -215,18 +215,18 @@ const NOBODY = 'This alert is about nobody in particular. Use `/warn` or `/timeo
 const about = (r: Row) => [`**About:** ${KINDS[r.kind]}`];
 
 /** Buttons whose id begins with "voice:". */
-export async function pressed(env: Env, i: Interaction, now: number): Promise<object> {
+export async function pressed(env: Env, ctx: ExecutionContext, i: Interaction, now: number): Promise<object> {
   const [, what, id] = i.data!.custom_id!.split(':'), me = i.member!.user.id, r = await rowOf(env, id);
   const problem = stop(env, i, r, now);
   if (problem) return say(problem);
   if (what === 'claim') {
     await env.DB.prepare('UPDATE voice_alerts SET claimed_by = ?, claimed_at = ? WHERE id = ?').bind(me, now, id).run();
-    if (!r!.test) await log(env, now, 'Voice alert taken', [...about(r!), `**By:** <@${me}>`]);
+    if (!r!.test) ctx.waitUntil(log(env, now, 'Voice alert taken', [...about(r!), `**By:** <@${me}>`]));   // Discord waits three seconds for the answer
     return change(withField(i, 'Taken by', `<@${me}>`), buttons(id, true, !!r!.user_id));
   }
   if (what === 'dismiss') {
     if (!(await settle(env, id))) return say('Somebody has dealt with this already.');
-    if (!r!.test) { await tally(env, `voice:dismissed:${r!.kind}`, now); await log(env, now, 'Voice alert dismissed', [...about(r!), `**By:** <@${me}>`]); }
+    if (!r!.test) { await tally(env, `voice:dismissed:${r!.kind}`, now); ctx.waitUntil(log(env, now, 'Voice alert dismissed', [...about(r!), `**By:** <@${me}>`])); }
     // It was nothing: neither the words nor who it was about stay. The bare row keeps the same alert from coming twice.
     await env.DB.prepare("UPDATE voice_alerts SET user_id = '' WHERE id = ?").bind(id).run();
     return change([card(`${FIGURE.owl} Dismissed`, `It was nothing, says <@${me}>. The words are gone.`)], []);
@@ -278,8 +278,9 @@ export async function voiceCare(env: Env, now: number): Promise<void> {
     await setState(env, 'voice', JSON.stringify({ ...s, ready: false, rooms: [] } satisfies Status));
   }
   await env.DB.exec("UPDATE voice_alerts SET state = 'open' WHERE state = 'busy'");   // one that was cut off halfway
-  const { results } = await env.DB.prepare('SELECT * FROM voice_alerts WHERE at < ? ORDER BY at LIMIT 10').bind(now - ALERT_KEPT).all<Row>();
+  const { results } = await env.DB.prepare('SELECT * FROM voice_alerts WHERE at < ? ORDER BY RANDOM() LIMIT 10').bind(now - ALERT_KEPT).all<Row>();
   for (const r of results) {
+    if (enough(env)) return;
     try { await call(env, 'DELETE', `/channels/${r.channel_id}/messages/${r.message_id}`); } catch (e) {
       if (!(e instanceof DiscordError && e.status === 404)) { await failed(env, 'old voice alert', e); continue; }
     }

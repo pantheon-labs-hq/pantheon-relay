@@ -2,13 +2,13 @@
 // voice bot is listening, it writes the call down: both are told so before they ask or agree, and without both yeses there
 // is no call. The words are a file in a staff channel, never in the database, and are deleted after 30 days.
 import { DAY, MINUTE, YEAR, type Env, type Interaction } from '../env';
-import { call, DiscordError, post, say, type Out } from '../discord';
+import { call, DiscordError, enough, post, say, type Out } from '../discord';
 import { card, FIGURE } from '../look';
 import { failed } from '../metrics';
 import { why } from '../moderation';
 import { getState } from '../state';
 import { button, mayHandle, row, ticketOf, type Ticket } from './index';
-import { drop, voiceRoom } from './rooms';
+import { drop, undo, voiceRoom } from './rooms';
 import { shown, type Summary } from '../notes';
 import { summarizes } from '../voice';
 import { asFile, numbered, share, shared, shareLate } from './fixes';
@@ -47,14 +47,16 @@ export const CLIPS = 'Our bots keep no sound, but the other person may still rec
 
 async function ask(env: Env, i: Interaction, t: Ticket, written: number, now: number): Promise<string> {
   const me = i.member!.user.id, theirs = me === t.user_id;
-  if (await env.DB.prepare("SELECT 1 FROM ticket_calls WHERE ticket_id = ? AND (state = 'open' OR (state = 'asked' AND at > ?))").bind(t.id, now - ANSWER_BY).first()) return 'There is a call or a question about one already.';
-  const c = await env.DB.prepare('INSERT INTO ticket_calls (ticket_id, asked_by, staff_id, written, at) VALUES (?, ?, ?, ?, ?) RETURNING id').bind(t.id, me, theirs ? t.staff_id : me, written, now).first<{ id: number }>();
+  // In one step, so that both asking at once makes one question.
+  const c = await env.DB.prepare(`INSERT INTO ticket_calls (ticket_id, asked_by, staff_id, written, at) SELECT ?1, ?2, ?3, ?4, ?5
+    WHERE NOT EXISTS (SELECT 1 FROM ticket_calls WHERE ticket_id = ?1 AND (state = 'open' OR (state = 'asked' AND at > ?6))) RETURNING id`).bind(t.id, me, theirs ? t.staff_id : me, written, now, now - ANSWER_BY).first<{ id: number }>();
+  if (!c) return 'There is a call or a question about one already.';
   const other = theirs ? t.staff_id! : t.user_id;
-  await post(env, t.room!, {
+  try { await post(env, t.room!, {
     content: `<@${other}>`, users: [other],
     embeds: [card(`${FIGURE.hermes} A voice call?`, `<@${me}> would like to talk.\n${await terms(env, written)}\n${CLIPS}`)],
-    components: row(button(written ? 'Agree to the call and the text' : 'Agree', `call:yes:${c!.id}`, 3), button('Not now', `call:no:${c!.id}`))
-  });
+    components: row(button(written ? 'Agree to the call and the text' : 'Agree', `call:yes:${c.id}`, 3), button('Not now', `call:no:${c.id}`))
+  }); } catch (e) { await env.DB.prepare('DELETE FROM ticket_calls WHERE id = ?').bind(c.id).run(); throw e; }   // nobody saw the question
   return 'Asked. The room opens when they agree.';
 }
 
@@ -71,7 +73,7 @@ async function open(env: Env, i: Interaction, t: Ticket, c: Call, now: number): 
     room = await voiceRoom(env, t.id, [t.user_id, won.staff_id, ...bots]);
     await env.DB.prepare('UPDATE ticket_calls SET room = ?, written = ? WHERE id = ?').bind(room, bots.length ? c.written : 0, c.id).run();
   } catch (e) {
-    if (room) await drop(env, room, 'a call that failed').catch(() => undefined);
+    if (room) await undo(env, room, `call-${t.id}`);
     await env.DB.prepare("UPDATE ticket_calls SET state = 'over' WHERE id = ?").bind(c.id).run();
     throw e;
   }
@@ -162,9 +164,10 @@ async function inside(env: Env, room: string, user: string): Promise<boolean> {
 }
 /** Every ten minutes: empty voice rooms, old transcripts, old rows. */
 export async function callsOver(env: Env, now: number): Promise<void> {
-  const { results } = await env.DB.prepare("SELECT c.*, t.user_id, t.room AS ticket_room FROM ticket_calls c JOIN tickets t ON t.id = c.ticket_id WHERE c.state = 'open' AND c.opened <= ? ORDER BY c.opened LIMIT 5").bind(now - JOIN_BY).all<Call & { user_id: string, ticket_room: string }>();
+  const { results } = await env.DB.prepare("SELECT c.*, t.user_id, t.room AS ticket_room FROM ticket_calls c JOIN tickets t ON t.id = c.ticket_id WHERE c.state = 'open' AND c.opened <= ? ORDER BY RANDOM() LIMIT 5").bind(now - JOIN_BY).all<Call & { user_id: string, ticket_room: string }>();
   const away = results.some((c) => c.written) && !(await listeners(env, now)).length;
   for (const c of results) {
+    if (enough(env)) return;
     try {
       if (!c.room || !(await inside(env, c.room, c.user_id) || await inside(env, c.room, c.staff_id!))) await end(env, c);
       else if (c.written && !c.warned && away) {
@@ -174,8 +177,9 @@ export async function callsOver(env: Env, now: number): Promise<void> {
     } catch (e) { await failed(env, 'empty voice room', e); }
   }
   await shareLate(env, now);
-  const { results: old } = await env.DB.prepare('SELECT c.*, t.room AS ticket_room FROM ticket_calls c LEFT JOIN tickets t ON t.id = c.ticket_id WHERE c.note_id IS NOT NULL AND c.note_at <= ? LIMIT 5').bind(now - TRANSCRIPT_KEPT).all<Call & { ticket_room: string | null }>();
+  const { results: old } = await env.DB.prepare('SELECT c.*, t.room AS ticket_room FROM ticket_calls c LEFT JOIN tickets t ON t.id = c.ticket_id WHERE c.note_id IS NOT NULL AND c.note_at <= ? ORDER BY RANDOM() LIMIT 5').bind(now - TRANSCRIPT_KEPT).all<Call & { ticket_room: string | null }>();
   for (const n of old) {
+    if (enough(env)) return;
     const remove = async (channel: string | null, id: string | null) => {
       if (channel && id) try { await call(env, 'DELETE', `/channels/${channel}/messages/${id}`); } catch (e) { if (!(e instanceof DiscordError && e.status === 404)) throw e; }
     };

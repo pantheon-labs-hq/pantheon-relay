@@ -22,6 +22,8 @@ export const about = (kind: string): string => kind === 'own_word' ? 'something 
 export const PLACES: Record<string, string> = { voice: 'voice', chat: 'written chat', both: 'voice and written chat' };
 /** Discord takes 1000 words in one rule. */
 export const MOST = 1000;
+/** Kept in place of the rule's fingerprint when nobody knows what Discord has. */
+const UNSURE = 'unsure';
 const EACH = 20, RULE = "Pantheon's library";
 interface Row { id: number; word: string; k: string; kind: string; place: string; state: string; at: number }
 
@@ -96,6 +98,7 @@ export async function decide(env: Env, id: number, what: string): Promise<Row | 
     : env.DB.prepare('DELETE FROM nominations WHERE id = ? AND state = ? RETURNING *').bind(id, what === 'no' ? 'open' : 'yes')).first<Row>();
   if (!r || what === 'no') return r;
   try { await spread(env); } catch (e) {
+    await setState(env, 'library_filter', UNSURE);   // Discord may have taken the change all the same
     // As it was before. The filter itself is put right again within ten minutes (libraryCare).
     await env.DB.prepare('INSERT INTO nominations (id, word, k, kind, place, state, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET state = excluded.state')
       .bind(r.id, r.word, r.k, r.kind, r.place, what === 'yes' ? 'open' : 'yes', r.at).run();
@@ -127,12 +130,22 @@ const ruleOf = (env: Env, words: string[]) => ({
 });
 /** One rule of the bot's own. The server's other rules are left alone. Without words there is no rule. */
 async function filter(env: Env, words: string[]): Promise<void> {
-  const path = `/guilds/${env.GUILD_ID}/auto-moderation/rules`, id = await getState(env, 'library_rule'), body = ruleOf(env, words);
   const gone = (e: unknown) => { if (!(e instanceof DiscordError && e.status === 404)) throw e; };
+  const path = `/guilds/${env.GUILD_ID}/auto-moderation/rules`, body = ruleOf(env, words);
+  let id = await getState(env, 'library_rule') || undefined;
+  // Looked for on the server when that is needed: Discord may have made it although its answer was lost, or two were made at the same moment.
+  if (!id || await getState(env, 'library_filter') === UNSURE) {
+    const all = (await call<{ id: string, name: string }[]>(env, 'GET', path)).filter((r) => r.name === RULE);
+    id = (all.find((r) => r.id === id) ?? all[0])?.id;
+    for (const r of all) if (r.id !== id) await call(env, 'DELETE', `${path}/${r.id}`, undefined, 'library').catch(gone);
+  }
   if (!words.length) {
     if (id) { await call(env, 'DELETE', `${path}/${id}`, undefined, 'library').catch(gone); await setState(env, 'library_rule', ''); }
-  } else if (!(id && await call(env, 'PATCH', `${path}/${id}`, body, 'library').then(() => true, gone))) {
+  } else if (id && await call(env, 'PATCH', `${path}/${id}`, body, 'library').then(() => true, gone)) {
+    await setState(env, 'library_rule', id);
+  } else {
     await setState(env, 'library_rule', (await call<{ id: string }>(env, 'POST', path, body, 'library')).id);
+    return setState(env, 'library_filter', UNSURE);   // the next run looks whether it is the only one
   }
   await setState(env, 'library_filter', await print(JSON.stringify(body)));
 }
