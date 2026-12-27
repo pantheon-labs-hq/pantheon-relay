@@ -1,7 +1,7 @@
 // The moderation page's server side: everything on the page's own address (MOD_ORIGIN). The page itself is plain files
-// (mod/). It has nothing of the players' API, and the players' address has nothing of this one.
+// (web/mod/). It has nothing of the players' API, and the players' address has nothing of this one.
 //   POST /v1/mod/<step>, JSON, from the page itself only. Before signing in: challenge, signin, door, join.
-//   Reading: me, reports, player, traffic, stats, log, staff, errors, tilesets. Steps: warn, limit, ban, unban, erase, resolve,
+//   Reading: me, reports, player, traffic, stats, log, staff, errors, tilesets. Steps: warn, limit, ban, unban, erase, remove (a public post), resolve,
 //   grant, and changes to staff, errors and tilesets.
 // Two roles. An admin may do everything. A moderator warns, limits, bans for up to 30 days and closes reports; does not
 // see child-safety reports or who made a report; and cannot lift a ban for good, erase, see the log, or
@@ -9,14 +9,15 @@
 import { fromHex, friendCode, isB64u, readCode } from '../bytes';
 import { DAY, type Env } from '../env';
 import { nameKey } from '../format';
-import { errorResponse, fail, HttpError, json, parseJson, readBody } from '../http';
+import { errorResponse, fail, HttpError, json, pageFile, pageHeaders, parseJson, readBody } from '../http';
 import type { Ctx } from '../router';
 import { adminAction } from '../routes/reports';
 import { listErrors } from '../routes/errors';
 import { listTilesets } from '../routes/tiles';
 import { getLimits } from '../limits';
 import { relayTraffic, trafficOf, WEEK } from '../newcomers';
-import { getKey, isNewKey, KeyRow, standingOf } from '../store';
+import { getKey, isNewKey, KeyRow, standingOf, sysMail } from '../store';
+import { dropPublic, plainName } from '../routes/public';
 import { addStaff, cleanName, cookie, INVITE_MS, join, makeDoor, Me, needProof, needRecent, newChallenge, note, openDoor, signIn, whoIs } from './signin';
 import { siteOf } from './passkey';
 
@@ -25,21 +26,13 @@ const FP = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$
 const int = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 const skipOf = (v: unknown) => (int(v) ? v : 0);
 
-// Sent with everything from this address. The page may run only its own script and style and talk only to itself.
-const HEADERS: Record<string, string> = {
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'",
-  'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
-  'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin', 'strict-transport-security': 'max-age=31536000',
-  'permissions-policy': 'publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=()'
-};
-
 export const isModHost = (env: Env, url: URL) => !!env.MOD_ORIGIN && url.host === new URL(env.MOD_ORIGIN).host;
 
 export async function modSite(env: Env, req: Request, url: URL, ctx: ExecutionContext, now: number): Promise<Response> {
   let res: Response;
   try { res = await answer(env, req, url, ctx, now); } catch (e) { res = errorResponse(e); }
   const out = new Response(res.body, res);
-  for (const [k, v] of Object.entries(HEADERS)) out.headers.set(k, v);
+  for (const [k, v] of Object.entries(pageHeaders(env.MOD_ORIGIN, true))) out.headers.set(k, v);
   return out;
 }
 
@@ -47,8 +40,7 @@ async function answer(env: Env, req: Request, url: URL, ctx: ExecutionContext, n
   const step = /^\/v1\/mod\/([a-z]{2,12})$/.exec(url.pathname)?.[1];
   if (!step) {
     if (url.pathname.startsWith('/v1/')) fail(404, 'not_found', 'No such route.');
-    if (req.method !== 'GET' && req.method !== 'HEAD') fail(405, 'method', 'That method is not allowed here.');
-    return env.ASSETS.fetch(new Request(url, { method: req.method }));
+    return pageFile(env, req, url, 'mod');
   }
   // Another site can neither send this type nor hide where it comes from.
   if (req.method !== 'POST' || req.headers.get('origin') !== env.MOD_ORIGIN || req.headers.get('content-type') !== 'application/json') fail(403, 'origin', 'Only the moderation page itself can ask this.');
@@ -76,17 +68,19 @@ async function waiting(c: Ctx, me: Me) {
 }
 
 interface ReportRow { id: number, target: string, by_fp: string, record: string | null, sealed: number, card_name: string | null, k_state: string | null, k_standing: string | null, k_until: number | null }
-const REPORT = "SELECT r.id, r.target, r.by_fp, r.reason, r.lane, r.note, r.record, r.t, r.state, r.closed, r.weight, r.evidence IS NOT NULL AS sealed, k.made AS target_made, json_extract(k.card, '$.name') AS card_name, "
+const REPORT = "SELECT r.id, r.target, r.by_fp, r.reason, r.lane, r.note, r.record, r.t, r.state, r.closed, r.weight, r.post, EXISTS (SELECT 1 FROM public_posts p WHERE p.id = r.post) AS up, r.evidence IS NOT NULL AS sealed, k.made AS target_made, json_extract(k.card, '$.name') AS card_name, "
   + "k.state AS k_state, k.standing AS k_standing, k.standing_until AS k_until, b.made AS by_made, json_extract(b.card, '$.name') AS by_name, (SELECT COUNT(*) FROM actions a WHERE a.fp = r.target) AS target_actions "
   + "FROM reports r LEFT JOIN keys k ON k.fp = r.target LEFT JOIN keys b ON b.fp = r.by_fp ";
+// A name a player chose, without signs that could make it read as something else.
+const shown = (name: unknown) => (typeof name === 'string' ? plainName(name) : null);
 // A report for the page. A moderator is not told who made it.
 function shape(r: ReportRow & Record<string, unknown>, me: Me, now: number) {
   const { by_fp, by_name, by_made, k_state, k_standing, k_until, record, ...rest } = r;
-  let rec: { from?: string } | null = null;
+  let rec: { from?: string, text?: string, name?: string } | null = null;
   try { rec = record ? JSON.parse(record) : null; } catch { /* none */ }
-  return { ...rest, sealed: !!r.sealed, record: rec ? { feed: rec.from === 'feed' } : null, code: friendCode(fromHex(r.target)!),
+  return { ...rest, sealed: !!r.sealed, record: rec ? { feed: rec.from === 'feed', text: rec.text, name: rec.name } : null, card_name: shown(r.card_name), up: !!r.up, code: friendCode(fromHex(r.target)!),
     standing: k_state === null ? null : standingOf({ state: k_state, standing: k_standing!, standing_until: k_until }, now), until: k_until,
-    ...(me.staff.role === 'admin' ? { by: by_fp, by_name, by_made } : {}) };
+    ...(me.staff.role === 'admin' ? { by: by_fp, by_name: shown(by_name), by_made } : {}) };
 }
 interface Act { fp: string, by: string | null, who: string | null }
 const ACTIONS = "SELECT a.id, a.fp, a.what, a.reason, a.since, a.until, a.notice, a.report, a.by, s.name AS who FROM actions a LEFT JOIN mod_staff s ON a.by = 'staff:' || s.id ";
@@ -121,7 +115,7 @@ const player: Step = async (c, me) => {
     const acts = (await db.prepare(ACTIONS + 'WHERE a.fp = ? ORDER BY a.since DESC, a.id DESC LIMIT 100').bind(fp).all<Act>()).results;
     const about = (await db.prepare(REPORT + 'WHERE r.target = ?' + noChild(me) + ' ORDER BY r.t DESC LIMIT 100').bind(fp).all<ReportRow & Record<string, unknown>>()).results;
     const made = (await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(state = 'abuse'), 0) AS abuse FROM reports WHERE by_fp = ?").bind(fp).first<{ n: number, abuse: number }>())!;
-    return { fp, code: friendCode(fromHex(fp)!), gone: !r, name: r?.name ?? null, made: r?.made ?? null, listed: !!r?.listed, standing: r ? standingOf(r, c.now) : null, until: r?.standing_until ?? null,
+    return { fp, code: friendCode(fromHex(fp)!), gone: !r, name: shown(r?.name), made: r?.made ?? null, listed: !!r?.listed, standing: r ? standingOf(r, c.now) : null, until: r?.standing_until ?? null,
       actions: acts.map(told), reports: about.map(x => shape(x, me, c.now)), reportsMade: me.staff.role === 'admin' ? made : null };
   }));
   const seen = found.filter(f => !f.gone || f.actions.length || f.reports.length);
@@ -139,7 +133,7 @@ const traffic: Step = async (c, me) => {
     : c.env.DB.prepare(NEARS + 'near_limit n JOIN keys k ON k.fp = n.fp GROUP BY k.fp ORDER BY open > 0 DESC, last DESC LIMIT 20 OFFSET ?').bind(skipOf(o.skip))).all<Pick<KeyRow, 'fp' | 'made' | 'state' | 'standing' | 'standing_until'> & { name: string | null, open: number }>()).results;
   if (one && rows.length) await note(c, me.staff.id, 'traffic', { fp: one });
   const limits = await getLimits(c.env, c.now);
-  const players = await Promise.all(rows.map(async r => ({ fp: r.fp, code: friendCode(fromHex(r.fp)!), name: r.name, made: r.made, standing: standingOf(r, c.now), until: r.standing_until, open: r.open > 0, traffic: await trafficOf(c.env, r, limits, c.now) })));
+  const players = await Promise.all(rows.map(async r => ({ fp: r.fp, code: friendCode(fromHex(r.fp)!), name: shown(r.name), made: r.made, standing: standingOf(r, c.now), until: r.standing_until, open: r.open > 0, traffic: await trafficOf(c.env, r, limits, c.now) })));
   return json({ players, total: (await c.env.DB.prepare('SELECT COUNT(DISTINCT fp) AS n FROM near_limit').first<{ n: number }>())!.n, near: await nearNow(c), now: c.now });
 };
 // The whole relay in numbers and its 10 busiest players, { days: 1 } (today) or 7 (admins). Counts only. The look is in the
@@ -149,7 +143,7 @@ const stats: Step = async (c, me) => {
   const days = c.json().days === WEEK ? WEEK : 1, SEEN = 'The busiest players';
   const r = await relayTraffic(c.env, days, c.now), limits = await getLimits(c.env, c.now);
   if (r.top.length && !await c.env.DB.prepare("SELECT 1 FROM mod_log WHERE staff = ? AND what = 'traffic' AND detail = ? AND t > ? LIMIT 1").bind(me.staff.id, SEEN, c.now - DAY / 24).first()) await note(c, me.staff.id, 'traffic', { detail: SEEN });
-  return json({ ...r, days, now: c.now, top: r.top.map(p => ({ fp: p.fp, code: friendCode(fromHex(p.fp)!), name: p.name, send: p.send, publish: p.publish, req: p.req, fresh: isNewKey(p as unknown as KeyRow, c.now, limits.new_key_days), standing: standingOf(p, c.now), until: p.standing_until })) });
+  return json({ ...r, days, now: c.now, top: r.top.map(p => ({ fp: p.fp, code: friendCode(fromHex(p.fp)!), name: shown(p.name), send: p.send, publish: p.publish, req: p.req, fresh: isNewKey(p as unknown as KeyRow, c.now, limits.new_key_days), standing: standingOf(p, c.now), until: p.standing_until })) });
 };
 // { fp, send }: that many messages a day until the player's first week ends; 0 goes back to the usual number; without
 // "send" the limit stays and the player leaves the list of those waiting.
@@ -170,7 +164,7 @@ const log: Step = async (c, me) => {
   admin(me);
   const rows = (await c.env.DB.prepare("SELECT l.id, l.t, l.what, l.fp, l.report, l.detail, l.done, s.name AS who, json_extract(k.card, '$.name') AS name FROM mod_log l LEFT JOIN mod_staff s ON s.id = l.staff LEFT JOIN keys k ON k.fp = l.fp ORDER BY l.id DESC LIMIT ? OFFSET ?")
     .bind(PAGE, skipOf(c.json().skip)).all()).results;
-  return json({ log: rows, total: (await c.env.DB.prepare('SELECT COUNT(*) AS n FROM mod_log').first<{ n: number }>())!.n, now: c.now });
+  return json({ log: rows.map(r => ({ ...r, name: shown(r.name) })), total: (await c.env.DB.prepare('SELECT COUNT(*) AS n FROM mod_log').first<{ n: number }>())!.n, now: c.now });
 };
 
 // ---- steps on players and reports ----
@@ -207,6 +201,20 @@ const act: Step = async (c, me, step) => {
   // What erasing removes includes the player's key in this log.
   const x = { fp: step === 'erase' ? undefined : o.fp as string, report: report as number | null, detail: step === 'erase' ? 'The age rule' : days + String(o.reason || '').slice(0, 200) };
   return logged(c, me, step, x, () => adminAction(c, { role: me.staff.role, by: 'staff:' + me.staff.id }, step));
+};
+// Takes one public post away, and tells its writer which rule and how to ask about it. { report, reason, notice, req }
+const remove: Step = async (c, me) => {
+  const o = c.json(), db = c.env.DB, reason = String(o.reason || '').slice(0, 200), notice = String(o.notice || '').slice(0, 2000);
+  if (!reason || !notice || !(typeof o.req === 'string' && isB64u(o.req) && o.req.length >= 16 && o.req.length <= 64)) fail(400, 'bad_request', 'Send the "reason", the "notice" and a request id in "req".');
+  const r = int(o.report) ? await db.prepare('SELECT target, lane, post FROM reports WHERE id = ?').bind(o.report).first<{ target: string, lane: string, post: string | null }>() : null;
+  if (!r || !r.post || (me.staff.role !== 'admin' && r.lane === 'child')) fail(404, 'not_found', 'That report is not about a public post.');
+  await needProof(c, me);
+  return logged(c, me, 'remove', { fp: r!.target, report: o.report as number, detail: reason }, async () => {
+    if (!await dropPublic(c.env, 'id = ?', r!.post)) return json({ ok: true, again: true });
+    await db.prepare('INSERT INTO actions (fp, what, reason, since, until, by, notice, report, req) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)').bind(r!.target, 'remove', reason, c.now, 'staff:' + me.staff.id, notice, o.report, o.req).run();
+    if (await getKey(c.env, r!.target)) await sysMail(c.env, r!.target, 'mod.notice', { what: 'remove', reason, until: null, notice, appeal: c.env.CONTACT }, c.now);
+    return json({ ok: true });
+  });
 };
 const resolve: Step = async (c, me) => {
   const o = c.json(), r = int(o.report) ? await c.env.DB.prepare('SELECT target, lane, state FROM reports WHERE id = ?').bind(o.report).first<{ target: string, lane: string, state: string }>() : null;
@@ -291,4 +299,4 @@ const signOut: Step = async (c, me) => {
   return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
 };
 
-const STEPS: Record<string, Step> = { me: show, reports, player, traffic, stats, grant, log, staff, errors, tilesets, warn: act, limit: act, ban: act, unban: act, erase: act, resolve, signout: signOut };
+const STEPS: Record<string, Step> = { me: show, reports, player, traffic, stats, grant, log, staff, errors, tilesets, warn: act, limit: act, ban: act, unban: act, erase: act, remove, resolve, signout: signOut };

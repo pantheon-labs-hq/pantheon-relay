@@ -17,7 +17,7 @@ describe('info', () => {
     expect(o.pollMinutes).toBe(5);
     expect(r.headers.get('cache-control')).toBe('public, max-age=600');
     expect(r.headers.get('x-pnth-load')).toBe('0');
-    expect((await call('GET', '/v1/public')).status).toBe(404);
+    expect((await call('GET', '/v1/public')).status).toBe(401);   // public posts: signed in only (public.test.ts)
     expect((await call('POST', '/v1/react', { body: {} })).status).toBe(404);
     expect((await call('DELETE', '/v1/info')).status).toBe(405);
   });

@@ -23,7 +23,7 @@ This repository also holds two smaller programs. Each of the three has its own d
 | a send log: each envelope's hash with the session it came over, kept 30 days (a year if it's reported) | |
 | a transparency log of key and name changes, as hashes only | |
 
-The relay is friends-only for now: it has no public posts and no public feed. Without a key anyone can read only its status (`/v1/info`), the transparency log, and the terms and the privacy notice (`/terms`, `/privacy`).
+Public posts are the one thing players share that the relay can read; they are off for now (see "Public posts" below). Without a key anyone can read only its status (`/v1/info`), the transparency log, and the terms and the privacy notice (`/terms`, `/privacy`).
 
 ## Running it on your PC
 
@@ -56,12 +56,14 @@ The tests use made-up players and the published RFC 8032 test keys. No real play
 | `src/routes/mail.ts` | sending sealed mail, the inbox (cursors, 304s), acks across a player's devices, refusing keys |
 | `src/routes/feed.ts` | publishing scope envelopes, slots, the ACL, friends' feeds, deleting, R2 bodies by hash |
 | `src/newcomers.ts` | new players' daily limit for messages: the note when one comes near it, the higher limit an admin gives, and a player's traffic in numbers; the whole relay's, and its 10 busiest players |
+| `src/routes/public.ts` | public posts: writing, reading, hiding, and what takes them away |
 | `src/routes/link.ts` | the pairing box for linking a second PC |
 | `src/routes/reports.ts` | reports with the send log's record, and moderators' actions (warn, limit, ban) |
 | `src/routes/errors.ts` | error reports: cleaning, counting by kind, and the admin's list |
 | `src/hub.ts` | the push mailbox: a Durable Object with hibernating WebSockets and the version tags behind cheap 304s |
 | `src/pages/` | the public pages `/terms` and `/privacy`: the words in `text.ts`, the page around them in `render.ts` |
-| `src/mod/`, `mod/` | the moderation page: its server side and its files (below) |
+| `src/mod/`, `web/mod/` | the moderation page: its server side and its files (below) |
+| `src/posts/`, `web/posts/` | the posts page, where players read friends' posts in a browser: its server side and its files (below) |
 | `src/klog.ts` | the transparency log: a hash chain, heads signed every 10 minutes |
 | `src/cron.ts` | every 10 minutes: sign the log head; on the hour: delete what has expired |
 | `migrations/` | the D1 schema |
@@ -97,6 +99,7 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `GET /v1/export` | session | everything the relay holds for my key (once a day) |
 | `POST /v1/forget` | device | delete everything for my key (refused during cooling-off) |
 | `GET /v1/log/head`, `GET /v1/log?after=` | none | the transparency log |
+| `GET /v1/browsers`, `POST /v1/browsers` | session | the browsers that may read posts: list them; `{ id, code }` makes a link, `{ id, box, parts }` lets the browser that opened it in and later sends a newer box, `{ end: [id] }` or `{ end: "all" }` signs out (The posts page, below) |
 | `POST /v1/tiles` | a tag | `{ v: 1, tag, set, tiles }`: a PC's best version of each map tile of one tileset, in place of its last one; no identity. Refused (403) while the privacy page is not published or `tiles_day` is 0; `{ kept: 0, full: true }` when the tileset has enough |
 | `POST /v1/tiles/forget` | a tag | `{ list: [{ set, tag }] }`: the PC's own tiles go |
 | `POST /v1/errors` | none | `{ v: 1, app, win, errors }`: what went wrong in a Pantheon, up to 20 kinds; no identity and no tag. Cleaned of names, paths and ids again here, then only counted by kind; new kinds have a limit of their own a day (`errors_new`). Refused (403) while the privacy page is not published or `errors_day` is 0 |
@@ -193,11 +196,57 @@ Erase the identity that took it (on the moderation page, or `POST /v1/admin/eras
 
 Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, and every other route answers `308` for 90 days. `npx wrangler d1 export pantheon-relay --remote --cwd .. --output <file>` and an R2 copy move the data.
 
+## The posts page
+
+`posts.pantheon-labs-hq.com` shows a player the posts their friends share with them, and their own, live in a browser. It is
+the same Worker on an address of its own (`POSTS_ORIGIN`; empty: there is no such page). Its files are in `web/posts/`, its
+routes (`/v1/posts/<step>`) in `src/posts/`. `npm run posts` runs it on your PC with made-up players.
+
+**Signing in.** Only from Pantheon, and there is no password. Pantheon sends the relay the SHA-256 of a code
+(`POST /v1/browsers`), and makes the link `https://posts.pantheon-labs-hq.com/#<code>.<link key>`; what stands after the `#`
+isn't part of any request. After a press, the browser makes a key pair of its own (the private key can't be read out of it)
+and trades the code, once and within 10 minutes, for a place to wait. It and Pantheon show the same 6 digits, made from the code
+and the browser's public key; a mark made with the link key shows Pantheon that the relay passed the right key on. Only when
+the player says yes in Pantheon does the browser get its sign-in and a box sealed to its own key. The format is in
+`web/posts/engine/social-browser.js`.
+
+**What such a browser can do.** Read the posts of the player and their friends, and nothing else: no sending, no publishing, no
+mail, no devices, and no other part of a feed. Pantheon names the parts that are posts for each browser, and the relay gives
+only those that the player may read at that moment. The relay checks the sign-in anew for every request. Pantheon sends a
+newer box when friends or keys change.
+
+**What ends it.** Signing out, there or in Pantheon; "sign out everywhere"; removing the PC that let it in; "Forget me"; 30 days
+without a visit, and 90 days in any case. Emptying `POSTS_ORIGIN` and deploying closes the page for everyone.
+
+**What it doesn't protect from.** The page's script comes from this relay, so somebody who can change what the relay serves can
+read what the page opens. Pantheon itself doesn't have that weakness. The strict content policy keeps every other script out,
+and `watch-page` compares the live page with this repository every hour from GitHub's machines (`tools/check-page.mjs`).
+After the first deploy, set the repository variable `WATCH_POSTS` to `on`.
+
+**The app's code in it.** `web/posts/engine/` holds copies of the app's own files for opening and checking posts, made by
+`node tools/copy-engine.mjs <the app's folder>`; the tests check that nobody edits them here. `names.json` has the game's item
+names (`tools/make-names.mjs`).
+
+## Public posts
+
+A player can show a single post to every player who is signed in on the posts page. **Off** unless `PUBLIC_POSTS` is `on` in
+`wrangler.jsonc`; `/v1/info` tells Pantheon (`publicPosts`), and without it neither Pantheon nor the page offers them.
+
+- **Never without signing in.** They are read on the posts page only, a page at a time, and the sign-in is checked each time.
+- **Written in Pantheon only** (`POST /v1/public`), chosen anew for each post. Text only, 500 characters, no links. Not in a
+  player's first 7 days, and not while limited or banned. 5 a day and 20 kept (`public_day`, `public_kept`), each for 90 days.
+- **Not sealed.** The relay can read them, so that they can be reported and removed.
+- **Reports** from the page carry the post's words as the relay has them. Enough of them hide a post until a moderator has
+  looked, one of danger to a child at once, when an established player sends it. Dismissing the reports shows it again; "Remove the post" on the moderation page
+  deletes it and tells its writer why.
+- **Blocking** a player in Pantheon hides each one's posts from the other. "Hide this player" on the page hides them there.
+- A ban, erasing an identity, and "Forget me" delete the player's posts. A deleted one leaves the open pages at once.
+
 ## The moderation page
 
 `mod.pantheon-labs-hq.com` is where players' reports are handled: read them, warn, limit, ban, lift, close, look up a player,
 see how much new players send and allow more, see error reports and tilesets, decide who else may moderate, and read the log. It is the same Worker on an address of its
-own (`MOD_ORIGIN`): the page's files are in `mod/`, its routes (`POST /v1/mod/<step>`) in `src/mod/`. The players' address
+own (`MOD_ORIGIN`): the page's files are in `web/mod/`, its routes (`POST /v1/mod/<step>`) in `src/mod/`. The players' address
 serves none of it, and it serves none of theirs. `npm run moderation` runs it on your PC with made-up players and reports.
 
 **Signing in.** With a passkey (Windows Hello, a phone, a security key). There is no password and no secret in the page.
@@ -211,7 +260,7 @@ Pantheon does it, or `node tools/mod-link.mjs <key file>`), later ones on the pa
 | Read reports | all, with who made them | not child safety, not who made them |
 | Warn, limit, ban | yes | up to 30 days |
 | Lift | yes | not a ban for good |
-| Erase (under 13), traffic, error reports, tilesets, people, log | yes | no |
+| Erase (under 18), traffic, error reports, tilesets, people, log | yes | no |
 
 **New players near their limit.** For its first 7 days (`new_key_days`) an identity may send 75 messages a day (`send_new`)
 instead of 300. At 50 (`send_new_near`), or when a call is refused for the limit, the relay notes it once that day, and the

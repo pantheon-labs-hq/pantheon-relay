@@ -10,6 +10,8 @@ import { countKeys, getLimits, ipHash, take, weekKey } from '../limits';
 import { coolingOff, getKey, KeyRow, standingFromActions, standingOf, sysMail } from '../store';
 import { deviceAuth, dropSessionCache, openSession, sessionAuth, DeviceCaller } from '../auth';
 import { hubFor } from '../hub';
+import { endBrowsers } from '../posts/browsers';
+import { forgetPublic } from './public';
 import type { Ctx } from '../router';
 
 export const COOL_MS = 72 * 3600 * 1000;
@@ -25,6 +27,7 @@ export async function postSession(c: Ctx) {
     const r = await c.env.DB.prepare('DELETE FROM sessions WHERE fp = ?').bind(caller.fp).run();
     dropSessionCache(caller.fp);
     await hubFor(c.env, caller.fp).closeSockets(caller.fp);
+    await endBrowsers(c.env, caller.fp, null);
     return json({ ended: r.meta.changes });
   }
   const s = await openSession(c.env, caller, c.now);
@@ -64,7 +67,7 @@ export async function applyDeviceList(env: Env, key: KeyRow, dl: DeviceList, cal
   ];
   const res = await env.DB.batch(stmts);
   if (!res[0].meta.changes) fail(409, 'list_conflict', 'The device list changed at the same moment. Try again.');
-  if (removed.length) { dropSessionCache(key.fp); for (const k of removed) await hubFor(env, key.fp).closeSockets(key.fp, k); }
+  if (removed.length) { dropSessionCache(key.fp); for (const k of removed) { await hubFor(env, key.fp).closeSockets(key.fp, k); await endBrowsers(env, key.fp, null, k); } }
   const n = await appendLog(env, 'dlist', key.fp, await sha256Hex(text), now);
   await env.DB.prepare('UPDATE keys SET log_n = ? WHERE fp = ?').bind(n, key.fp).run();
   await sysMail(env, key.fp, 'device.notice', { seq: dl.seq, added, removed, by: dl.by ? 'device' : 'recovery', from: caller.dev, coolUntil: cool }, now);
@@ -247,11 +250,14 @@ export async function getExport(c: Ctx) {
   const db = c.env.DB, fp = caller.fp;
   const all = async (sql: string) => (await db.prepare(sql).bind(fp).all()).results;
   return json({
-    note: 'Everything this relay holds for your key. Envelopes are sealed: the relay cannot read them, and neither can this file.',
+    note: 'Everything this relay holds for your key. Envelopes are sealed: the relay cannot read them, and neither can this file. Public posts are not sealed.',
     key: await db.prepare('SELECT * FROM keys WHERE fp = ?').bind(fp).first(),
     devices: await all('SELECT dev, added, removed FROM devices WHERE fp = ?'),
     boxes: await all('SELECT box_pub, until FROM boxes WHERE fp = ?'),
     sessions: await all('SELECT dev, made, exp FROM sessions WHERE fp = ?'),
+    browsers: await all('SELECT id, about, dev, made, seen, exp FROM browsers WHERE fp = ?'),
+    publicPosts: await all('SELECT id, text, tag, t, exp, hidden FROM public_posts WHERE fp = ?'),
+    publicHides: await all('SELECT fp FROM public_hides WHERE owner = ?'),
     names: await all('SELECT name, since FROM names WHERE fp = ?'),
     mailToMe: await all('SELECT id, from_fp, rt, exp, size, is_req, filtered, sys FROM mail WHERE to_fp = ?'),
     mailFromMe: await all('SELECT to_fp, id, rt, size FROM mail WHERE from_fp = ?'),
@@ -287,7 +293,7 @@ export async function postForget(c: Ctx) {
   return json({ forgotten: true });
 }
 
-// Deletes everything the relay holds for a key (Forget me, and the admin "erase" for a player under 13). Kept: moderation
+// Deletes everything the relay holds for a key (Forget me, and the admin "erase" for a player under 18). Kept: moderation
 // actions (so a ban stays), send-log entries a report holds, reports themselves (open ones until closed, closed ones a
 // year), and the transparency log (hashes only). The key's sessions and live sockets end.
 export async function eraseKey(env: Env, fp: string, now: number) {
@@ -307,6 +313,8 @@ export async function eraseKey(env: Env, fp: string, now: number) {
     .concat(db.prepare('DELETE FROM counts WHERE who = ?1 AND day IN (' + countKeys(c.now).map((_, i) => '?' + (i + 2)).join(',') + ')').bind(fp, ...countKeys(c.now))));
   for (let i = 0; i < r2.length; i += 1000) await c.env.BLOBS.delete(r2.slice(i, i + 1000));
   dropSessionCache(fp);
+  await endBrowsers(env, fp, null);
+  await forgetPublic(env, fp);
   await hubFor(c.env, fp).closeSockets(fp);
   await hubFor(c.env, fp).dropVersions(['m:' + fp, 'f:' + fp]);
   await appendLog(c.env, 'forget', fp, await sha256Hex(''), c.now);
