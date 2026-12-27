@@ -12,6 +12,7 @@ import { LIMITS } from '../src/settings';
 import { ANSWERS } from '../src/answers';
 import { releasePost } from '../src/look';
 import { ART } from '../src/art';
+import { ABOUT } from '../src/watch';
 
 const PLAYERS_A_DAY = LIMITS.PLAYERS_A_DAY.def, REMOVALS_A_DAY = LIMITS.REMOVALS_A_DAY.def, REPORTS_ALL = LIMITS.REPORTS_ALL.def;
 const env = raw as unknown as Env & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1], TEST_SIGN_KEY: string };
@@ -307,10 +308,12 @@ test('reporting a person asks what happened first; only staff mark it as handled
   expect(await press('helper')).toMatchObject({ type: 7, data: { components: [], embeds: [{ title: 'x' }] } });
 });
 
-test('commands and the picture are sent to Discord once, until they change', async () => {
+test('commands, the picture and the description are sent to Discord once, until they change', async () => {
   await tick(); await tick();
   expect(did('PATCH', '/users/@me')).toHaveLength(1);
   expect(did('PATCH', '/applications/@me')[0].body.icon).toMatch(/^data:image\/png;base64,iVBOR/);
+  expect(did('PATCH', '/applications/@me').filter((c) => c.body.description)).toMatchObject([{ body: { description: ABOUT } }]);
+  expect([...ABOUT].length).toBeLessThanOrEqual(400);   // Discord's limit
   expect(did('PUT', '/applications/900/guilds/1/commands')).toHaveLength(1);
 });
 
