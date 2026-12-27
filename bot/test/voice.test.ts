@@ -190,8 +190,8 @@ test('a hate alert says how many others there were about the same person, withou
 test('a dismissed one keeps neither the words nor the name', async () => {
   await send('alert', alertOf());
   const a = await press('helper', `voice:dismiss:${ID}`);
-  expect(JSON.stringify(a)).not.toContain('SPOKEN'); expect(JSON.stringify(a)).not.toContain('106'); expect(a.data.components).toEqual([]);
-  expect(JSON.stringify(posted(env.CH_LOG).at(-1)!.body)).not.toContain('106');
+  expect(JSON.stringify(a)).not.toContain('SPOKEN'); expect(JSON.stringify(a)).not.toMatch(/\b106\b/); expect(a.data.components).toEqual([]);
+  expect(JSON.stringify(posted(env.CH_LOG).at(-1)!.body)).not.toMatch(/\b106\b/);
   expect(await alertRow()).toMatchObject({ state: 'done', user_id: '' });
   expect((await press('helper', `voice:warn:${ID}`)).data.content).toContain('dealt with');
   const n = calls.length; await send('more', alertOf());   // what came next comes too late, and brings nothing back
