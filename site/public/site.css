@@ -73,6 +73,7 @@ h3{margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--edge);color:v
 .oath img{flex:none;width:120px}
 .oath p{max-width:66ch;margin:.5rem 0}
 .wide .ways{grid-template-columns:repeat(auto-fit,minmax(255px,1fr))}
+.wide .uses .ways{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
 /* Download. */
 .steps{padding-left:1.5rem}
 .steps li{padding:.45rem 0 .45rem .4rem}
@@ -80,6 +81,13 @@ h3{margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--edge);color:v
 .note{margin:2rem 0;padding:16px 20px;border:1px solid var(--edge);border-radius:8px;background:var(--panel)}
 main .note h2{margin:0}
 .note p{margin:.4rem 0 0}
+/* The feature pages: a picture or a clip with its line under it. */
+.shot{margin:6px 0 1.4rem}
+.shot a{display:block}
+.shot img,.shot video{display:block;width:100%;height:auto;border:1px solid var(--edge);border-radius:8px}
+.shot figcaption{margin-top:.5rem;color:var(--dim);font-size:.92rem}
+.feature>ul:not(.ways){padding-left:1.4rem}
+.feature>ul:not(.ways) li{margin:.35rem 0}
 /* Discord. */
 .square{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:0 36px}
 .online{height:470px;border:1px solid var(--edge);border-radius:8px;background:var(--panel)}
