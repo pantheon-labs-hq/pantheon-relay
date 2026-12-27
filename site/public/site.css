@@ -72,7 +72,7 @@ h3{margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--edge);color:v
 .oath{display:flex;gap:34px;align-items:center}
 .oath img{flex:none;width:120px}
 .oath p{max-width:66ch;margin:.5rem 0}
-.wide .ways{grid-template-columns:repeat(auto-fit,minmax(255px,1fr))}
+.wide .ways{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}
 .wide .uses .ways{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
 /* Download. */
 .steps{padding-left:1.5rem}

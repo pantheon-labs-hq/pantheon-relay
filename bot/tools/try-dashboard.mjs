@@ -66,6 +66,14 @@ for (let d = 89; d >= 0; d--) {
   for (const [kind, n] of [['warning', 0.8], ['timeout', 0.5], ['kick', 0.1], ['ban', 0.15]]) for (let i = 0; i < Math.round(n * busy + rnd() * 0.7 - 0.2); i++) put('INSERT INTO cases (user_id, staff_id, kind, reason, at) VALUES (?, ?, ?, ?, ?)', '1', '2', kind, 'example', day * DAY + i);
   for (let h = 0; h < 24; h++) { const hour = day * 24 + h; if (hour * HOUR <= now) put('INSERT INTO sizes VALUES (?, ?, ?, ?)', hour, Math.round(40 + 372 * grow ** 1.4 / (1 ** 1.4) + 2 * rnd()), Math.round((20 + 80 * grow) * (0.7 + 0.35 * Math.sin((h - 9) / 24 * 6.283)) + 4 * rnd()), d < 40 ? 3 : 1); }
 }
+// Made-up downloads: each version is taken mostly in its first days.
+const versions = Array.from({ length: 20 }, (_, i) => ({ tag: `v0.1.${94 - i}`, age: 1 + i * 6 }));
+for (const { tag, age } of versions) {
+  let zips = 0, checks = 0;
+  for (let d = age; d >= 0; d--) { const check = some(40 / (1 + (age - d) * 2)), zip = check + (age - d < 6 ? some(9) : 0); zips += zip; checks += check; if (d < 45) { count(today - d, `dl:zip:${tag}`, zip); count(today - d, `dl:check:${tag}`, check); } }
+  put('INSERT INTO releases VALUES (?, ?, ?, ?)', tag, now - age * DAY, zips, checks);
+}
+put('INSERT INTO state VALUES (?, ?)', 'downloads_from', String(now - 44 * DAY)); put('INSERT INTO state VALUES (?, ?)', 'downloads_read', String(now - 3 * 6e4));
 for (const [k, n] of [['players', 131], ['staff', 8], ['reports', 2], ['ask', 69]]) put('INSERT INTO uses VALUES (?, ?, ?)', k, today, n);
 for (const [k, x] of [['release', 'Pantheon 0.1.94'], ['relay', '0'], ['notice', '11'], ['ran', String(now - 3 * 6e4)]]) put('INSERT INTO state VALUES (?, ?)', k, x);
 put('INSERT INTO known (text, at) VALUES (?, ?)', 'Example: a page stays empty after an update. Restarting Pantheon helps.', now - 3 * DAY);

@@ -119,6 +119,35 @@ function server() {
   ];
 }
 
+/** Downloads of the app and updates, from GitHub's totals (src/downloads.ts). */
+async function downloads() {
+  const d = await api(`downloads?days=${days}`), late = d.read && N.now - d.read > 864e5;
+  const all = (k) => sum(d.releases.map((r) => r[k])), byDay = (k) => dayList().map((day) => sum(d.days.filter((x) => x.day === day).map((x) => x[k])));
+  const lately = (tag) => sum(d.days.filter((x) => x.tag === tag).map((x) => x.fresh + x.updates)), name = (r) => r.tag.replace(/^v/, '');
+  const whole = (text) => h('span', { class: 'whole' }, text);   // a version is not broken in two on a phone
+  const newest = d.releases[0], fresh = byDay('fresh'), updates = byDay('updates');
+  const versions = (list) => table(['Version', 'Published', 'New downloads', 'Updates', `Last ${N.days} days`], list.map((r) => [whole(name(r)), whole(dayName(r.at / 864e5)), r.fresh, r.updates, lately(r.tag)]));
+  if (!newest) return [heading('Downloads', range()), empty('Nothing read from GitHub yet. The bot asks every 10 minutes.')];
+  return [
+    heading('Downloads', range()),
+    late && h('p', { class: 'bad mark' }, `GitHub last answered ${ago(d.read, N.now)}. These numbers are from then.`),
+    h('section', { class: 'tiles' },
+      tile('New downloads', num(all('fresh')), d.from ? `${num(sum(fresh))} in ${N.days} days` : 'All versions together'),
+      tile('Updates', num(all('updates')), d.from ? `${num(sum(updates))} in ${N.days} days` : 'All versions together'),
+      tile(`Updates to ${name(newest)}`, num(newest.updates), `The newest version, out since ${dayName(newest.at / 864e5)}`)),
+    h('section', { class: 'grid' },
+      cardOf('Downloads by day', d.from ? `Counted by day since ${dayName(d.from / 864e5)}. GitHub gives no dates, so earlier ones are only in the totals.` : 'The count by day starts within the hour.',
+        columnChart(dayList().map(dayName), [{ name: 'New downloads', color: 'c1', values: fresh }, { name: 'Updates', color: 'c2', values: updates }])),
+      cardOf('What is counted', null, h('ul', {},
+        h('li', {}, h('b', {}, 'Update: '), 'Pantheon fetched a new version by itself. It takes a small check file along, and that tells it apart.'),
+        h('li', {}, h('b', {}, 'New download: '), 'the zip alone, from the website or GitHub.'),
+        h('li', {}, 'These are downloads, not people. Somebody who fetches both files by hand counts as an update, and so do our own checks of a release.'),
+        h('li', {}, 'Pantheon sends nothing for this. GitHub keeps the numbers.')))),
+    h('section', {}, cardOf('By version', null, versions(d.releases.slice(0, 12)),
+      d.releases.length > 12 && h('details', {}, h('summary', {}, `${num(d.releases.length - 12)} older versions`), versions(d.releases.slice(12)))))
+  ].filter(Boolean);
+}
+
 const KINDS = { warning: 'Warnings', timeout: 'Timeouts', 'timeout ended': 'Timeouts ended early', kick: 'Kicks', ban: 'Bans', 'ban lifted': 'Bans lifted' };
 function bot() {
   const labels = dayList().map(dayName), byCommand = new Map(), kinds = new Map();
@@ -525,7 +554,7 @@ function log() {
 const readable = (s) => s.replace(/<(#|@&)(\d+)>/g, (_, kind, id) => (kind === '#' ? S?.channels.find((c) => c.id === id) && `#${S.channels.find((c) => c.id === id).name}` : S?.roles.find((r) => r.id === id)?.name) || 'one that is gone');
 
 // ---- Pages ----
-const PAGES = { overview: ['Overview', overview], server: ['Server', server], bot: ['Bot', bot], settings: ['Settings', settings], answers: ['Answers', answers], news: ['News', news], tickets: ['Tickets', tickets], voice: ['Voice', voice], handbook: ['Handbook', handbook], log: ['Change log', log] };
+const PAGES = { overview: ['Overview', overview], server: ['Server', server], downloads: ['Downloads', downloads], bot: ['Bot', bot], settings: ['Settings', settings], answers: ['Answers', answers], news: ['News', news], tickets: ['Tickets', tickets], voice: ['Voice', voice], handbook: ['Handbook', handbook], log: ['Change log', log] };
 const here = () => (Object.hasOwn(PAGES, location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
 async function draw() {
   const k = here();
