@@ -10,6 +10,7 @@ import { countKeys, getLimits, ipHash, take, weekKey } from '../limits';
 import { coolingOff, getKey, KeyRow, standingFromActions, standingOf, sysMail } from '../store';
 import { deviceAuth, dropSessionCache, openSession, sessionAuth, DeviceCaller } from '../auth';
 import { hubFor } from '../hub';
+import { endBrowsers } from '../posts/browsers';
 import type { Ctx } from '../router';
 
 export const COOL_MS = 72 * 3600 * 1000;
@@ -25,6 +26,7 @@ export async function postSession(c: Ctx) {
     const r = await c.env.DB.prepare('DELETE FROM sessions WHERE fp = ?').bind(caller.fp).run();
     dropSessionCache(caller.fp);
     await hubFor(c.env, caller.fp).closeSockets(caller.fp);
+    await endBrowsers(c.env, caller.fp, null);
     return json({ ended: r.meta.changes });
   }
   const s = await openSession(c.env, caller, c.now);
@@ -64,7 +66,7 @@ export async function applyDeviceList(env: Env, key: KeyRow, dl: DeviceList, cal
   ];
   const res = await env.DB.batch(stmts);
   if (!res[0].meta.changes) fail(409, 'list_conflict', 'The device list changed at the same moment. Try again.');
-  if (removed.length) { dropSessionCache(key.fp); for (const k of removed) await hubFor(env, key.fp).closeSockets(key.fp, k); }
+  if (removed.length) { dropSessionCache(key.fp); for (const k of removed) { await hubFor(env, key.fp).closeSockets(key.fp, k); await endBrowsers(env, key.fp, null, k); } }
   const n = await appendLog(env, 'dlist', key.fp, await sha256Hex(text), now);
   await env.DB.prepare('UPDATE keys SET log_n = ? WHERE fp = ?').bind(n, key.fp).run();
   await sysMail(env, key.fp, 'device.notice', { seq: dl.seq, added, removed, by: dl.by ? 'device' : 'recovery', from: caller.dev, coolUntil: cool }, now);
@@ -252,6 +254,7 @@ export async function getExport(c: Ctx) {
     devices: await all('SELECT dev, added, removed FROM devices WHERE fp = ?'),
     boxes: await all('SELECT box_pub, until FROM boxes WHERE fp = ?'),
     sessions: await all('SELECT dev, made, exp FROM sessions WHERE fp = ?'),
+    browsers: await all('SELECT id, dev, made, seen, exp FROM browsers WHERE fp = ?'),
     names: await all('SELECT name, since FROM names WHERE fp = ?'),
     mailToMe: await all('SELECT id, from_fp, rt, exp, size, is_req, filtered, sys FROM mail WHERE to_fp = ?'),
     mailFromMe: await all('SELECT to_fp, id, rt, size FROM mail WHERE from_fp = ?'),
@@ -307,6 +310,7 @@ export async function eraseKey(env: Env, fp: string, now: number) {
     .concat(db.prepare('DELETE FROM counts WHERE who = ?1 AND day IN (' + countKeys(c.now).map((_, i) => '?' + (i + 2)).join(',') + ')').bind(fp, ...countKeys(c.now))));
   for (let i = 0; i < r2.length; i += 1000) await c.env.BLOBS.delete(r2.slice(i, i + 1000));
   dropSessionCache(fp);
+  await endBrowsers(env, fp, null);
   await hubFor(c.env, fp).closeSockets(fp);
   await hubFor(c.env, fp).dropVersions(['m:' + fp, 'f:' + fp]);
   await appendLog(c.env, 'forget', fp, await sha256Hex(''), c.now);

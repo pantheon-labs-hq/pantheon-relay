@@ -6,7 +6,7 @@ import { sha256Hex } from '../crypto';
 import { checkEnvelope } from '../format';
 import { fail, json } from '../http';
 import { getLimits, take } from '../limits';
-import { FEED_MS, getKey, INLINE_MAX, isNewKey, PAGE, putBody, readCursor, standingOf } from '../store';
+import { FEED_MS, getKey, INLINE_MAX, isNewKey, PAGE, putBody, r2Key, readCursor, standingOf } from '../store';
 import { sessionAuth } from '../auth';
 import { hubFor, notifyAll, versionsOf } from '../hub';
 import type { Ctx } from '../router';
@@ -22,8 +22,10 @@ async function tellReaders(c: Ctx, owner: string, scopes: string[]) {
   await hubFor(c.env, owner).bumpVersion('f:' + owner);
   if (!scopes.length) return;
   const marks = scopes.map((_, i) => '?' + (i + 2)).join(',');
-  const readers = (await c.env.DB.prepare('SELECT DISTINCT reader FROM acl WHERE owner = ?1 AND scope IN (' + marks + ')').bind(owner, ...scopes).all<{ reader: string }>()).results;
-  if (readers.length) await notifyAll(c.env, readers.map(r => ({ fp: r.reader, note: { t: 'feed' as const, from: owner } })));
+  const readers = (await c.env.DB.prepare('SELECT reader, scope FROM acl WHERE owner = ?1 AND scope IN (' + marks + ')').bind(owner, ...scopes).all<{ reader: string, scope: string }>()).results;
+  const by = new Map<string, string[]>(), note = { t: 'feed' as const, from: owner };
+  for (const r of readers) by.set(r.reader, (by.get(r.reader) || []).concat(r.scope));
+  if (by.size) await notifyAll(c.env, [...[...by].map(([fp, s]) => ({ fp, note, scopes: s })), { fp: owner, note, scopes, own: true }]);
 }
 
 // POST /v1/publish { envs: [ { env } ] }
@@ -187,24 +189,27 @@ async function scopesFor(c: Ctx, reader: string, owners: string[]): Promise<Map<
 // is new. Unchanged feeds read nothing from D1.
 const MAX_FEEDS_ASKED = 200, MAX_FEEDS_FILLED = 20;
 export async function postFeeds(c: Ctx) {
-  const caller = await sessionAuth(c.env, c.req, c.now);
-  const o = c.json();
-  const have = o.have && typeof o.have === 'object' && !Array.isArray(o.have) ? o.have as Record<string, unknown> : null;
+  const caller = await sessionAuth(c.env, c.req, c.now), o = c.json(), out: Record<string, unknown> = {};
+  out.feeds = await feedsFor(c, caller.fp, o.have, typeof o.inbox === 'string' ? tag => { out.inbox = { etag: tag, unchanged: o.inbox === tag }; } : undefined);
+  return json(out);
+}
+// The same for a browser on the posts page (src/posts), which asks for feeds only. inbox: told the inbox's tag.
+export async function feedsFor(c: Ctx, reader: string, asked: unknown, inbox?: (tag: string) => void): Promise<Record<string, unknown>> {
+  const have = asked && typeof asked === 'object' && !Array.isArray(asked) ? asked as Record<string, unknown> : null;
   const owners = have ? Object.keys(have).filter(fp => /^[0-9a-f]{64}$/.test(fp)) : [];
   if (!have || owners.length !== Object.keys(have).length || owners.length > MAX_FEEDS_ASKED) fail(400, 'bad_request', 'Send "have": { owner fingerprint: the etag held, or "" } for 1 to ' + MAX_FEEDS_ASKED + ' feeds.');
-  const inbox = typeof o.inbox === 'string';
   const keys = owners.map(fp => ({ fp, k: 'f:' + fp }));
-  if (inbox) keys.push({ fp: caller.fp, k: 'm:' + caller.fp });
+  if (inbox) keys.push({ fp: reader, k: 'm:' + reader });
   const vers = await versionsOf(c.env, keys);
   const feeds: Record<string, unknown> = {};
   let filled = 0;
   const tagOf = (owner: string) => '"f' + (vers.get('f:' + owner) || 0) + '"';
   // Who shares what with this reader, asked once for the feeds whose held tag is not the newest (none: nothing is read).
-  const scopes = await scopesFor(c, caller.fp, owners.filter(o => o !== caller.fp && (have[o] !== tagOf(o) || have[o] === NOTHING)));
+  const scopes = await scopesFor(c, reader, owners.filter(o => o !== reader && (have[o] !== tagOf(o) || have[o] === NOTHING)));
   for (const owner of owners) {
     let etag = tagOf(owner);
     if (have[owner] === etag && etag !== NOTHING) { feeds[owner] = { etag, unchanged: true }; continue; }
-    const mine = owner === caller.fp ? null : scopes.get(owner) || [];
+    const mine = owner === reader ? null : scopes.get(owner) || [];
     if (mine && !mine.length) etag = NOTHING;
     if (have[owner] === etag) { feeds[owner] = { etag, unchanged: true }; continue; }
     if (mine && !mine.length) { feeds[owner] = { etag, items: [], next: null }; continue; }
@@ -212,9 +217,15 @@ export async function postFeeds(c: Ctx) {
     filled++;
     feeds[owner] = { etag, ...(await readFeed(c, owner, mine, readCursor(null))) };
   }
-  const out: Record<string, unknown> = { feeds };
-  if (inbox) { const etag = '"m' + (vers.get('m:' + caller.fp) || 0) + '"'; out.inbox = { etag, unchanged: o.inbox === etag }; }
-  return json(out);
+  if (inbox) inbox('"m' + (vers.get('m:' + reader) || 0) + '"');
+  return feeds;
+}
+
+// The next page of one feed, for a browser on the posts page.
+export async function feedAfter(c: Ctx, reader: string, owner: unknown, after: unknown) {
+  if (typeof owner !== 'string' || !/^[0-9a-f]{64}$/.test(owner) || typeof after !== 'string') fail(400, 'bad_request', 'Name the feed in "of" and where to go on in "after".');
+  const scopes = reader === owner ? null : (await scopesFor(c, reader, [owner as string])).get(owner as string) || [];
+  return readFeed(c, owner as string, scopes, readCursor(after as string));
 }
 
 // One page of a feed: only the scopes given (those whose ACL names the reader, scopesFor); null for the owner, all of them.
@@ -255,6 +266,16 @@ export async function postDelete(c: Ctx) {
   if (r2.length) await c.env.BLOBS.delete(r2);
   await tellReaders(c, caller.fp, [...scopes]);
   return json({ deleted: n });
+}
+
+// A part over 4 KB for a browser on the posts page: from a feed it may read, never from mail.
+export async function feedBlob(c: Ctx, reader: string, hash: unknown) {
+  if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) fail(400, 'bad_request', 'Name the part in "hash".');
+  const ok = await c.env.DB.prepare('SELECT 1 FROM feed f WHERE f.hash = ?2 AND f.deleted = 0 AND (f.owner = ?1 OR f.scope IN (SELECT scope FROM acl a WHERE a.owner = f.owner AND a.reader = ?1)) LIMIT 1')
+    .bind(reader, hash).first();
+  const obj = ok && await c.env.BLOBS.get(r2Key(hash as string));
+  if (!obj) fail(404, 'not_found', 'No such part for you.');
+  return new Response(obj!.body, { headers: { 'content-type': 'application/json' } });
 }
 
 // GET /v1/blob/:hash : a large body, for a caller it was sent to or who may read its feed.

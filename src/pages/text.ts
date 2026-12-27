@@ -8,13 +8,14 @@
 // version 11 the private rooms with the staff on the Discord server, and written-down calls in them (only the privacy notice),
 // version 12 the voice bot in public voice channels there (only the privacy notice),
 // version 13 Discord's own Clips, version 14 corrections and summaries of calls, and staff meetings (only the privacy notice),
-// version 15 who sees how much an identity sends, and the message about new players near their limit (only the privacy notice).
+// version 15 who sees how much an identity sends, and the message about new players near their limit (only the privacy notice),
+// version 16 the posts page, where a player reads posts in a browser (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 15;
+export const TERMS_VERSION = 16;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -150,7 +151,7 @@ export const PRIVACY = `# Pantheon relay: privacy notice
 
 Your Digital Extremes account id and anything that points at your account or clan; the trades you made; your inventory as
 a whole; your keys and your recovery kit (except inside the encrypted kit you save yourself); your "13 or older" tick;
-your friend list as a whole; the game's log (EE.log) itself and the **People you played
+your friend list as a whole (both except what a browser you let read posts gets, sealed: see Posts in a browser); the game's log (EE.log) itself and the **People you played
 with** list; your PC's folders, screen size and Windows user name.
 
 A few things Pantheon learns from the game's log can go out, each described below: where you are playing (presence), a rare
@@ -171,6 +172,7 @@ name, folders and account id before it sends one (see Error reports).
 | **Linking a second PC**: a few sealed messages between your own PCs | only your PCs can open them | 10 minutes, deleted within a day after |
 | **What you share** (arsenal, mastery, presence, help lines, squad posts and searches, posts with their cards, comments and reactions...), each part with the friends the Sharing tab names for it (some parts start as "all my friends"; you can change each) | only the friends you gave it to; the relay sees whose it is, when, its size and which friends may read it | until a newer one replaces it; at most 180 days |
 | **Sessions**: that your PC is signed in | the relay | 24 hours each, deleted within a day after |
+| **Browsers you let read posts**: a sealed box for each (see Posts in a browser), which of your PCs let it in, when, and its last visit | only that browser can open the box; the relay sees the rest | until you sign it out, or 30 days without a visit; a link nobody opened, 10 minutes; deleted within a day after |
 | **The send log**: for each message sent, a fingerprint of it (a hash, not the content), the sender, the PC and the time | the relay; the moderators, for a reported message; how many an hour, the maintainer and admins they trust (see Near the limit) | 30 days; a year when a report names it |
 | **The key log**: a public record of card, PC-list and name changes, as hashes, so nobody can swap your keys unseen | anyone | kept for good (hashes only) |
 | **Reports** you make or that name you: the reason, the note, the words of a reported request or squad post, the first 200 characters of a reported post (with what its card says) or comment, the time, and a daily-scrambled form of the first part of the reporter's network address (used only to count several reports from one network once) | the moderators; who made a report and child-safety reports, only the maintainer and admins they trust | until the report is closed, then 1 year |
@@ -214,6 +216,19 @@ blocking the friend, or "Forget me", does the same. In any case a list is no lon
 
 **Trade posts.** What you want and what you have to trade, as a post: it goes to every friend who gets your posts, linked or
 not, with counts and mod ranks but without prices.
+
+**Posts in a browser.** From Pantheon you can let a browser, on your PC or your phone, show the posts your friends share with
+you, and your own. Pantheon makes a link that works once; there is no password.
+
+- **What that browser gets**: your name, your identity's public key, the names and public keys of the friends whose posts it
+  shows, the public keys of players you muted or blocked (so that their comments stay hidden), and the keys that open those
+  posts and nothing else. Pantheon seals all of it. The key to that seal is in the link, in a part that browsers don't send,
+  so the relay can't open it.
+- **What it can do**: read posts. It can't post, send, read your messages or change anything.
+- **What stays in the browser**: that key, and one cookie that keeps it signed in. The page keeps no posts and has no
+  trackers. Anyone who uses that browser can read the posts until you sign out, there or in Pantheon.
+- **What to know**: the page's program comes from the relay each time you open it. So with it you trust the relay more than
+  you do in Pantheon itself: a relay that somebody changed to do harm could read what the page opens.
 
 **Profile picture.** Your friends get the id of the glyph you chose in Warframe, and so does a player you send a friend
 request to, unless you change that on the Sharing tab. It travels sealed.

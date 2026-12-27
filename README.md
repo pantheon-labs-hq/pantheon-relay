@@ -61,7 +61,8 @@ The tests use made-up players and the published RFC 8032 test keys. No real play
 | `src/routes/errors.ts` | error reports: cleaning, counting by kind, and the admin's list |
 | `src/hub.ts` | the push mailbox: a Durable Object with hibernating WebSockets and the version tags behind cheap 304s |
 | `src/pages/` | the public pages `/terms` and `/privacy`: the words in `text.ts`, the page around them in `render.ts` |
-| `src/mod/`, `mod/` | the moderation page: its server side and its files (below) |
+| `src/mod/`, `web/mod/` | the moderation page: its server side and its files (below) |
+| `src/posts/`, `web/posts/` | the posts page, where players read friends' posts in a browser: its server side and its files (below) |
 | `src/klog.ts` | the transparency log: a hash chain, heads signed every 10 minutes |
 | `src/cron.ts` | every 10 minutes: sign the log head; on the hour: delete what has expired |
 | `migrations/` | the D1 schema |
@@ -97,6 +98,7 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `GET /v1/export` | session | everything the relay holds for my key (once a day) |
 | `POST /v1/forget` | device | delete everything for my key (refused during cooling-off) |
 | `GET /v1/log/head`, `GET /v1/log?after=` | none | the transparency log |
+| `GET /v1/browsers`, `POST /v1/browsers` | session | the browsers that may read posts: list them; `{ id, code, box }` lets one in, `{ id, box }` sends a newer box, `{ end: [id] }` or `{ end: "all" }` signs out (The posts page, below) |
 | `POST /v1/tiles` | a tag | `{ v: 1, tag, set, tiles }`: a PC's best version of each map tile of one tileset, in place of its last one; no identity. Refused (403) while the privacy page is not published or `tiles_day` is 0; `{ kept: 0, full: true }` when the tileset has enough |
 | `POST /v1/tiles/forget` | a tag | `{ list: [{ set, tag }] }`: the PC's own tiles go |
 | `POST /v1/errors` | none | `{ v: 1, app, win, errors }`: what went wrong in a Pantheon, up to 20 kinds; no identity and no tag. Cleaned of names, paths and ids again here, then only counted by kind; new kinds have a limit of their own a day (`errors_new`). Refused (403) while the privacy page is not published or `errors_day` is 0 |
@@ -193,11 +195,36 @@ Erase the identity that took it (on the moderation page, or `POST /v1/admin/eras
 
 Set `MOVED_TO` to the new address. `/v1/info` then says where the relay went, and every other route answers `308` for 90 days. `npx wrangler d1 export pantheon-relay --remote --cwd .. --output <file>` and an R2 copy move the data.
 
+## The posts page
+
+`posts.pantheon-labs-hq.com` shows a player the posts their friends share with them, and their own, live in a browser. It is
+the same Worker on an address of its own (`POSTS_ORIGIN`; empty: there is no such page). Its files are in `web/posts/`, its
+routes (`/v1/posts/<step>`) in `src/posts/`. `npm run posts` runs it on your PC with made-up players.
+
+**Signing in.** Only from Pantheon, and there is no password. Pantheon sends the relay the SHA-256 of a code and a sealed box
+(`POST /v1/browsers`), and makes the link `https://posts.pantheon-labs-hq.com/#<code>.<key>`. The page trades the code, once and
+within 10 minutes, for a cookie, and keeps the key in the browser in a form no script can read out. What stands after the `#`
+isn't part of any request, so the relay never sees the key.
+
+**What such a browser can do.** Read the feeds the player may read, and nothing else: no sending, no publishing, no mail, no
+devices. The relay checks the sign-in anew for every request. The box holds only the keys to parts named "posts", so the
+other parts of a feed stay sealed to it. Pantheon sends a newer box when friends or keys change.
+
+**What ends it.** Signing out, there or in Pantheon; "sign out everywhere"; removing the PC that let it in; "Forget me"; 30 days
+without a visit.
+
+**What it doesn't protect from.** The page's script comes from this relay, so somebody who can change what the relay serves can
+read what the page opens. Pantheon itself doesn't have that weakness. The strict content policy keeps every other script out.
+
+**The app's code in it.** `web/posts/engine/` holds copies of the app's own files for opening and checking posts, made by
+`node tools/copy-engine.mjs <the app's folder>`; the tests check that nobody edits them here. `names.json` has the game's item
+names (`tools/make-names.mjs`).
+
 ## The moderation page
 
 `mod.pantheon-labs-hq.com` is where players' reports are handled: read them, warn, limit, ban, lift, close, look up a player,
 see how much new players send and allow more, see error reports and tilesets, decide who else may moderate, and read the log. It is the same Worker on an address of its
-own (`MOD_ORIGIN`): the page's files are in `mod/`, its routes (`POST /v1/mod/<step>`) in `src/mod/`. The players' address
+own (`MOD_ORIGIN`): the page's files are in `web/mod/`, its routes (`POST /v1/mod/<step>`) in `src/mod/`. The players' address
 serves none of it, and it serves none of theirs. `npm run moderation` runs it on your PC with made-up players and reports.
 
 **Signing in.** With a passkey (Windows Hello, a phone, a security key). There is no password and no secret in the page.

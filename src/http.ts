@@ -1,4 +1,5 @@
 // Answers: JSON, errors in one shape ({ error, message }), and the load header on every answer.
+import type { Env } from './env';
 
 export class HttpError extends Error {
   constructor(public status: number, public code: string, message: string, public extra: Record<string, unknown> = {}) { super(message); }
@@ -44,4 +45,25 @@ export function parseJson(bytes: Uint8Array): Record<string, unknown> {
   try { o = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { fail(400, 'bad_json', 'The body is not JSON.'); }
   if (!o || typeof o !== 'object' || Array.isArray(o)) fail(400, 'bad_json', 'The body must be a JSON object.');
   return o as Record<string, unknown>;
+}
+
+// ---- pages on an address of their own (the moderation page, the posts page) ----
+// Sent with everything from such an address. A page may run only its own script and style and talk only to itself.
+export const pageHeaders = (origin: string, passkeys = false): Record<string, string> => ({
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' " + origin.replace(/^http/, 'ws')
+    + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'",
+  'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
+  'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin', 'strict-transport-security': 'max-age=31536000',
+  'permissions-policy': (passkeys ? 'publickey-credentials-get=(self), publickey-credentials-create=(self), ' : '') + 'camera=(), microphone=(), geolocation=()'
+});
+/** A file of one page: web/<folder>/. The other page's files are not reached from here. */
+export async function pageFile(env: Env, req: Request, url: URL, folder: string): Promise<Response> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') fail(405, 'method', 'That method is not allowed here.');
+  const at = new URL(url);
+  at.pathname = '/' + folder + url.pathname;
+  const res = await env.ASSETS.fetch(new Request(at, { method: req.method })), to = res.headers.get('location');
+  if (!to) return res;
+  const out = new Response(res.body, res);
+  out.headers.set('location', to.replace('/' + folder + '/', '/'));
+  return out;
 }
