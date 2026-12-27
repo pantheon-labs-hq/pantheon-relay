@@ -66,8 +66,8 @@ describe('writing', () => {
     await post(a, 'Z' + '\u0301'.repeat(400) + ' hi');
     expect((await seen(b))[0].text).toBe('Z\u0301\u0301\u0301 hi');
     expect(await named('\u202eAn\u200ba\u0301\u0301\u0301\u0301\u0301')).toBe('Ana\u0301\u0301\u0301');
-    for (const n of ['You', 'Moderator', '\uff2doderator', 'Pantheon Support', 'M\u200boderator Bob', '\u3164']) expect(await named(n), n).toBeNull();
-    for (const n of ['Youssef', 'PantheonFan', 'Modest']) expect(await named(n), n).toBe(n);
+    for (const n of ['You', 'Moderator', '\uff2doderator', 'Pantheon Support', 'M\u200boderator Bob', '\u3164', 'M\u043eder\u0430tor', 'M0d3rat0r', 'M o d e r a t o r', 'Lotus Staff', 'P\u0430nthe\u043en']) expect(await named(n), n).toBeNull();
+    for (const n of ['Youssef', 'PantheonFan', 'Modest', 'LotusEater', 'Mastery30', '\u041e\u043b\u0435\u0433']) expect(await named(n), n).toBe(n);
   });
   it('not in the first week, not while limited or banned; 5 a day and 20 kept', async () => {
     const a = await someone('Ana'), fresh = await someone('New', NOW - DAYMS);
