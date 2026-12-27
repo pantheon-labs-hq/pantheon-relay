@@ -46,6 +46,9 @@
     // The posts page's address (src/posts), where players read friends' posts in a browser. Empty: there is no page, and
     // Pantheon doesn't offer it.
     "POSTS_ORIGIN": "https://posts.pantheon-labs-hq.com",
+    // "on": players may write posts that every signed-in player can read (src/routes/public.ts). Turned on only on the
+    // owner's word: these are the only words of players that the relay itself can read.
+    "PUBLIC_POSTS": "",
     // The day the terms and privacy pages (/terms, /privacy; src/pages/text.ts) are published, YYYY-MM-DD. Empty: both
     // answer 404 and /v1/info says terms null. Setting it and deploying is publishing them: on the owner's word only.
     "TERMS_DATE": "2026-12-27",

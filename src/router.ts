@@ -12,6 +12,7 @@ import { MAX_TILES_BODY, postAdminTiles, postAdminTilesets, postTiles, postTiles
 import { MAX_ERRORS_BODY, postAdminErrors, postErrors } from './routes/errors';
 import { isModHost, modSite } from './mod';
 import { isPostsHost, postsSite } from './posts';
+import { getPublic, postPublic } from './routes/public';
 import { BOX_MAX, getBrowsers, postBrowsers } from './posts/browsers';
 import { getInfo, getLog, getLogHead, getLive, getPrivacy, getTerms } from './routes/info';
 
@@ -58,6 +59,8 @@ const ROUTES: [string, RegExp, Handler, number][] = [
   ['POST', /^\/v1\/admin\/tilesets$/, postAdminTilesets, SMALL],
   ['POST', /^\/v1\/admin\/tiles$/, postAdminTiles, SMALL],
   ['POST', /^\/v1\/admin\/([a-z]{3,12})$/, postAdmin, SMALL],
+  ['GET', /^\/v1\/public$/, getPublic, 0],
+  ['POST', /^\/v1\/public$/, postPublic, SMALL],
   ['GET', /^\/v1\/browsers$/, getBrowsers, 0],
   ['POST', /^\/v1\/browsers$/, postBrowsers, BOX_MAX + 4096],
   ['GET', /^\/v1\/me$/, getMe, 0],

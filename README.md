@@ -23,7 +23,7 @@ This repository also holds two smaller programs. Each of the three has its own d
 | a send log: each envelope's hash with the session it came over, kept 30 days (a year if it's reported) | |
 | a transparency log of key and name changes, as hashes only | |
 
-The relay is friends-only for now: it has no public posts and no public feed. Without a key anyone can read only its status (`/v1/info`), the transparency log, and the terms and the privacy notice (`/terms`, `/privacy`).
+Public posts are the one thing players share that the relay can read; they are off for now (see "Public posts" below). Without a key anyone can read only its status (`/v1/info`), the transparency log, and the terms and the privacy notice (`/terms`, `/privacy`).
 
 ## Running it on your PC
 
@@ -56,6 +56,7 @@ The tests use made-up players and the published RFC 8032 test keys. No real play
 | `src/routes/mail.ts` | sending sealed mail, the inbox (cursors, 304s), acks across a player's devices, refusing keys |
 | `src/routes/feed.ts` | publishing scope envelopes, slots, the ACL, friends' feeds, deleting, R2 bodies by hash |
 | `src/newcomers.ts` | new players' daily limit for messages: the note when one comes near it, the higher limit an admin gives, and a player's traffic in numbers; the whole relay's, and its 10 busiest players |
+| `src/routes/public.ts` | public posts: writing, reading, hiding, and what takes them away |
 | `src/routes/link.ts` | the pairing box for linking a second PC |
 | `src/routes/reports.ts` | reports with the send log's record, and moderators' actions (warn, limit, ban) |
 | `src/routes/errors.ts` | error reports: cleaning, counting by kind, and the admin's list |
@@ -226,6 +227,21 @@ After the first deploy, set the repository variable `WATCH_POSTS` to `on`.
 `node tools/copy-engine.mjs <the app's folder>`; the tests check that nobody edits them here. `names.json` has the game's item
 names (`tools/make-names.mjs`).
 
+## Public posts
+
+A player can show a single post to every player who is signed in on the posts page. **Off** unless `PUBLIC_POSTS` is `on` in
+`wrangler.jsonc`; `/v1/info` tells Pantheon (`publicPosts`), and without it neither Pantheon nor the page offers them.
+
+- **Never without signing in.** They are read on the posts page only, a page at a time, and the sign-in is checked each time.
+- **Written in Pantheon only** (`POST /v1/public`), chosen anew for each post. Text only, 500 characters, no links. Not in a
+  player's first 7 days, and not while limited or banned. 5 a day and 20 kept (`public_day`, `public_kept`), each for 90 days.
+- **Not sealed.** The relay can read them, so that they can be reported and removed.
+- **Reports** from the page carry the post's words as the relay has them. Enough of them hide a post until a moderator has
+  looked, one of danger to a child at once. Dismissing the reports shows it again; "Remove the post" on the moderation page
+  deletes it and tells its writer why.
+- **Blocking** a player in Pantheon hides each one's posts from the other. "Hide this player" on the page hides them there.
+- A ban, erasing an identity, and "Forget me" delete the player's posts. A deleted one leaves the open pages at once.
+
 ## The moderation page
 
 `mod.pantheon-labs-hq.com` is where players' reports are handled: read them, warn, limit, ban, lift, close, look up a player,
@@ -244,7 +260,7 @@ Pantheon does it, or `node tools/mod-link.mjs <key file>`), later ones on the pa
 | Read reports | all, with who made them | not child safety, not who made them |
 | Warn, limit, ban | yes | up to 30 days |
 | Lift | yes | not a ban for good |
-| Erase (under 13), traffic, error reports, tilesets, people, log | yes | no |
+| Erase (under 18), traffic, error reports, tilesets, people, log | yes | no |
 
 **New players near their limit.** For its first 7 days (`new_key_days`) an identity may send 75 messages a day (`send_new`)
 instead of 300. At 50 (`send_new_near`), or when a call is refused for the limit, the relay notes it once that day, and the

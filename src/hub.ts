@@ -88,6 +88,11 @@ export class Hub extends DurableObject<Env> {
   async tellBrowsers(ids: string[], note: { t: 'box' }): Promise<void> {
     for (const id of ids) for (const ws of this.ctx.getWebSockets('b:' + id)) { try { ws.send(JSON.stringify(note)); } catch { /* a closing socket */ } }
   }
+  // Every open posts page: there is a new public post, or some are gone. Never what it says or who wrote it.
+  async tellAllPages(note: { t: 'public', gone?: string[] }): Promise<void> {
+    const msg = JSON.stringify(note);
+    for (const ws of this.ctx.getWebSockets('page')) { try { ws.send(msg); } catch { /* a closing socket */ } }
+  }
   async closeBrowsers(ids: string[]): Promise<void> {
     for (const id of ids) for (const ws of this.ctx.getWebSockets('b:' + id)) { try { ws.close(4001, 'signed out'); } catch { /* already closed */ } }
   }
@@ -107,7 +112,7 @@ export class Hub extends DurableObject<Env> {
       // One for each browser: the tab opened last is the live one.
       for (const old of this.ctx.getWebSockets('b:' + browser)) { try { old.close(4000, 'opened in another tab'); } catch { /* */ } }
       const pair = new WebSocketPair();
-      this.ctx.acceptWebSocket(pair[1], ['w:' + fp, 'b:' + browser]);
+      this.ctx.acceptWebSocket(pair[1], ['page', 'w:' + fp, 'b:' + browser]);
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     // One socket per device: an older one for the same device is closed.
@@ -130,6 +135,10 @@ export function hubFor(env: Env, fp: string): DurableObjectStub<Hub> {
   const shards = Math.max(1, Math.min(64, Number(env.HUB_SHARDS) || 1));
   const shard = parseInt(fp.slice(0, 4), 16) % shards;
   return env.HUB.get(env.HUB.idFromName('hub-' + shard));
+}
+export async function everyPage(env: Env, note: { t: 'public', gone?: string[] }): Promise<void> {
+  const shards = Math.max(1, Math.min(64, Number(env.HUB_SHARDS) || 1));
+  await Promise.all(Array.from({ length: shards }, (_, i) => env.HUB.get(env.HUB.idFromName('hub-' + i)).tellAllPages(note)));
 }
 // Many version tags in one request per shard (POST /v1/feeds).
 export async function versionsOf(env: Env, keys: { fp: string, k: string }[]): Promise<Map<string, number>> {

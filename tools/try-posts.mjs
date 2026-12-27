@@ -13,7 +13,7 @@ const { PantheonSocialCrypto: X, PantheonPosts: P, PantheonBrowserKeys: K } = gl
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), PORT = Number(process.env.PORT ?? 8792), ORIGIN = `http://localhost:${PORT}`;
 const { outputFiles } = await build({ entryPoints: [here('../src/index.ts')], bundle: true, format: 'esm', write: false, external: ['cloudflare:workers'] });
 const mf = new Miniflare(convertV4MiniflareOptions({ port: PORT, workers: [{ name: 'relay', modules: true, script: outputFiles[0].text, compatibilityDate: '2026-12-01',
-  bindings: { POSTS_ORIGIN: ORIGIN, RELAY_HOST: 'relay.example', RELAY_NAME: 'Example', CONTACT: 'contact@example.com', ADMIN_KEYS: '', MOD_KEYS: '', TERMS_DATE: '2026-12-27', HUB_SHARDS: '1', DAILY_CAP: '100000', IP_SALT: 'made up' },
+  bindings: { POSTS_ORIGIN: ORIGIN, RELAY_HOST: 'relay.example', RELAY_NAME: 'Example', CONTACT: 'contact@example.com', ADMIN_KEYS: '', MOD_KEYS: '', TERMS_DATE: '2026-12-27', PUBLIC_POSTS: 'on', HUB_SHARDS: '1', DAILY_CAP: '100000', IP_SALT: 'made up' },
   d1Databases: ['DB'], r2Buckets: ['BLOBS'], durableObjects: { HUB: { className: 'Hub', useSQLite: true } },
   assets: { directory: here('../web'), binding: 'ASSETS', routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true } } }] }));
 const db = await mf.getD1Database('DB');
@@ -27,7 +27,7 @@ export async function api(p, method, path, body) {
 }
 export async function player(name) {
   const pub = randomBytes(32), fp = sha(pub), p = { name, id: b64(pub), fp, dev: b64(randomBytes(32)), token: b64(randomBytes(32)), posts: [], sid: b64(randomBytes(16)), slot: b64(randomBytes(16)), epochs: [await X.newScopeEpoch(1, Date.now())] };
-  await db.prepare("INSERT INTO keys (fp, code_prefix, rec_pub, card, devlist, dl_seq, made, state, standing) VALUES (?, ?, ?, '{}', '{}', 1, ?, 'ok', 'good')").bind(fp, fp.slice(0, 15), p.id, Date.now() - 90 * 864e5).run();
+  await db.prepare("INSERT INTO keys (fp, code_prefix, rec_pub, card, devlist, dl_seq, made, state, standing) VALUES (?, ?, ?, ?, '{}', 1, ?, 'ok', 'good')").bind(fp, fp.slice(0, 15), p.id, JSON.stringify({ name }), Date.now() - 90 * 864e5).run();
   await db.prepare('INSERT INTO sessions (tok_hash, fp, dev, made, exp) VALUES (?, ?, ?, ?, ?)').bind(sha(p.token), fp, p.dev, Date.now(), Date.now() + 864e5).run();
   return p;
 }
@@ -41,6 +41,8 @@ export async function post(p, text, tag, { ago = 0, card, reacts, comments = [] 
   const at = Date.now() - ago * MIN;
   p.posts.unshift({ id: b64(randomBytes(16)), text, tag, at, edited: 0, ...(card ? { card } : {}), ...(reacts ? { reacts: Object.fromEntries(Object.entries(reacts).flatMap(([kind, n]) => Array.from({ length: n }, () => [b64(randomBytes(32)), kind]))) } : {}), ...(comments.length ? { comments: comments.map(([who, words, min]) => ({ id: b64(randomBytes(16)), from: who.id, name: who.name, text: words, at: Date.now() - min * MIN })) } : {}) });
 }
+/** A public post. */
+export async function say(p, text, tag = '') { const id = b64(randomBytes(16)); await api(p, 'POST', '/v1/public', { id, text, tag }); return id; }
 const keysOf = (p) => ({ [p.sid]: p.epochs.map((e) => ({ epoch: e.epoch, key: e.key, skPub: e.sk.pub })) });
 /** The player's yes to browser b ({ id, pub, link }), and later a newer box for it. */
 export async function sendBox(me, friends, b, hide = []) {
@@ -71,7 +73,9 @@ export async function example() {
   await post(mara, 'Example: this one is stable at level cap now. Swap Hellfire if you run it with a fire frame.', 'build', { ago: 4, reacts: { fire: 3 }, comments: [[tilo, 'Does it still melt acolytes?', 3], [sol, 'Words from a muted player.', 2.5], [me, 'Trying it tonight.', 2]] });
   await post(me, 'Example: finally Mastery Rank 30.', 'other', { ago: 200, reacts: { nice: 2 } });
   for (const p of [me, mara, tilo, ines]) await send(p);
-  return { me, friends: [mara, tilo, ines], sol };
+  const [pia, quinn] = [await player('ExamplePia'), await player('ExampleQuinn')];
+  await say(pia, 'Example: looking for two more for a relaxed Netracell run, any gear.', 'mission'); await say(quinn, 'Example: what do you all put on Torid Incarnon these days?', 'build'); await say(mara, 'Example: my fashion of the week is all gold. No regrets.', 'fashion');
+  return { me, friends: [mara, tilo, ines], sol, pia, quinn };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { me, friends, sol } = await example();

@@ -7,12 +7,18 @@
 //     feeds { have }    which friends' posts changed, and the first page of each that did
 //     more { of, after } the next page of one feed
 //     blob { of, hash } a part over 4 KB
+//     public { before?, tag? }          a page of public posts
+//     hide { post } or { all: true }    leaves out a public post's writer; shows everyone hidden here again
+//     report { post, reason, note }     a public post, to the moderators
 //     signout
+// hide and report are all that a browser can write.
 //   GET /v1/posts/live  a WebSocket that says whose feed has something new, and never what
 import { json, errorResponse, fail, pageFile, pageHeaders, parseJson, readBody } from '../http';
 import type { Env } from '../env';
 import type { Ctx } from '../router';
 import { feedAfter, feedBlob, postsFeeds } from '../routes/feed';
+import { hidePublic, publicOpen, publicPost, readPublic } from '../routes/public';
+import { fileReport } from '../routes/reports';
 import { hubFor } from '../hub';
 import { again, cookie, endBrowsers, enter, join, postsOpen, whoReads } from './browsers';
 
@@ -46,10 +52,18 @@ async function answer(env: Env, req: Request, url: URL, ctx: ExecutionContext, n
   if (step === 'enter') return enter(c);
   const me = await whoReads(c);
   if (step === 'signout') { await endBrowsers(env, me.fp, [me.id]); return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) }); }
-  if (step === 'me') return json({ id: me.id, fp: me.fp, box: me.box, now }, 200, { 'set-cookie': again(c) });
+  if (step === 'me') return json({ id: me.id, fp: me.fp, box: me.box, now, public: publicOpen(env) }, 200, { 'set-cookie': again(c) });
   if (step === 'feeds') return json({ feeds: await postsFeeds(c, me.fp, me.parts, c.json().have) });
   if (step === 'more') return json(await feedAfter(c, me.fp, me.parts, c.json().of, c.json().after));
   if (step === 'blob') return feedBlob(c, me.fp, me.parts, c.json().of, c.json().hash);
+  if (step === 'hide' || step === 'report' || step === 'public') {
+    if (!publicOpen(env)) fail(403, 'closed', 'Public posts are not open.');
+    if (step === 'public') return json(await readPublic(c, me.fp));
+    if (step === 'hide') return hidePublic(c, me.fp);
+    const { post: id, reason, note } = c.json(), post = await publicPost(env, id, now);
+    if (!post) fail(404, 'not_found', 'That post is gone.');
+    return fileReport(c, me, { target: post!.fp, reason, note: 'About a public post. ' + (typeof note === 'string' ? note : '') }, post!);
+  }
   if (live) {
     if (req.headers.get('upgrade') !== 'websocket') fail(426, 'upgrade', 'This is a WebSocket.');
     return hubFor(env, me.fp).fetch(new Request('https://hub/live', { headers: { upgrade: 'websocket', 'x-pnth-fp': me.fp, 'x-pnth-browser': me.id } }));

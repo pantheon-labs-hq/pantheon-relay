@@ -10,6 +10,7 @@ import { adminAuth, sessionAuth } from '../auth';
 import { ownerDoor } from '../mod/signin';
 import { hmacHex, ipNet, ipSalt } from '../iphash';
 import { dayKey } from '../limits';
+import { dropPublic, hideIfReported, showAgain, type PublicPost } from './public';
 import type { Ctx } from '../router';
 
 export const REASONS = ['harassment', 'sexual', 'threats', 'spam', 'impersonation', 'rmt', 'cheating', 'personal_info', 'child_safety', 'other'];
@@ -26,7 +27,10 @@ async function netHash(c: Ctx) {
 // POST /v1/report { target, reason, note?, hash?, evidence? }
 export async function postReport(c: Ctx) {
   const caller = await sessionAuth(c.env, c.req, c.now);
-  const o = c.json();
+  return fileReport(c, caller, c.json());
+}
+// post: the public post it is about (the posts page): the relay knows who wrote it and what it says.
+export async function fileReport(c: Ctx, caller: { fp: string }, o: Record<string, unknown>, post?: PublicPost) {
   if (!FP(o.target)) fail(400, 'bad_request', 'Name the reported key\'s fingerprint in "target".');
   if (typeof o.reason !== 'string' || !REASONS.includes(o.reason)) fail(400, 'bad_request', 'Give one of the reasons: ' + REASONS.join(', ') + '.');
   const note = typeof o.note === 'string' ? o.note.slice(0, 500) : '';
@@ -35,6 +39,8 @@ export async function postReport(c: Ctx) {
   const evidence = c.env.REPORT_KEY && typeof o.evidence === 'string' && /^[A-Za-z0-9_-]{1,90000}$/.test(o.evidence) ? o.evidence : null;
   if (o.target === caller.fp) fail(400, 'bad_request', 'You cannot report yourself.');
   const limits = await getLimits(c.env, c.now);
+  // One report of a post from one player is enough.
+  if (post && await c.env.DB.prepare("SELECT 1 FROM reports WHERE post = ? AND by_fp = ? AND state = 'open'").bind(post.id, caller.fp).first()) return json({ again: true });
   await take(c.env, c.now, caller.fp, 'report', limits.report);
   const me = await getKey(c.env, caller.fp);
   const net = await netHash(c);
@@ -47,7 +53,7 @@ export async function postReport(c: Ctx) {
   // The relay's own record: that the target sent the reported envelope (and from which device, when), from the send
   // log; kept a year while the report is open. (Cost pass, 2026-12-20) The log is kept by sender, so only the target's
   // own entries are looked at: an envelope the target did not send is "not recorded".
-  let record: string | null = null;
+  let record: string | null = post ? JSON.stringify({ sender: post.fp, dev: null, rt: post.t, matchesTarget: true, from: 'public', text: post.text }) : null;
   if (hash) {
     const s = await c.env.DB.prepare('SELECT fp, dev, rt FROM sendlog WHERE fp = ? AND env_hash = ?').bind(o.target, hash).first<{ fp: string, dev: string, rt: number }>();
     if (s) {
@@ -59,8 +65,9 @@ export async function postReport(c: Ctx) {
       if (f) record = JSON.stringify({ sender: o.target, dev: null, rt: f.rt, matchesTarget: true, from: 'feed' });
     }
   }
-  const r = await c.env.DB.prepare('INSERT INTO reports (target, by_fp, reason, lane, note, env_hash, evidence, record, t, weight, ip_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-    .bind(o.target, caller.fp, o.reason, laneOf(o.reason as string), note, hash, evidence, record, c.now, weight, net).first<{ id: number }>();
+  const r = await c.env.DB.prepare('INSERT INTO reports (target, by_fp, reason, lane, note, env_hash, evidence, record, t, weight, ip_day, post) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+    .bind(o.target, caller.fp, o.reason, laneOf(o.reason as string), note, hash, evidence, record, c.now, weight, net, post?.id ?? null).first<{ id: number }>();
+  if (post) await hideIfReported(c.env, post);
   return json({ id: r!.id, recorded: !!record }, 201);
 }
 
@@ -113,13 +120,14 @@ export async function adminAction(c: Ctx, who: { role: 'admin' | 'mod', by: stri
   if (action === 'resolve') {
     if (!Number.isSafeInteger(o.report) || !['dismissed', 'actioned', 'abuse', 'open'].includes(o.state as string)) fail(400, 'bad_request', 'Send "report" (its id) and "state": dismissed, actioned or abuse, or open to open it again.');
     const open = o.state === 'open';
-    const r = await db.prepare('UPDATE reports SET state = ?, closed = ? WHERE id = ? RETURNING env_hash, target').bind(o.state, open ? null : c.now, o.report).first<{ env_hash: string | null, target: string }>();
+    const r = await db.prepare('UPDATE reports SET state = ?, closed = ? WHERE id = ? RETURNING env_hash, target, post').bind(o.state, open ? null : c.now, o.report).first<{ env_hash: string | null, target: string, post: string | null }>();
     if (!r) fail(404, 'not_found', 'No such report.');
     // A dismissed report no longer holds its send-log entry for a year; one opened again does.
     if (r!.env_hash && o.state !== 'actioned') await db.prepare('UPDATE sendlog SET keep_until = ? WHERE fp = ? AND env_hash = ?').bind(c.now + (open ? 365 : 30) * DAY, r!.target, r!.env_hash).run();
+    if (r!.post && (o.state === 'dismissed' || o.state === 'abuse')) await showAgain(c.env, r!.post);
     return json({ ok: true });
   }
-  // (Moderation, 2026-12-22) erase { fp, reason, confirm: fp, report? }: a player known to be under 13. Bans the key for
+  // (Moderation, 2026-12-22) erase { fp, reason, confirm: fp, report? }: a player known to be under 18. Bans the key for
   // good (an action row, kept, so the same key is banned if it comes back), then deletes everything else the relay holds
   // for it, as Forget me does. Kept: the ban, open reports and the send-log entries they hold; closed reports naming the
   // key (as target or reporter) go now. No notice is sent: the mailbox goes with the rest. Admin keys only; the body must
@@ -127,7 +135,7 @@ export async function adminAction(c: Ctx, who: { role: 'admin' | 'mod', by: stri
   if (action === 'erase') {
     if (who.role !== 'admin') fail(403, 'not_admin', 'Only an admin key erases an identity.');
     if (!FP(o.fp) || o.confirm !== o.fp) fail(400, 'bad_request', 'Name the key in "fp" and again in "confirm": erasing cannot be undone.');
-    const reason = typeof o.reason === 'string' && o.reason ? o.reason.slice(0, 200) : 'The age rule (13 or older)';
+    const reason = typeof o.reason === 'string' && o.reason ? o.reason.slice(0, 200) : 'The age rule (18 or older)';
     const had = await getKey(c.env, o.fp as string);
     await db.batch([
       db.prepare('INSERT INTO actions (fp, what, reason, since, until, by, notice, report) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)')
@@ -169,6 +177,7 @@ export async function adminAction(c: Ctx, who: { role: 'admin' | 'mod', by: stri
     db.prepare('DELETE FROM names WHERE fp = ?').bind(o.fp));
   if (action === 'unban') stmts.push(db.prepare("UPDATE keys SET state = 'ok', standing = 'good', standing_until = NULL WHERE fp = ?").bind(o.fp));
   const done = await db.batch(stmts);
+  if (action === 'ban') await dropPublic(c.env, 'fp = ?', o.fp);
   if (req && !done[0].meta.changes) {
     const first = (await db.prepare('SELECT fp, what, until FROM actions WHERE req = ?').bind(req).first<{ fp: string, what: string, until: number | null }>())!;
     return again(c, first, o.fp as string, action);
