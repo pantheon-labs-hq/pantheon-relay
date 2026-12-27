@@ -51,6 +51,11 @@ for (const [fp, days] of [[nova, [[0, 56, 31, 2], [1, 27, 18, 3], [2, 12, 22, 1]
 for (const fp of [nova, pike]) for (let i = 0; i < 90; i++) await put('INSERT INTO sendlog (fp, env_hash, dev, sess, rt, keep_until) VALUES (?, ?, ?, ?, ?, ?)', fp, randomBytes(32).toString('hex'), 'x', 'x', Math.round(now - ([0, 1, 1, 1, 2, 2, 7, 20, 21, 21, 26, 26, 26, 27, 44][Math.floor(i * i / 7) % 15] + Math.random()) * H), now + 30 * D);
 await near(nova, 0, 1, 51, 75, null); await near(pike, 1, 27, 75, 75, now - 26 * H); await put('INSERT INTO grants (fp, send, t) VALUES (?, 100, ?)', pike, now - 26 * H);
 
+// The whole relay's traffic: requests for 7 days, and what the other players sent.
+for (const [ago, n] of [6120, 9480, 8210, 7004, 5230, 4410, 3890].entries()) await put('INSERT INTO usage (day, requests) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET requests = requests + ?2', new Date(now - ago * D).toISOString().slice(0, 10), n);
+const others = [rook, vex, mara, tilo, ines, sol]; for (const [i, name] of ['ExampleLark', 'ExampleOnyx', 'ExampleFinn', 'ExampleWren'].entries()) others.push(await player(name, 20 + 30 * i));
+for (const [i, fp] of others.entries()) for (let ago = 0; ago < 7; ago++) for (const [what, n, bytes] of [['send', (i * 37 + ago * 13) % 88 + 3, 9e4], ['publish', (i * 23 + ago * 7) % 61 + 2, 7e5], ['req', (i + ago) % 3, 0]]) await put('INSERT INTO counts (day, who, what, n, bytes) VALUES (?, ?, ?, ?, ?)', new Date(now - ago * D).toISOString().slice(0, 10), fp, what, n, bytes);
+
 /** A fresh link for a person: 1 the example owner, 2 the example moderator. */
 export async function newLink(staff = 1) {
   const code = randomBytes(32).toString('base64url');

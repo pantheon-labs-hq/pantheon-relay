@@ -55,7 +55,7 @@ The tests use made-up players and the published RFC 8032 test keys. No real play
 | `src/routes/identity.ts` | sessions, device lists with the 72-hour cooling-off, cards, the name directory, me, export, forget |
 | `src/routes/mail.ts` | sending sealed mail, the inbox (cursors, 304s), acks across a player's devices, refusing keys |
 | `src/routes/feed.ts` | publishing scope envelopes, slots, the ACL, friends' feeds, deleting, R2 bodies by hash |
-| `src/newcomers.ts` | new players' daily limit for messages: the note when one comes near it, the higher limit an admin gives, and a player's traffic in numbers |
+| `src/newcomers.ts` | new players' daily limit for messages: the note when one comes near it, the higher limit an admin gives, and a player's traffic in numbers; the whole relay's, and its 10 busiest players |
 | `src/routes/link.ts` | the pairing box for linking a second PC |
 | `src/routes/reports.ts` | reports with the send log's record, and moderators' actions (warn, limit, ban) |
 | `src/routes/errors.ts` | error reports: cleaning, counting by kind, and the admin's list |
@@ -248,6 +248,12 @@ the same player's traffic, and Traffic leads back. The Discord bot asks the rela
 the two Workers (`Office` in `src/newcomers.ts`), whether anyone new is on that list, and gets times and numbers only, no
 name or key. The numbers in `src/limits.ts` can be changed without a deploy (`POST /v1/admin/limits`, which replaces all
 changes made before; `GET /v1/info` shows what applies now).
+
+**Traffic.** The same page shows the whole relay: requests today against the day's allowance (`DAILY_CAP`, 100,000 on the
+free plan; the bot and the website share it and are not in the number), messages, updates shared, players sending and data
+for 7 days, and by hour for two. Below are the 10 players who sent and shared the most, today or in 7 days. It comes from
+the counts kept for the limits, so nothing more is kept about anyone. Looking at the 10 is in the log, once an hour for each
+admin. `POST /v1/mod/stats` reads the counts of 7 days: about 10 rows for each player and day.
 
 **If something is stolen.**
 
