@@ -247,11 +247,12 @@ export async function check(env: Env, name: string, a: Ask): Promise<string | nu
     if (no) return no;
     if (IN_SERVER.has(name) && !a.target.member) return 'That person is not in the server.';
   }
-  if (name === 'kick' || name === 'ban') {
-    // One staff account in the wrong hands must not empty the server.
-    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM cases WHERE staff_id = ? AND kind IN ('kick', 'ban') AND at > ?").bind(a.me.id, a.now - DAY).first<{ n: number }>();
-    const most = limit(env, 'REMOVALS_A_DAY');
-    if (n!.n >= most) return `You have removed ${most} people in the last 24 hours, which is my limit. An Admin can go on in Discord itself.`;
+  // One staff account in the wrong hands must not empty the server. The milder steps have a day's total of their own.
+  const removes = name === 'kick' || name === 'ban';
+  if (removes || ['warn', 'timeout', 'untimeout', 'unban'].includes(name)) {
+    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM cases WHERE staff_id = ? AND kind IN (${removes ? "'kick', 'ban'" : "'warning', 'timeout', 'timeout ended', 'ban lifted'"}) AND at > ?`).bind(a.me.id, a.now - DAY).first<{ n: number }>();
+    const most = limit(env, removes ? 'REMOVALS_A_DAY' : 'ACTIONS_A_DAY');
+    if (n!.n >= most) return `You have ${removes ? `removed ${most} people` : `given ${most} warnings, timeouts and the like`} in the last 24 hours, which is my limit. An Admin can go on in Discord itself.`;
   }
   return null;
 }
