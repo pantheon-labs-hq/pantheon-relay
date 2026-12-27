@@ -353,7 +353,8 @@ test('the server being down is told at the third failed check, and once when it 
 
 test('after a year, cases and the bot\'s staff messages go', async () => {
   await run('mod', 'warn', { user: 'player', reason: why });
-  await tick(Date.now() + 366 * 864e5);
+  // At midnight UTC, before the day's own posts: on a Monday from 15:00 the weekly one came at this same look.
+  await tick((Math.floor(Date.now() / 864e5) + 367) * 864e5);
   expect(await cases()).toEqual([]);
   expect(did('DELETE', '/channels/22/messages/')).toHaveLength(1);
   expect((await env.DB.prepare('SELECT * FROM posts').all()).results).toEqual([]);
