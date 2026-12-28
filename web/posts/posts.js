@@ -177,13 +177,11 @@ function draw() {
   }
   s.waiting = waiting;
   s.list = P.timeline({ mine: P.join(feeds.get(me)?.parts || [], Date.now()), friends, show: s.show });
-  // The place on the page stays: the first post in view keeps its height, and what had the keyboard or was open still is.
+  // The place on the page stays: the first post in view keeps its height, and what had the keyboard still has it.
   const page = $('page'), at = [...page.querySelectorAll('[data-post]')].find((x) => x.getBoundingClientRect().bottom > 80), top = at && at.getBoundingClientRect().top, id = at && at.dataset.post;
-  const has = page.contains(document.activeElement) ? document.activeElement.dataset : {}, focus = has.show ? `[data-show="${has.show}"]` : has.topic ? '[data-topic]' : has.tab ? `[data-tab="${has.tab}"]` : '', details = (root) => [...root.querySelectorAll('[data-post]')].flatMap((x) => [...x.querySelectorAll('details')].map((d, i) => [`${x.dataset.post} ${i}`, d]));
-  const wide = new Set(details(page).filter((x) => x[1].open).map((x) => x[0]));
+  const has = page.contains(document.activeElement) ? document.activeElement.dataset : {}, focus = has.show ? `[data-show="${has.show}"]` : has.topic ? '[data-topic]' : has.tab ? `[data-tab="${has.tab}"]` : '';
   page.className = '';
   page.replaceChildren(...(s.tab === 'public' ? publicFeed : feed)(s, on));
-  for (const [k, d] of details(page)) d.open = wide.has(k);
   if (focus) page.querySelector(focus)?.focus();
   const now = id && scrollY > 0 && [...page.querySelectorAll('[data-post]')].find((x) => x.dataset.post === id);
   if (now) scrollBy(0, now.getBoundingClientRect().top - top);
