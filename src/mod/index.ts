@@ -33,7 +33,7 @@ export async function modSite(env: Env, req: Request, url: URL, ctx: ExecutionCo
   let res: Response;
   try { res = await answer(env, req, url, ctx, now); } catch (e) { res = errorResponse(e); }
   const out = new Response(res.body, res);
-  for (const [k, v] of Object.entries(pageHeaders(env.MOD_ORIGIN, true))) out.headers.set(k, v);
+  for (const [k, v] of Object.entries(pageHeaders(env.MOD_ORIGIN, { passkeys: true }))) out.headers.set(k, v);
   return out;
 }
 
