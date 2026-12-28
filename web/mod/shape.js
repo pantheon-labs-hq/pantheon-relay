@@ -1,6 +1,9 @@
 // A map tile's lines, without the page: read and written as the relay keeps them, cut in two, and laid over another PC's
 // drawing of the same room. A tile here is { ref, name, scale, q, full, looks, missions, outline, walls, doors }: outline a closed ring of
-// [x, y], walls open lines, doors [x, y, direction in degrees, width, missions]. Lengths are map pixels.
+// [x, y], walls open lines, doors [x, y, direction in degrees, width, missions], tags what the room is for (tags.js).
+// Lengths are map pixels.
+import { closeTag, isShape, openTag } from './tags.js';
+
 export const SMALLEST = 50, OUTLINE_MOST = 128, DOORS_MOST = 16;
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const unpack = (v) => { const out = []; let x = 0, y = 0; for (let i = 0; i < v.length; i += 2) out.push([x += v[i], y += v[i + 1]]); return out; };
@@ -10,9 +13,10 @@ function pack(points) {
   points.forEach((p, i) => { const nx = Math.round(p[0]), ny = Math.round(p[1]); if (i && nx === x && ny === y) return; out.push(nx - x, ny - y); x = nx; y = ny; });
   return out;
 }
-export const open = (t) => ({ ...t, outline: unpack(t.outline), walls: t.walls.map(unpack), doors: t.doors.map((d) => [...d]) });
+export const open = (t) => ({ ...t, outline: unpack(t.outline), walls: t.walls.map(unpack), doors: t.doors.map((d) => [...d]), tags: (t.tags || []).map(openTag) });
 export const close = (t) => ({ ref: t.ref, name: t.name, scale: t.scale, q: t.q, full: t.full, looks: t.looks, missions: t.missions, outline: pack(thin(t.outline)), walls: t.walls.map(pack).filter((w) => w.length > 3),
-  doors: t.doors.map((d) => [Math.round(d[0]), Math.round(d[1]), ((Math.round(d[2]) % 360) + 360) % 360, Math.max(1, Math.round(d[3])), d[4]]) });
+  doors: t.doors.map((d) => [Math.round(d[0]), Math.round(d[1]), ((Math.round(d[2]) % 360) + 360) % 360, Math.max(1, Math.round(d[3])), d[4]]),
+  ...(t.tags?.some((g) => g.by) ? { tags: t.tags.filter((g) => g.by).map(closeTag) } : {}) });
 // The mark a decision is kept under: the lines, walls and doors as they were sent, and nothing of who sent them.
 export const mark = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([t.outline, t.walls, t.doors, t.scale]))))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -59,6 +63,18 @@ function thin(ring) {
   return out;
 }
 
+// The shape a tile's lines look like, by the rule Pantheon has for its own drawings (TileLib.Shape): a hallway is longer than
+// wide and narrow; then by the ground it covers, and by its ways in. The width is that of the widest place.
+export function looksLike(t) {
+  const r = t.outline, b = box({ outline: r, walls: [] }), size = Math.abs(r.reduce((n, p, i) => { const z = r[(i + 1) % r.length]; return n + p[0] * z[1] - z[0] * p[1]; }, 0) / 2);
+  let step = Math.max(b.w, b.h) / 40, best = { far: 0, at: [b.x + b.w / 2, b.y + b.h / 2] };
+  const look = (x, y) => { const p = [x, y]; if (!inside(p, r)) return; const d = nearest(p, r, true).far; if (d > best.far) best = { far: d, at: p }; };
+  for (let y = b.y + step / 2; y < b.y + b.h; y += step) for (let x = b.x + step / 2; x < b.x + b.w; x += step) look(x, y);
+  for (; step > 0.2; step /= 2) { const [x, y] = best.at; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) look(x + u * step, y + v * step); }
+  const wide = 2 * best.far;
+  return !wide ? '' : wide <= 28 && size >= 2.3 * wide * wide ? 'hallway' : size >= 1400 ? 'big-room' : t.doors.length > 1 ? 'small-connector' : 'little-room';
+}
+
 const turnOf = (a, b) => ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI) % 360 + 360) % 360;
 export const doorOf = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, turnOf(a, b), far(a, b), 1];
 export const doorEnds = (d) => { const a = d[2] * Math.PI / 180, x = Math.cos(a) * d[3] / 2, y = Math.sin(a) * d[3] / 2; return [[d[0] - x, d[1] - y], [d[0] + x, d[1] + y]]; };
@@ -81,7 +97,7 @@ export function cut(t, a, b, door) {
   for (let i = 0; i + 1 < hits.length; i += 2) { const on = Math.min(1, hits[i + 1].t) - Math.max(0, hits[i].t); if (on > most) { most = on; best = [hits[i], hits[i + 1]]; } }
   if (!best || most < 0.6 * (best[1].t - best[0].t)) return { why: 'Draw a line right across the tile, from edge to edge.' };
   const [p, q] = best[0].i < best[1].i ? best : [best[1], best[0]];
-  const rings = [[p.at, ...ring.slice(p.i + 1, q.i + 1), q.at], [q.at, ...ring.slice(q.i + 1), ...ring.slice(0, p.i + 1), p.at]], halves = rings.map((outline) => ({ ...t, outline, walls: [], doors: [] }));
+  const rings = [[p.at, ...ring.slice(p.i + 1, q.i + 1), q.at], [q.at, ...ring.slice(q.i + 1), ...ring.slice(0, p.i + 1), p.at]], halves = rings.map((outline) => ({ ...t, outline, walls: [], doors: [], tags: [] }));
   const home = (at) => { const on = rings.map((r) => inside(at, r)); return on[0] !== on[1] ? (on[0] ? 0 : 1) : nearest(at, rings[0], true).far <= nearest(at, rings[1], true).far ? 0 : 1; };
   for (const w of t.walls) {
     let run = [w[0]];
@@ -100,6 +116,9 @@ export function cut(t, a, b, door) {
     const at = [d[0], d[1]];
     if (nearest(at, [p.at, q.at], false).far < 4) { if (!door) halves.forEach((x) => x.doors.push([...d])); } else { const n = rings.map((r) => nearest(at, r, true).far); halves[Math.abs(n[0] - n[1]) < 0.01 ? home(at) : n[0] < n[1] ? 0 : 1].doors.push([...d]); }
   }
+  // A tag with a place goes with it. One without stays on both, for the owner to take away where it doesn't belong.
+  // The whole tile's shape (a hallway) says nothing of its halves.
+  for (const g of (t.tags || []).filter((x) => !isShape(x))) (g.at ? [halves[home(g.at)]] : halves).forEach((x) => x.tags.push({ ...g }));
   if (door) halves.forEach((x) => x.doors.push(doorOf(p.at, q.at)));
   return { halves };
 }

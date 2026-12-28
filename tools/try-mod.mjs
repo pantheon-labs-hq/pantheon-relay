@@ -57,7 +57,7 @@ for (let pc = 0; pc < 9; pc++) {
   const near = (n) => n + ((pc * 7 + Math.round(n)) % 3 - 1) * 0.8, turn = pc * 0.7, at = ([x, y]) => [near(x) * Math.cos(turn) - near(y) * Math.sin(turn) + pc * 13, near(x) * Math.sin(turn) + near(y) * Math.cos(turn) - pc * 9].map(Math.round);
   const steps = (l) => l.map(at).flatMap((p, i, all) => (i ? [p[0] - all[i - 1][0], p[1] - all[i - 1][1]] : p));
   const tiles = ROOMS.filter((_, i) => (i === 1 ? pc < 5 : i === 5 ? pc >= 5 : (pc + i) % 4)).map((r) => ({ ref: randomBytes(9).toString('base64url'), name: r.name, scale: 250, outline: steps(r.o), walls: r.w.map(steps),
-    doors: r.d.map(([x, y, a, w]) => [...at([x, y]), Math.round(a + turn * 180 / Math.PI) % 360, w, 1 + pc % 4]), q: 85 + pc, full: 1, looks: 9, missions: 2 + pc % 5 }));
+    doors: r.d.map(([x, y, a, w]) => [...at([x, y]), Math.round(a + turn * 180 / Math.PI) % 360, w, 1 + pc % 4]), ...(r.name.endsWith('SpyVault') ? { tags: [{ kind: 'spy-vault', mission: 'MT_INTEL', label: 'B', n: 2, of: 2 + pc % 3, at: at([120, 80]) }] } : {}), q: 85 + pc, full: 1, looks: 9, missions: 2 + pc % 5 }));
   const who = createHash('sha256').update('tile pc ' + pc).digest('hex'), text = JSON.stringify(tiles);
   await blobs.put(`tiles/Lua_Orokin/${who}`, text);
   await put('INSERT INTO tile_samples (name, who, net, day, n, size) VALUES (?, ?, ?, ?, ?, ?)', 'Lua_Orokin', who, `net${pc % 6}`, new Date(now - pc * D).toISOString().slice(0, 10), tiles.length, text.length);
