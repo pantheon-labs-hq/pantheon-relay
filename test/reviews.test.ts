@@ -8,7 +8,7 @@ import { setGithubKeys } from '../src/github';
 // @ts-expect-error (plain JavaScript, as the browser gets it)
 import { across, close, crossed, cut, lay, looksLike, mark, moved, open, rooms, SAME, shapeOf } from '../web/mod/shape.js';
 // @ts-expect-error
-import { isSaid, openTag, say, seen, tagMission, tagName } from '../web/mod/tags.js';
+import { closeTag, dropSpot, isSaid, meet, moveSpot, openTag, openTags, say, seen, setSpot, tagMission, tagName, takeBack } from '../web/mod/tags.js';
 // @ts-expect-error
 import { roomName } from '../web/mod/words.js';
 import { admin, call, E, j, T0 } from './helpers';
@@ -153,15 +153,38 @@ describe('a tile\'s lines on the page', () => {
     expect((cut(joined(), [105, 20], [105, 40], false) as { halves: O[] }).halves.map(h => h.doors.length)).toEqual([1, 1]);
   });
   it('cut in two, a tag goes with its place, and one without a place stays on both', () => {
-    const g = openTag({ kind: 'mission-start-console', by: 'yes' }), t = { ...joined(), tags: [g, { ...g, kind: 'extraction', at: [150, 30] }] }, { halves } = cut(t, [105, 20], [105, 40], true) as { halves: O[] };
+    const g = openTag({ kind: 'mission-start-console', by: 'yes' }), t = { ...joined(), tags: [g, openTag({ kind: 'extraction', by: 'yes', at: [150, 30] })] }, { halves } = cut(t, [105, 20], [105, 40], true) as { halves: O[] };
     expect(halves.map(x => x.tags.map((y: O) => y.kind).join()).sort()).toEqual(['mission-start-console', 'mission-start-console,extraction']);
     expect((open(close(t as never)) as O).tags).toEqual(t.tags);
   });
   it('a decision carries only the tags the owner said something of, and nothing empty', () => {
-    const learned = { kind: 'dig-site', mission: 'MT_EXCAVATE', n: 2, of: 5, at: [20, 30] }, t = open(tile({ tags: [learned, learned, { kind: 'extraction', by: 'yes' }] }) as never) as O;
-    t.tags[1].by = 'no';
-    expect((close(t as never) as O).tags).toEqual([{ ...learned, by: 'no' }, { kind: 'extraction', by: 'yes' }]);
+    const learned = { kind: 'dig-site', mission: 'MT_EXCAVATE', n: 2, of: 5, at: [20, 30] }, t = open(tile({ tags: [learned, { ...learned, mission: undefined }, { kind: 'extraction', by: 'yes' }] }) as never) as O;
+    t.tags[0].by = 'no';
+    expect((close(t as never) as O).tags).toEqual([{ ...learned, spots: [[20, 30, 2]], by: 'no' }, { kind: 'extraction', by: 'yes' }]);
     expect(close(open(tile({ tags: [learned] }) as never))).not.toHaveProperty('tags');
+  });
+  it('a tag has several spots: the owner\'s have n 0 and come first, wrong ones are remembered, and all can be taken back', () => {
+    const raw = { kind: 'spy-vault', n: 5, of: 6, at: [10, 10], spots: [[10, 10, 5], [60, 10, 2], [110, 10, 1]] }, t = openTag(raw) as O;
+    expect(dropSpot(t, t.spots[2])).toBe(true);
+    expect(closeTag(t)).toEqual({ ...raw, spots: raw.spots.slice(0, 2), gone: [[110, 10]] });   // (a wrong spot is no yes to the tag)
+    expect(close(open(tile({ tags: [closeTag(t)] }) as never))).toHaveProperty('tags');
+    setSpot(t, [62, 11]); setSpot(t, [30.4, 60]); moveSpot(t, t.spots[0], [10, 40]);
+    const sent = closeTag(t) as O;
+    expect(sent).toEqual({ ...raw, at: [10, 40], spots: [[10, 40, 0], [62, 11, 0], [30, 60, 0]], gone: [[110, 10], [10, 10]], by: 'yes' });
+    // Read back beside what players' maps have learned: nothing the owner settled returns, and a new place is added.
+    const tags = openTags([sent]) as O[]; meet(tags, openTag({ ...raw, spots: [...raw.spots, [200, 10, 1]] }));
+    expect(tags.length).toBe(1);
+    expect((closeTag(tags[0]) as O).spots).toEqual([...sent.spots, [200, 10, 1]]);
+    takeBack(tags, tags[0]);
+    expect([tags[0].by, tags[0].gone, (closeTag(tags[0]) as O).spots]).toEqual(['', [], [[10, 10, 5], [62, 11, 2], [200, 10, 1], [110, 10, 1]]]);
+    setSpot(tags[0], [110, 10]); setSpot(t, [110, 12]);
+    expect([tags[0].by, tags[0].spots.length, t.gone.length]).toEqual(['yes', 4, 1]);
+    const full = openTag({ kind: 'extraction', by: 'yes', spots: Array.from({ length: 32 }, (_, i) => [i * 20, 0, 0]) });
+    expect([setSpot(full, [0, 90]), setSpot(full, [1, 1]), full.spots.length]).toEqual([false, true, 32]);
+  });
+  it('cut in two, each spot goes with its half, and a half with only a wrong place gets no yes', () => {
+    const tags = openTags([{ kind: 'spy-vault', n: 3, of: 3, by: 'yes', spots: [[30, 30, 0], [60, 30, 2]], gone: [[150, 30]] }]), { halves } = cut({ ...joined(), tags }, [105, 20], [105, 40], true) as { halves: O[] };
+    expect(halves.map(x => closeTag(x.tags[0])).sort((a: O, b: O) => (b.spots?.length || 0) - (a.spots?.length || 0))).toEqual([{ kind: 'spy-vault', n: 3, of: 3, at: [30, 30], spots: [[30, 30, 0], [60, 30, 2]], by: 'yes' }, { kind: 'spy-vault', n: 3, of: 3, gone: [[150, 30]] }]);
   });
   it('a tile is one shape at most, may be a spawn or extraction besides, and its halves have no shape', () => {
     const tags = [openTag({ kind: 'extraction', n: 1, of: 2 })];

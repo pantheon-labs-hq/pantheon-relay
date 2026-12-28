@@ -2,7 +2,7 @@
 // drawing of the same room. A tile here is { ref, name, scale, q, full, looks, missions, outline, walls, doors }: outline a closed ring of
 // [x, y], walls open lines, doors [x, y, direction in degrees, width, missions], tags what the room is for (tags.js).
 // Lengths are map pixels.
-import { closeTag, isShape, openTag } from './tags.js';
+import { closeTag, isShape, openTags, shared, told } from './tags.js';
 
 export const SMALLEST = 50, OUTLINE_MOST = 128, DOORS_MOST = 16;
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -13,10 +13,10 @@ function pack(points) {
   points.forEach((p, i) => { const nx = Math.round(p[0]), ny = Math.round(p[1]); if (i && nx === x && ny === y) return; out.push(nx - x, ny - y); x = nx; y = ny; });
   return out;
 }
-export const open = (t) => ({ ...t, outline: unpack(t.outline), walls: t.walls.map(unpack), doors: t.doors.map((d) => [...d]), tags: (t.tags || []).map(openTag) });
+export const open = (t) => ({ ...t, outline: unpack(t.outline), walls: t.walls.map(unpack), doors: t.doors.map((d) => [...d]), tags: openTags(t.tags) });
 export const close = (t) => ({ ref: t.ref, name: t.name, scale: t.scale, q: t.q, full: t.full, looks: t.looks, missions: t.missions, outline: pack(thin(t.outline)), walls: t.walls.map(pack).filter((w) => w.length > 3),
   doors: t.doors.map((d) => [Math.round(d[0]), Math.round(d[1]), ((Math.round(d[2]) % 360) + 360) % 360, Math.max(1, Math.round(d[3])), d[4]]),
-  ...(t.tags?.some((g) => g.by) ? { tags: t.tags.filter((g) => g.by).map(closeTag) } : {}) });
+  ...(t.tags?.some(told) ? { tags: t.tags.filter(told).map(closeTag) } : {}) });
 // The mark a decision is kept under: the lines, walls and doors as they were sent, and nothing of who sent them.
 export const mark = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([t.outline, t.walls, t.doors, t.scale]))))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -116,9 +116,9 @@ export function cut(t, a, b, door) {
     const at = [d[0], d[1]];
     if (nearest(at, [p.at, q.at], false).far < 4) { if (!door) halves.forEach((x) => x.doors.push([...d])); } else { const n = rings.map((r) => nearest(at, r, true).far); halves[Math.abs(n[0] - n[1]) < 0.01 ? home(at) : n[0] < n[1] ? 0 : 1].doors.push([...d]); }
   }
-  // A tag with a place goes with it. One without stays on both, for the owner to take away where it doesn't belong.
+  // A tag's spots go with their places. One without a spot stays on both.
   // The whole tile's shape (a hallway) says nothing of its halves.
-  for (const g of (t.tags || []).filter((x) => !isShape(x))) (g.at ? [halves[home(g.at)]] : halves).forEach((x) => x.tags.push({ ...g }));
+  for (const g of (t.tags || []).filter((x) => !isShape(x))) shared(g, 2, home).forEach((x, i) => x && halves[i].tags.push(x));
   if (door) halves.forEach((x) => x.doors.push(doorOf(p.at, q.at)));
   return { halves };
 }
