@@ -25,18 +25,25 @@
 
   // Posts newest first, within the caps. The oldest go first. A map replay is larger than all other cards together may be,
   // and the whole list travels again with every comment: only the newest two keep their map, older ones just their title.
+  // (2026-12-28) A shared loadout's finished figures only use the room that is left, the newest post's first: they never
+  // push a post out.
   const REPLAYS_MAX = 2;
   function keep(list, now) {
-    const out = [];
+    const out = [], C = global.PantheonCards;
     let total = 0, replays = 0;
     for (let p of list.slice().sort((a, b) => b.at - a.at)) {
       const whole = !!p.card && p.card.k === 'replay' && ++replays <= REPLAYS_MAX;
-      if (p.card && p.card.k === 'replay' && !whole) p = Object.assign({}, p, { card: global.PantheonCards.slim(p.card) });
-      const size = p.text.length + (whole ? 200 : global.PantheonCards.size(p.card));
+      if (p.card && p.card.k === 'replay' && !whole) p = Object.assign({}, p, { card: C.slim(p.card) });
+      const size = p.text.length + (whole ? 200 : C.size(C.bare(p.card)));
       if (out.length >= POSTS_MAX || now - p.at > KEEP_MS || total + size > TOTAL_MAX) break;
       total += size; out.push(p);
     }
-    return out;
+    return out.map(p => {
+      const more = C.size(p.card) - C.size(C.bare(p.card));
+      if (total + more > TOTAL_MAX) return Object.assign({}, p, { card: C.bare(p.card) });
+      total += more;
+      return p;
+    });
   }
   // card: the post's card, with which it needs no words.
   function checkText(text, card) {

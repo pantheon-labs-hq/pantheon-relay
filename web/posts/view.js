@@ -68,7 +68,45 @@ function replay(card, post) {
 }
 const SLOT = { frame: 'Warframe', primary: 'Primary', secondary: 'Secondary', melee: 'Melee', companion: 'Companion', companionWeapon: 'Companion weapon', exalted: 'Exalted', exalted2: 'Exalted', exalted3: 'Exalted' };
 const goods = (s, title, list, mine) => (list.length ? h('div', {}, h('h3', {}, title), h('ul', {}, list.map((x) => h('li', { class: 'tag pic' }, icon(s, x.i), h('span', {}, x.n > 1 ? `${x.n} x ` : '', x.t, x.r ? ` (rank ${x.r})` : '', mine && x.g ? ' - to give away' : ''))))) : null);
-function thing(card, s, post) {
+const itemName = (s, x) => nameOf(s.names, x.item) || x.name || 'an item';
+// ---- one item of a loadout, large: its stats, its mods, and what the rest of the loadout adds to it ----
+// The figures came with the post: the writer's own Pantheon worked them out (engine/social-cards.js, loadout()). A loadout
+// from an older Pantheon has none, and shows its mods alone. l: the opened card; who: whose Pantheon made the figures.
+const amount = (n, unit) => n.toLocaleString(undefined, { maximumFractionDigits: Math.abs(n) < 10 ? 2 : 1 }) + (unit === 'x' ? '\u00d7' : unit === 's' ? ' s' : unit);
+const more = (n, unit) => (n > 0 ? '+' : '') + amount(n, unit);
+function stats(rows) {
+  const total = (r) => /^a\d$/.test(r.key);
+  return h('table', {}, h('caption', {}, 'Stats'), h('thead', {}, h('tr', {}, h('td', {}), h('th', { scope: 'col' }, 'Arsenal'), h('th', { scope: 'col' }, 'All on'))),
+    h('tbody', {}, rows.map((r) => h('tr', { class: total(r) ? 'total' : null }, h('th', { scope: 'row' }, r.label), h('td', {}, amount(r.value, r.unit)), h('td', { class: r.full > r.value ? 'up' : null }, amount(r.full, r.unit))))));
+}
+function cards(s, x) {
+  const b = x.build, own = [[b.stance, 'Stance'], [b.aura, 'Aura'], [b.exilus, 'Exilus'], ...(b.arcanes || [b.arcane]).map((a) => [a, 'Arcane']), ...(b.mods || []).map((m) => [m, ''])].filter((m) => m[0]);
+  if (!own.length) return h('p', { class: 'dim' }, 'No mods on it.');
+  const one = ([m, what]) => h('li', {}, icon(s, m.id, 'card-pic'), h('b', {}, nameOf(s.names, m.id) || 'A mod this page doesn\'t know yet'), h('span', { class: 'dim small' }, [what, m.rank ? `rank ${m.rank}` : ''].filter(Boolean).join(', ')));
+  return [own.filter((m) => m[1]), own.filter((m) => !m[1])].filter((g) => g.length).map((g) => h('ul', { class: 'mod-cards' }, g.map(one)));
+}
+function added(s, l, parts) {
+  const from = l.slots.filter((o) => parts.some((p) => p.slot === o.slot));
+  return h('section', { class: 'adds' }, h('h3', {}, 'From the rest of the loadout'), from.length ? from.map((o) => h('div', {}, h('p', { class: 'from' }, icon(s, o.item, 'm'), h('span', {}, h('span', { class: 'dim small' }, SLOT[o.slot]), h('b', {}, itemName(s, o)))),
+    h('ul', {}, parts.filter((p) => p.slot === o.slot).map((p) => h('li', {}, h('b', {}, p.rank === null ? 'The item itself' : nameOf(s.names, p.id) || 'A mod'), p.rank ? h('span', { class: 'dim small' }, ` rank ${p.rank}`) : null,
+      h('span', { class: 'gain' }, h('span', { class: 'dim' }, p.label), h('span', {}, more(p.arsenal, p.unit), p.allOn !== p.arsenal ? h('span', { class: 'dim' }, ` (all on ${more(p.allOn, p.unit)})`) : null)))))))
+    : h('p', { class: 'dim' }, 'Nothing else in this loadout changes these stats.'));
+}
+export function itemPanel(l, slot, s, who) {
+  const box = h('dialog', { class: 'panel', 'aria-labelledby': 'panel-title', onclose: () => box.remove() });
+  const show = (key, focus) => {
+    const x = l.slots.find((o) => o.slot === key), f = x.figures;
+    box.replaceChildren(h('div', { class: 'panel-top' }, icon(s, x.item, 'l'), h('div', {}, h('h2', { id: 'panel-title' }, itemName(s, x)), h('p', { class: 'dim' }, `${SLOT[key]}, in "${l.name || 'Loadout'}"`)), h('button', { type: 'button', onclick: () => box.close() }, 'Close')),
+      l.slots.length > 1 ? h('div', { class: 'items', role: 'group', 'aria-label': 'Items of this loadout' }, l.slots.map((o) => h('button', { type: 'button', 'aria-pressed': String(o.slot === key), 'data-slot': o.slot, onclick: () => show(o.slot, true) }, icon(s, o.item, 's'), itemName(s, o)))) : null,
+      h('div', { class: f ? 'panel-parts' : 'panel-parts only' }, f ? h('section', { class: 'stats' }, stats(f.rows)) : null, h('section', { class: 'stack' }, cards(s, x)), f ? added(s, l, f.parts) : null),
+      h('p', { class: 'dim small' }, f ? `Worked out by ${who} Pantheon. Rivens, Archon shards, Focus and ability buffs are not counted. "All on" is with every effect that has to be earned in play at its highest.` : 'This loadout came without stats: it is from an older Pantheon, or they did not fit into the post.'));
+    box.scrollTop = 0;
+    if (focus) box.querySelector(`[data-slot=${key}]`).focus();
+  };
+  show(slot); document.body.append(box); box.showModal();
+}
+// who: whose Pantheon made the card, as "Mara's" or "your".
+function thing(card, s, post, who) {
   if (!card) return null;
   const C = PantheonCards, names = s.names, box = (what, ...kids) => h('div', { class: 'thing' }, h('p', { class: 'dim small' }, what), ...kids);
   if (card.k === 'riven') {
@@ -82,7 +120,7 @@ function thing(card, s, post) {
   if (card.k === 'loadout') {
     const l = C.loadout(card);
     return l && box('Loadout', h('h3', {}, l.name || 'Loadout', l.focus ? h('span', { class: 'dim' }, ` - ${l.focus}`) : null),
-      l.slots.map((x) => h('details', {}, h('summary', {}, icon(s, x.item, 'm'), h('span', {}, h('span', { class: 'dim' }, `${SLOT[x.slot] || 'Also'}: `), nameOf(names, x.item) || x.name || 'an item', x.mods.length ? h('span', { class: 'dim' }, `, ${some(x.mods.length, 'mod or Arcane', 'mods and Arcanes')}`) : null), x.mods.length ? h('span', { class: 'strip' }, x.mods.map((m) => icon(s, m.id, 's'))) : null), mods(s, x.mods))),
+      h('ul', { class: 'gear' }, l.slots.map((x) => h('li', {}, h('button', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => itemPanel(l, x.slot, s, who) }, icon(s, x.item, 'm'), h('span', {}, h('span', { class: 'dim' }, `${SLOT[x.slot]}: `), itemName(s, x), x.mods.length ? h('span', { class: 'dim' }, `, ${some(x.mods.length, 'mod or Arcane', 'mods and Arcanes')}`) : null, x.mods.length ? h('span', { class: 'strip' }, x.mods.map((m) => icon(s, m.id, 's'))) : null))))),
       l.less ? h('p', { class: 'dim small' }, `${some(l.less, 'exalted item')} did not fit into the post.`) : null);
   }
   const b = C.build(card);
@@ -109,7 +147,7 @@ function post(x, s, on) {
   const other = (c) => (c.from === s.me.id || s.known.has(c.from) ? null : h('span', { class: 'dim small' }, ' Not your friend, ', h('span', { 'data-code-of': c.from }), ' \u00b7 '));
   return h('li', { class: 'card stack', 'data-post': p.id },
     h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name, false, s), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
-    p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s, p.id),
+    p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s, p.id, x.mine ? 'your' : `${name}'s`),
     counts.length ? h('p', { class: 'counts', 'aria-label': 'Reactions' }, counts) : null,
     all.length ? h('div', { class: 'thread stack' },
       all.length > shown.length ? h('button', { type: 'button', onclick: () => on.open(p.id) }, `Show all ${all.length} comments`) : null,
