@@ -75,7 +75,7 @@ meter{display:block;width:100%;height:14px}.nums td,.nums th{overflow-wrap:norma
 .small{flex:none;width:56px;height:56px}
 .boardbox{position:relative}
 .board{display:block;width:100%;height:clamp(260px,calc(100vh - 580px),600px);border:1px solid var(--line);border-radius:6px;background:var(--night);touch-action:none;user-select:none;cursor:grab}
-.board.tool-cut,.board.tool-door{cursor:crosshair}.board.tool-edge,.board.tool-take{cursor:default}
+.board.tool-cut,.board.tool-door,.board.tool-place{cursor:crosshair}.board.tool-edge,.board.tool-take{cursor:default}
 .board path,.small path,.board circle{vector-effect:non-scaling-stroke;fill:none;stroke-linejoin:round;stroke-linecap:round}
 .board path.ground,.small path.ground{fill:#26345f;stroke:var(--ivory);stroke-width:2}
 .board path.ground.part0{fill:#26345f}.board path.ground.part1{fill:#4a3a1c}.board path.ground.part2{fill:#1f4a3a}.board path.ground.part3{fill:#4a2440}
@@ -83,5 +83,8 @@ b.part0{color:var(--blue)}b.part1{color:var(--bright)}b.part2{color:var(--green)
 .board path.wall,.small path.wall{stroke:var(--mist);stroke-width:1.5}.board path.door{stroke:var(--gold);stroke-width:5}.board path.other{stroke:var(--field);stroke-width:1.5}
 .board path.out{opacity:.3}.board path.drawn{stroke:var(--red);stroke-width:2.5;stroke-dasharray:6 5;pointer-events:none}
 .board circle.point{fill:var(--bright);stroke:var(--ink);stroke-width:1}.board circle.between{fill:var(--raised);stroke:var(--bright);stroke-width:1}
+.board circle.tag{fill:var(--gold);stroke:var(--ink);stroke-width:1.5;pointer-events:none}.board text.tag{fill:var(--ink);font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.tags .seg{flex-wrap:wrap}
+.tags .struck b{text-decoration:line-through}
 .tool-edge circle{cursor:move}.tool-take path.wall,.tool-take path.door,.tool-take circle{cursor:pointer}.tool-take path.wall{stroke-width:4}.tool-take path.door{stroke-width:8}
 .zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}
