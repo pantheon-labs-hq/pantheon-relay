@@ -260,15 +260,77 @@
   const DOWN = [[0, -.6, 0, .55], [-.42, .15, 0, .55, .42, .15]], UP = [[0, .6, 0, -.55], [-.42, -.15, 0, -.55, .42, -.15]];
   const HEAD = [0, -.55, -.75, -.22, -.42, .22, -.42, .55, -.75, .45, -.1, 0, .3, -.45, -.1], SMALL = HEAD.map((v, i) => (i ? v * .7 : 0));
   const BLUE = 'rgb(110,190,255)', GOLD = 'rgb(240,215,120)', RED = 'rgb(240,80,80)', GREEN = 'rgb(120,220,150)', VIOLET = 'rgb(180,150,255)', ORANGE = 'rgb(255,120,90)';
+  const BOX = [-.5, -.35, .5, -.35, .5, .45, -.5, .45, -.5, -.35], SCREEN = [[-.6, -.5, .6, -.5, .6, .25, -.6, .25, -.6, -.5], [0, .25, 0, .55], [-.35, .55, .35, .55]], GEM = [[0, -.6, .45, 0, 0, .6, -.45, 0, 0, -.6], [0, 0, -.22, .16, 0, 0, .22, -.16, 0]];
+  const SKULL = [[-.5, -.05, -.42, -.42, 0, -.62, .42, -.42, .5, -.05, .26, .2, .26, .55, -.26, .55, -.26, .2, -.5, -.05], [0, -.3, -.28, -.08, -.28, -.08, -.05, -.3, -.05], [0, .3, -.28, .08, -.28, .08, -.05, .3, -.05]];
+  const WALK = [[-.5, -.4, -.1, 0, -.5, .4], [.05, -.4, .45, 0, .05, .4]], DRILL = [[0, -.4, -.55, .4, -.55, .4, -.1, -.4, -.1], [0, -.24, 0, .24, 0, 0, .65]], PILLAR = [[-.22, -.6, -.22, .6], [.22, -.6, .22, .6], [-.45, .6, .45, .6], [-.45, -.6, .45, -.6]];
+  // (2026-12-28, the owner: "a defense/excavator will be marked on the map when active, a kill zone for netracells, a boss with a
+  // special icon ... and all sorts of other mission events") The marks: the ids of the project's list of mission events. The log's
+  // reader names an event's mark, its step (start, end, lost; else it is over at once) and which of several it is (n); an event
+  // kept before it did is told by its words. Each: id, name, icon, colour, the words of its start, its end and its loss, and what
+  // the last two are called. One that lasts (all with an end) stands out in the playback from its start to its end.
+  const MARKS = [
+    ['excavator', 'Excavator', DRILL, GOLD, /^Excavator \d+ set down/i, /^Dig done/i, /^Excavator.*\b(destroyed|lost)\b/i, 'Dig done', 'Excavator lost'],
+    ['excavator-power', 'Excavator out of power', [BOLT], ORANGE, /^Excavator out of power/i],
+    ['kill-zone', 'Kill zone', [.65, [0, -.3, 0, .3], [-.3, 0, .3, 0]], ORANGE, /^Netracell started/i, /^Vault open: search the Netracell/i, null, 'Netracell open'],
+    ['netracell', 'Netracell', [BOX, [-.5, -.05, .5, -.05]], GOLD, /\bNetracell\b/i],
+    ['search-terminal', 'Search terminal', SCREEN, BLUE, /^Search terminal/i],
+    ['keyglyph', 'Keyglyph', GEM, GOLD, /^Keyglyph/i],
+    ['escort', 'Escort', WALK, VIOLET, /^(The engineer moves on|The convoy moves again|Engineer Defense: escort)/i, /^(Convoy \d+ delivered|Engineer Defense complete)/i, null, 'Escort done'],
+    ['escort-stop', 'Defend the engineer', [SHIELD], VIOLET, /^The engineer stopped/i, /^Point \d+ defended/i, null, 'Point defended'],
+    ['md-terminal', 'Terminal', SCREEN, BLUE, /^Terminal \d+ of \d+ started/i, /^Terminal \d+ of \d+ done/i, /terminal was destroyed/i, 'Terminal done', 'Terminal lost'],
+    ['defense-target', 'Defense target', [SHIELD], VIOLET, /^The defense targets moved/i, null, null, 'Target defended', 'Target lost'],
+    ['exodamper', 'Exodamper under attack', PILLAR, VIOLET, /^Exodamper \w+ is under attack/i, /^Exodamper \w+ held/i, /^Exodamper \w+ (was )?lost/i, 'Exodamper held', 'Exodamper lost'],
+    ['exolizer', 'Exolizer corrupt', PILLAR, VIOLET, /^An exolizer turned corrupt/i, /^An exolizer cleansed/i, null, 'Exolizer cleansed'],
+    ['rupture', 'Void rupture', [BOLT, .75], VIOLET, null, /^Fracture closed/i, null, 'Rupture sealed'],
+    ['capture-target', 'Capture target', [.6, .2], 'rgb(255,170,80)', /^The target is running/i, null, null, 'Target captured', 'Target escaped'],
+    ['legacyte', 'Legacyte', [.6, [0, 0, -.3, .26, .2, -.26, .2]], 'rgb(255,170,80)', /^Legacyte found/i, /^Legacyte captured/i, null, 'Legacyte caught', 'Legacyte lost'],
+    ['sister-beacon', 'Sister beacon', [[0, 0, -.6, .5, .4, -.5, .4]], GOLD, /^A Sister beacon picked up/i],
+    ['sister', 'Sister of Parvos', SKULL, GOLD, /^The beacons summoned your Sister/i, /^Sister of Parvos killed/i, null, 'Sister of Parvos beaten'],
+    ['adversary', 'Lich, Sister or Coda', [[-.55, .45, -.55, -.35, -.2, .05, 0, -.5, .2, .05, .55, -.35, .55, .45, -.55, .45]], ORANGE, /\b(Lich|Sister of Parvos|Coda)\b.*\b(hunting|kill her|is here)\b/i, /\b(Lich|Sister of Parvos|Coda)\b.*\b(killed|got away|was beaten for good)\b/i, null, 'Lich, Sister or Coda gone'],
+    ['medallion', 'Medallion', [.6, [0, 0, -.32, .3, 0, 0, .32, -.3, 0]], GOLD, /\bmedallion\b/i],
+    ['ayatan', 'Ayatan Sculpture', [[0, 0, -.65, .2, -.2, .65, 0, .2, .2, 0, .65, -.2, .2, -.65, 0, -.2, -.2]], GOLD, /\bAyatan\b/i],
+    ['resource-cache', 'Cache', [BOX, [-.5, -.05, .5, -.05], [0, -.05, 0, .18]], GOLD, /\bcache\b.*\b(found|opened)\b/i],
+    ['supply-cache', 'Supply crate', [BOX, [-.5, -.35, .5, .45], [.5, -.35, -.5, .45]], GOLD, /^Supply crate: 2 minutes/i, /^Supply crate opened/i, /^Supply crate lost/i, 'Supply crate opened', 'Supply crate lost'],
+    ['techrot-safe', 'Safe', [BOX, .22], GOLD, null],
+    ['vault-jester', 'Jester with the code', [[0, 0, -.6, .42, 0, 0, .6], [0, -.6, -.42, 0, 0, .6]], GOLD, /^Vault.*\b(Joker|Jester)\b/i],
+    ['vault-waterfall', 'Vault console', SCREEN, BLUE, null],
+    ['jester', 'Jester used', [[0, 0, -.6, .42, 0, 0, .6], [0, -.6, -.42, 0, 0, .6]], VIOLET, /^Jester (buff|weapon)/i],
+    ['start-terminal', 'Console hacked', SCREEN, BLUE, /^(Alarm panel hacked|Reactor console hacked)/i],
+    ['scaldra-terminal', 'Paratrooper console', SCREEN, ORANGE, /calling paratroopers/i, /^Paratrooper call stopped/i, /^Paratroopers called in/i, 'Paratrooper call stopped', 'Paratroopers called in'],
+    ['kuva-siphon', 'Kuva Siphon', [[0, -.6, .42, .15, .25, .5, -.25, .5, -.42, .15, 0, -.6]], RED, /^(A Kuva siphon is up|Kuva siphon started)/i, /^Kuva siphon (destroyed|finished)/i, null, 'Kuva Siphon destroyed', 'Kuva Siphon escaped'],
+    ['kuva-braid', 'Siphon tendril', [CROSS[0]], RED, /^Siphon tendril destroyed/i],
+    ['hit-squad', 'Hit squad', [[0, -.6, -.4, 0, -.05, -.6, .3], [0, .6, -.4, .6, .3, 0, -.05]], ORANGE, /hit squad is coming/i, /^Hit squad killed/i, null, 'Hit squad killed'],
+    ['racket-kin', 'Chips delivered', [.55, .25], GOLD, /^Chips delivered/i],
+    ['boss-fight', 'The mission\u2019s boss', SKULL, ORANGE, /: the fight begins$|^The Archon arrives|^The Orowyrm fight began|^All three control relays charged/i, /: beaten$|\bdefeated$|^Profit-Taker destroyed/i, null, 'Boss beaten'],
+    ['void-angel', 'Void Angel', SKULL, VIOLET, /^Void Angel spawned|^The Void Angel is coming/i, /^Void Angel killed/i, null, 'Void Angel killed'],
+    ['thrax', 'Thrax', [.55, [0, -.35, 0, .35]], VIOLET, /\bThrax\b/i],
+    ['vault-code', 'Vault code console', [BOX, [-.2, -.1, -.2, .2], [0, -.1, 0, .2], [.2, -.1, .2, .2]], BLUE, /^(You|A squad mate) pressed a code console/i],
+    ['console', 'Console hacked', SCREEN, BLUE, /\bhacked a console\b/i],
+    ['tower', 'Tower taken', [[-.4, .6, 0, -.55, .4, .6], [-.22, .15, .22, .15]], BLUE, /^The squad took (Alpha|Bravo|Charlie|Delta)/i, null, null, null, 'Tower lost'],
+    ['mirror-side', 'Side changed', [[-.6, -.2, .5, -.2, .25, -.45], [.6, .2, -.5, .2, -.25, .45]], VIOLET, null],
+    ['bypass', 'Bypass key', GEM, GOLD, /\b(Bypass key dropped|Security Bypass)\b/i],
+    ['crucible', 'Crucible', [[-.5, -.45, -.35, .5, .35, .5, .5, -.45], [-.42, 0, .42, 0]], GOLD, /^Crucible \d+/i],
+    ['reactor', 'Reactor', [.6, BOLT], ORANGE, null],
+    ['sabotage-step', 'Sabotage step', [BOX, BOLT], ORANGE, /^(Coolant cell removed|Fuel cell in)/i],
+    ['scrubber', 'Hell-Scrubber', PILLAR, BLUE, null, null, null, null, 'Hell-Scrubber overtaken'],
+    ['archon-gateway', 'Deacon or helmet', PILLAR, GOLD, /^(Helmet placed|Deacon killed|A Deacon stands here)/i],
+    ['treasurer', 'Aristocrat Treasurer', [.6, .25], GOLD, /\bTreasurer\b/i],
+    ['kalymos', 'Kalymos tracking', [[0, 0, -.6, .5, .4, -.5, .4], .85], BLUE, /^Kalymos is tracking/i],
+    ['acolyte', 'Acolyte or Stalker', SKULL, VIOLET, null, null, null, 'Acolyte or Stalker gone'],
+    ['rogue-necramech', 'Necramech', SKULL, RED, null, null, null, 'Necramech stopped'],
+    ['extraction-open', 'Extraction', [[0, -.5, -.5, -.5, -.5, .5, 0, .5], [-.15, 0, .6, 0], [.35, -.25, .6, 0, .35, .25]], GREEN, /^Extraction is open|\breached the way out$/i]];
   const TYPES = [
-    { key: 'demolyst', name: 'Demolyst', word: /demolyst/i, colour: ORANGE, icon: [.5, [0, -.85, 0, -.5], [0, .85, 0, .5], [-.85, 0, -.5, 0], [.85, 0, .5, 0]] },
-    { key: 'conduit-held', name: 'Conduit held', word: /conduit.*\bheld\b/i, colour: GREEN, icon: [TICK] },
-    { key: 'conduit-lost', name: 'Conduit lost', word: /conduit.*\blost\b/i, colour: RED, icon: CROSS },
-    { key: 'conduit', name: 'Conduit started', word: /conduit/i, colour: BLUE, icon: [BOLT] },
-    { key: 'vault-failed', name: 'Vault failed', word: /^vault.*\b(failed|alarm!)/i, colour: RED, icon: CROSS },
-    { key: 'vault', name: 'Vault', word: /\bvaults?\b/i, colour: BLUE, icon: [[0, -.5, -.1, .5, -.1, .5, .55, -.5, .55], [-.3, -.1, -.3, -.45, 0, -.65, .3, -.45, .3, -.1]] },
+    { key: 'demolyst-end', name: 'Demolyst killed', word: /^Demolyst killed/i, mark: 'demolisher', step: 'end', colour: GREEN, icon: [.5, [-.25, 0, -.05, .2, .3, -.2]] },
+    { key: 'demolyst', name: 'Demolyst', word: /demolyst/i, lasts: true, mark: 'demolisher', colour: ORANGE, icon: [.5, [0, -.85, 0, -.5], [0, .85, 0, .5], [-.85, 0, -.5, 0], [.85, 0, .5, 0]] },
+    ...MARKS.flatMap(m => [{ key: m[0], mark: m[0], name: m[1], word: m[4], colour: m[3], icon: m[2], lasts: !!(m[5] || m[7]) && !!m[4] }, m[7] && { key: m[0] + '-end', mark: m[0], step: 'end', name: m[7], word: m[5], colour: GREEN, icon: m[2] }, m[8] && { key: m[0] + '-lost', mark: m[0], step: 'lost', name: m[8], word: m[6], colour: RED, icon: m[2] }]).filter(Boolean),
+    { key: 'conduit-held', name: 'Conduit held', word: /conduit.*\b(held|done)\b/i, mark: 'conduit', step: 'end', colour: GREEN, icon: [TICK] },
+    { key: 'conduit-lost', name: 'Conduit lost', word: /conduit.*\blost\b/i, mark: 'conduit', step: 'lost', colour: RED, icon: CROSS },
+    { key: 'conduit', name: 'Conduit started', word: /conduit/i, mark: 'conduit', lasts: true, colour: BLUE, icon: [BOLT] },
+    { key: 'vault-failed', name: 'Vault failed', word: /^vault.*\b(failed|alarm!)/i, mark: 'vault', step: 'lost', colour: RED, icon: CROSS },
+    { key: 'vault', name: 'Vault', word: /\bvaults?\b/i, mark: 'vault', colour: BLUE, icon: [[0, -.5, -.1, .5, -.1, .5, .55, -.5, .55], [-.3, -.1, -.3, -.45, 0, -.65, .3, -.45, .3, -.1]] },
     { key: 'terminal', name: 'Terminal', word: /^terminal\b/i, colour: BLUE, icon: [[-.6, -.5, .6, -.5, .6, .25, -.6, .25, -.6, -.5], [0, .25, 0, .55], [-.35, .55, .35, .55]] },
-    { key: 'air', name: 'Life support', word: /life support/i, colour: BLUE, icon: [[0, -.55, 0, .55], [-.55, 0, .55, 0]] },
+    { key: 'air-used', name: 'Life support used', word: /life support capsule used/i, mark: 'life-support', step: 'end', colour: GREEN, icon: [[0, -.55, 0, .55], [-.55, 0, .55, 0]] },
+    { key: 'air', name: 'Life support', word: /life support/i, mark: 'life-support', colour: BLUE, icon: [[0, -.55, 0, .55], [-.55, 0, .55, 0]] },
     { key: 'wave', name: 'Wave', kind: 'wave', colour: VIOLET, icon: [[-.5, .05, 0, -.4, .5, .05], [-.5, .5, 0, .05, .5, .5]] },
     { key: 'defence', name: 'Defended or attacked', kind: 'defence', colour: VIOLET, icon: [SHIELD] },
     { key: 'capture', name: 'Target captured', kind: 'capture', colour: 'rgb(255,170,80)', icon: [.6, .2] },
@@ -296,7 +358,12 @@
     { key: 'other', name: 'Other', kind: 'other', colour: 'rgb(200,210,225)', icon: [.25] }];
   // e's type; mission: the mission type's name ("Rescue"), for what has no better name of its own.
   function typeOf(e, mission) {
-if (!e.who && (e.kind === 'down' || e.kind === 'revived')) {
+    // Words that say more than the mark: an excavator without power, an engineer's stop (to the log a terminal like any other).
+    const said = e.mark && TYPES.find(o => /^(excavator-power|escort-stop)/.test(o.key) && o.word && o.word.test(e.text)); if (said) return said;
+    const named = e.mark ? TYPES.filter(o => o.mark === e.mark) : [];   // (a mark's end or loss without a look of its own has the start's)
+    if (named.length) return named.find(o => (o.step || '') === (e.step === 'end' || e.step === 'lost' ? e.step : '')) || named.find(o => !o.step) || named[0];
+    if (e.boss === 'own') return TYPES.find(o => o.key === 'boss-fight');
+    if (!e.who && (e.kind === 'down' || e.kind === 'revived')) {
       const own = /^(Your|A squad mate(?:'|\u2019)s) companion\b/.exec(e.text);
       e = Object.assign({}, e, own ? { who: 'companion', owner: own[1] === 'Your' ? 'you' : 'mate' } : { who: /^You\b/.test(e.text) ? 'you' : /^A squad mate\b/.test(e.text) ? 'mate' : /\bcompanion\b/i.test(e.text) ? 'companion' : '' });
     }
@@ -349,14 +416,28 @@ if (!e.who && (e.kind === 'down' || e.kind === 'revived')) {
     }
     return null;
   }
+  // Until when each mark that lasts stood (ev.until, as ev.at): the first end or loss after it, of the same one where the log
+  // says which, else of the one longest there. One whose end was not told does not count as lasting.
+  const SEVERAL = /^(excavator|exodamper|exolizer|conduit|kuva-siphon|demolisher|adversary)$/;   // more than one can run at once; of the others a new one ends the one before
+  function lasting(all) {
+    const open = [], close = i => (i >= 0 ? open.splice(i, 1)[0] : {});
+    for (const e of all) {
+      const mark = e.type.mark; if (!mark) continue;
+      if (mark === 'escort' || mark === 'escort-stop') close(open.findIndex(o => o.type.mark !== mark && /^escort/.test(o.type.mark))).until = e.at;   // it walks or it stands
+      if (e.type.lasts && e.step !== 'once') { if (!SEVERAL.test(mark) && !e.of) close(open.findIndex(o => o.type.mark === mark)).until = e.at; open.push(e); continue; }
+      if (!e.type.step) continue;
+      close(open.findIndex(o => o.type.mark === mark && (!o.of || !e.of || o.of === e.of))).until = e.at;
+    }
+  }
   function eventsOf(path, log, mission) {
     const list = (log && Array.isArray(log.events) ? log.events : []).filter(e => e && num(e.at) > 0 && typeof e.text === 'string' && e.text.trim()).slice(0, MAX_EVENTS).sort((a, b) => a.at - b.at);
     const out = { placed: [], rest: [] };
     list.forEach((e, i) => {
-      const ev = { n: i + 1, at: e.at, kind: typeof e.kind === 'string' ? e.kind : 'other', text: e.text.trim().slice(0, 80), who: typeof e.who === 'string' ? e.who : '', owner: typeof e.owner === 'string' ? e.owner : '' }, place = placeAt(path, e.at + (path.clock || 0));
+      const ev = { n: i + 1, at: e.at, kind: typeof e.kind === 'string' ? e.kind : 'other', text: e.text.trim().slice(0, 80), who: typeof e.who === 'string' ? e.who : '', owner: typeof e.owner === 'string' ? e.owner : '', mark: typeof e.mark === 'string' ? e.mark : '', step: typeof e.step === 'string' ? e.step : '', of: e.n === undefined || e.n === null ? '' : String(e.n).slice(0, 8), boss: e.boss === 'own' ? 'own' : '' }, place = placeAt(path, e.at + (path.clock || 0));
       ev.type = typeOf(ev, mission);
       if (place) out.placed.push(Object.assign(ev, place)); else out.rest.push(ev);
     });
+    lasting(out.placed.concat(out.rest).sort((a, b) => a.n - b.n));
     return out;
   }
   // One panel's events as their types' icons where they happened. Those in one place stand side by side, one icon a type
@@ -494,7 +575,7 @@ if (!e.who && (e.kind === 'down' || e.kind === 'revived')) {
       });
       const now = place(ms);
       if (now) { now.turn = null; for (let i = 1; i <= 12 && now.turn === null; i++) { const b = place(ms - i * 700); if (b && b.panel === now.panel && Math.hypot(now.x - b.x, now.y - b.y) > path.line) now.turn = Math.atan2(now.y - b.y, now.x - b.x); } }
-      return { path: Object.assign({}, path, { panels }), now, told: { placed: told.placed.filter(e => whenOf(e) <= ms), rest: told.rest.filter(e => whenOf(e) <= ms) } };
+      return { path: Object.assign({}, path, { panels }), now, told: { placed: told.placed.filter(e => whenOf(e) <= ms), rest: told.rest.filter(e => whenOf(e) <= ms) }, active: told.placed.filter(e => e.until && whenOf(e) <= ms && ms < e.until + (path.clock || 0)) };
     };
     return { from, to, at, whenOf };
   }
@@ -529,6 +610,14 @@ if (!e.who && (e.kind === 'down' || e.kind === 'revived')) {
     else { ctx.rotate(now.turn); ctx.moveTo(r * 1.2, 0); ctx.lineTo(-r * 0.8, r * 0.85); ctx.lineTo(-r * 0.4, 0); ctx.lineTo(-r * 0.8, -r * 0.85); ctx.closePath(); }
     ctx.stroke(); ctx.fill(); ctx.restore();
   }
+  // What is going on just now (playback's active: an excavator that runs, a kill zone): its icon in a bright ring with a wide
+  // soft one round it, so it stands out from what is over. It lies where the player was as it began.
+  function drawActive(ctx, path, panel, event, dx, dy) {
+    const x = event.x - panel.x + (dx || 0), y = event.y - panel.y + (dy || 0), r = Math.max(9, path.dot * 1.35) * 1.25;
+    ctx.save(); ctx.fillStyle = ctx.strokeStyle = event.type.colour; ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1; ctx.lineWidth = Math.max(2, path.line); ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    drawIcon(ctx, event.type, x, y, r);
+  }
   // An event that has just happened: its icon large, a ring going out from it (age: 0 now, 1 over) and, with words, what it
   // was on a plate above it, kept inside a picture of w by h.
   function drawFresh(ctx, path, panel, event, age, words, dx, dy, w, h) {
@@ -543,7 +632,7 @@ if (!e.who && (e.kind === 'down' || e.kind === 'revived')) {
     ctx.restore();
   }
 
-  const api = { finishedWords, LINE, START, END, playback, healthOf, healthSpans, healthAt, drawPlayer, drawFresh, parse, drawPanel, colourAt, wayOf, marksOf, drawMark, DOORS, DOOR_WORDS, drawDoors, BEACON, JUMP, BLINK, drawJumps, checkedPart, uncheckedOf, eventsOf, typeKeys, typeByKey, legendOf, drawIcon, drawEvents, turned, fileName, pointAt };
+  const api = { finishedWords, LINE, START, END, playback, healthOf, healthSpans, healthAt, drawPlayer, drawFresh, drawActive, lasting, parse, drawPanel, colourAt, wayOf, marksOf, drawMark, DOORS, DOOR_WORDS, drawDoors, BEACON, JUMP, BLINK, drawJumps, checkedPart, uncheckedOf, eventsOf, typeKeys, typeByKey, legendOf, drawIcon, drawEvents, turned, fileName, pointAt };
   global.PantheonTrailMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
