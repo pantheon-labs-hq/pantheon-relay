@@ -64,6 +64,7 @@ describe('the page\'s address', () => {
     expect(await page.text()).toContain('<title>Posts - Pantheon</title>');
     expect(page.headers.get('content-security-policy')).toMatch(/default-src 'none'.*script-src 'self'.*connect-src 'self' wss:\/\/posts\.test;.*frame-ancestors 'none'.*trusted-types 'none'/);
     expect(page.headers.get('content-security-policy')).toBe(policy(PAGE));
+    expect(page.headers.get('content-security-policy')).toContain("img-src 'self' data: https://content.warframe.com/PublicExport/Lotus/;");
     for (const p of ['/v1/info', '/v1/me', '/v1/mod/me', '/terms', '/mod.js', '/posts/posts.js', '/mod/mod.js']) expect((await hit('', null, { method: 'GET', path: p })).status, p).toBe(404);
     for (const p of ['/', '/posts.js', '/posts/posts.js', '/v1/posts/me']) expect((await call('GET', p)).status, p).toBe(404);
     expect((await call('POST', '/v1/posts/me', { body: {} })).status).toBe(404);
@@ -88,6 +89,14 @@ describe('the page\'s address', () => {
       expect((await link(a)).r.status).toBe(403);
       expect((await hit('', null, { method: 'GET', path: '/' })).status).toBe(404);
     } finally { E.TERMS_DATE = '2026-12-31'; }
+  });
+  it('names only pictures of the game, at addresses in the one folder that the page may load from', async () => {
+    for (const name of ['pictures', 'pictures-more', 'glyphs']) {
+      const o = await j<{ files: string[]; ids: Record<string, number> }>(await hit('', null, { method: 'GET', path: `/${name}.json` })), ids = Object.entries(o.ids);
+      expect(ids.length).toBeGreaterThan(1000);
+      expect(o.files.filter(f => !/^[A-Za-z0-9_\-./' ]{1,300}\.(png|jpg)!00_[A-Za-z0-9_+-]{1,80}$/.test(f) || f.includes('..'))).toEqual([]);
+      expect(ids.filter(([id, at]) => !/^[A-Za-z0-9_/]{1,200}$/.test(id) || !o.files[at])).toEqual([]);
+    }
   });
   it('has the app\'s files as they were copied', async () => {
     const file = async (p: string) => (await hit('', null, { method: 'GET', path: '/engine/' + p })), from = await j<{ files: Record<string, string> }>(await file('from.json'));

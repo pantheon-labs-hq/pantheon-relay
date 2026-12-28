@@ -14,11 +14,14 @@
 //       [id, rank], its id without LONG at the front, or 0 for an empty slot. Rivens and polarities are not in it.
 //   { k: 'alert', text, item, from, to }        something that is on, or comes: from and to in ms (0: now, not known)
 //   { k: 'trade', want: [{ i, t, n }], have: [{ i, t, n, r?, g? }] }   (2026-12-25, trade-board.js) i: id, t: name, r: rank, g: 1 to give away
+//   { k: 'replay', ... }                        (2026-12-28, the owner: "the map replay needs to be available to post on the social
+//       feed") a mission's map as lines, my own path with its times, and what happened where: engine/replay-card.js makes and
+//       checks it. No picture, and nothing of squad mates.
 // Pure: no page, no network, no storage. clean() is what a friend's card goes through.
 'use strict';
 
 (function (global) {
-  const SIZE_MAX = 6000, STATS_MAX = 5, TRADE_MAX = 20;
+  const SIZE_MAX = 6000, REPLAY_MAX = 16000, STATS_MAX = 5, TRADE_MAX = 20;
   const ID = /^\/Lotus\/[A-Za-z0-9_/]{1,200}$/;
   const idOf = v => (typeof v === 'string' && ID.test(v) ? v : '');
   const line = (v, n) => global.PantheonPosts.cleanText(typeof v === 'string' ? v : '').replace(/\s+/g, ' ').slice(0, n).trim();
@@ -48,6 +51,7 @@
     }
     if (c.k === 'item') { const id = idOf(c.id), name = line(c.name, 80); return id && name ? { k: 'item', id, name } : null; }
     if (c.k === 'loadout') return cleanLoadout(c);
+    if (c.k === 'replay') { const R = global.PantheonReplayCard, r = R ? R.clean(c) : null; return r && r.k === 'replay' && size(r) <= REPLAY_MAX ? r : null; }
     if (c.k === 'alert') {
       const text = line(c.text, 200), at = v => (Number.isSafeInteger(v) && v > 0 && v < 8e15 ? v : 0);
       return text ? { k: 'alert', text, item: line(c.item, 80), from: at(c.from), to: at(c.to) } : null;
@@ -119,12 +123,16 @@
     if (card.k === 'loadout') return 'Loadout: ' + [card.name].concat(Object.values(card.slots).map(s => s.n)).filter(Boolean).join(', ');
     if (card.k === 'alert') return 'Alert: ' + card.text;
     if (card.k === 'trade') return [['Wants', card.want], ['Has', card.have]].filter(x => x[1].length).map(x => x[0] + ': ' + x[1].map(y => (y.n > 1 ? y.n + ' x ' : '') + y.t).join(', ')).join('. ');
+    if (card.k === 'replay') return 'Map replay: ' + card.name;
     const b = build(card);
     return b ? 'Build: ' + b.name : '';
   }
   const size = card => (card ? JSON.stringify(card).length : 0);
 
-  const api = { SIZE_MAX, TRADE_MAX, clean, ofBuild, build, ofLoadout, loadout, words, size };
+  // What stays of a replay once newer ones took its place in the list: its title, without the map.
+  const slim = card => (card && card.k === 'replay' && global.PantheonReplayCard ? clean(global.PantheonReplayCard.slim(card)) : card);
+
+  const api = { SIZE_MAX, REPLAY_MAX, slim, TRADE_MAX, clean, ofBuild, build, ofLoadout, loadout, words, size };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonCards = api;
 })(typeof window !== 'undefined' ? window : globalThis);

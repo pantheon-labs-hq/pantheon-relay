@@ -1,5 +1,6 @@
 // Draws the posts page. Everything is put on the page as text or as elements made here, never as HTML from a string:
-// what a friend writes is shown exactly as they wrote it, and nothing in a post is ever a link or a picture to load.
+// what a friend writes is shown exactly as they wrote it, and nothing in a post is ever a link or the address of a picture.
+// Pictures of items come from Digital Extremes' own server, at addresses from this page's own list (pictures.json).
 // What it draws has already gone through the app's own checks (engine/social-posts.js and social-cards.js, clean()).
 
 export function h(tag, props = {}, ...kids) {
@@ -22,49 +23,82 @@ export function when(ms, now = Date.now()) {
 }
 // A time that stays right while the page is open: posts.js writes it anew every minute.
 const clock = (ms) => h('time', { 'data-at': ms, datetime: new Date(ms).toISOString() }, when(ms));
-// The round letter beside a name: the same letter and color as in the app when no profile picture is known.
-function face(id, name, small) {
-  const el = h('span', { class: small ? 'face s' : 'face', 'aria-hidden': 'true' }, PantheonProfile.letter(name));
-  el.style.background = `hsl(${PantheonProfile.hue(id)} 45% 38%)`;
+// The game's own pictures, from Digital Extremes' server and nowhere else (the page's content policy allows only that folder).
+// An address comes from this page's own lists (tools/make-pictures.mjs), by game id: an id that isn't in them gets none, so
+// neither a post nor a friend can make a browser ask for anything of their choosing. No referrer is sent.
+// none(): what to do when there is no picture after all.
+const PICTURES = 'https://content.warframe.com/PublicExport/Lotus/', FILE = /^[A-Za-z0-9_\-./' ]{1,300}\.(png|jpg)!00_[A-Za-z0-9_+-]{1,80}$/;
+function picture(lists, id, none) {
+  const key = String(id).replace('/Lotus/', ''), list = lists.find((p) => p && Object.hasOwn(p.ids, key)), file = list && list.files[list.ids[key]];
+  if (typeof file !== 'string' || !FILE.test(file) || file.includes('..')) return null;
+  const img = h('img', { loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', alt: '' });
+  img.addEventListener('error', none || (() => img.remove()), { once: true });
+  img.src = PICTURES + encodeURI(file);
+  return img;
+}
+const icon = (s, id, cls = '') => h('span', { class: `icon ${cls}`, 'aria-hidden': 'true' }, picture(s.pictures, id));
+// The round picture beside a name: the glyph the player wears in Warframe, else the same letter and color as in the app.
+// Which glyph comes sealed, from this player's own Pantheon: s.faces, { player: glyph id }; s.glyphs is the page's list.
+function face(id, name, small, s) {
+  const el = h('span', { class: small ? 'face s' : 'face', 'aria-hidden': 'true' });
+  const letter = () => { el.style.background = `hsl(${PantheonProfile.hue(id)} 45% 38%)`; el.replaceChildren(PantheonProfile.letter(name)); };
+  const img = Object.hasOwn(s.faces, id) ? picture([s.glyphs], s.faces[id], letter) : null;
+  if (img) el.append(img); else letter();
   return el;
 }
 
 // ---- cards ----
 // names: { id without /Lotus/: English name }, or null while it loads. A name it doesn't have is said, never the id.
 const nameOf = (names, id) => (names && names[String(id).replace('/Lotus/', '')]) || '';
-function mods(names, list) {
+function mods(s, list) {
+  const names = s.names;
   if (!list.length) return null;
   if (!names) return h('p', { class: 'dim' }, some(list.length, 'mod'));
-  const known = list.map((m) => [nameOf(names, m.id), m.rank]).filter((x) => x[0]), rest = list.length - known.length;
-  return h('ul', {}, known.map(([n, r]) => h('li', { class: 'tag' }, n, r ? h('span', { class: 'dim' }, ` rank ${r}`) : null)), rest ? h('li', { class: 'tag dim' }, `${rest} more`) : null);
+  const known = list.map((m) => [nameOf(names, m.id), m.rank, m.id]).filter((x) => x[0]), rest = list.length - known.length;
+  return h('ul', {}, known.map(([n, r, id]) => h('li', { class: 'tag pic' }, icon(s, id), h('span', {}, n, r ? h('span', { class: 'dim' }, ` rank ${r}`) : null))), rest ? h('li', { class: 'tag dim' }, `${rest} more`) : null);
 }
-const SLOT = { frame: 'Warframe', primary: 'Primary', secondary: 'Secondary', melee: 'Melee', companion: 'Companion', companionWeapon: 'Companion weapon' };
-const goods = (title, list, mine) => (list.length ? h('div', {}, h('h3', {}, title), h('ul', {}, list.map((x) => h('li', { class: 'tag' }, x.n > 1 ? `${x.n} x ` : '', x.t, x.r ? ` (rank ${x.r})` : '', mine && x.g ? ' - to give away' : '')))) : null);
-function thing(card, names) {
+// A map replay, as Pantheon draws and plays it (engine/replay-card-view.js): lines and times, no picture. A post keeps the same
+// element when the page is drawn anew, so one that plays goes on.
+const replays = new Map();
+function replay(card, post) {
+  const key = `${post} ${PantheonCards.size(card)}`, view = replays.get(key) || window.replayCardView(card);
+  replays.delete(key); replays.set(key, view);
+  if (replays.size > 6) replays.delete(replays.keys().next().value);
+  return view;
+}
+const SLOT = { frame: 'Warframe', primary: 'Primary', secondary: 'Secondary', melee: 'Melee', companion: 'Companion', companionWeapon: 'Companion weapon', exalted: 'Exalted', exalted2: 'Exalted', exalted3: 'Exalted' };
+const goods = (s, title, list, mine) => (list.length ? h('div', {}, h('h3', {}, title), h('ul', {}, list.map((x) => h('li', { class: 'tag pic' }, icon(s, x.i), h('span', {}, x.n > 1 ? `${x.n} x ` : '', x.t, x.r ? ` (rank ${x.r})` : '', mine && x.g ? ' - to give away' : ''))))) : null);
+function thing(card, s, post) {
   if (!card) return null;
-  const C = PantheonCards, box = (what, ...kids) => h('div', { class: 'thing' }, h('p', { class: 'dim small' }, what), ...kids);
+  const C = PantheonCards, names = s.names, box = (what, ...kids) => h('div', { class: 'thing' }, h('p', { class: 'dim small' }, what), ...kids);
   if (card.k === 'riven') {
     const facts = [card.mr ? `Mastery Rank ${card.mr}` : '', `rank ${card.rank}`, card.rerolls ? some(card.rerolls, 'roll') : 'never rolled'].filter(Boolean).join(', ');
-    return box('Riven', h('h3', {}, card.name), h('ul', {}, card.stats.map((s) => h('li', { class: s.curse ? 'tag curse' : 'tag' }, s.text, s.curse ? ' (curse)' : ''))), h('p', { class: 'dim small' }, facts));
+    return box('Riven', h('h3', { class: 'named' }, card.type ? icon(s, card.type, 'm') : null, card.name), h('ul', {}, card.stats.map((x) => h('li', { class: x.curse ? 'tag curse' : 'tag' }, x.text, x.curse ? ' (curse)' : ''))), h('p', { class: 'dim small' }, facts));
   }
-  if (card.k === 'item') return box('Item', h('h3', {}, card.name));
+  if (card.k === 'replay') return box('Map replay', replay(card, post));
+  if (card.k === 'item') return box('Item', h('h3', { class: 'named' }, icon(s, card.id, 'l'), card.name));
   if (card.k === 'alert') return box('Alert', h('h3', {}, card.text), card.to ? h('p', { class: 'dim small' }, (card.to > Date.now() ? 'Until ' : 'Ended ') + new Date(card.to).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : null);
-  if (card.k === 'trade') return h('div', { class: 'thing' }, h('p', { class: 'dim small' }, 'Trade'), h('div', { class: card.want.length && card.have.length ? 'two' : '' }, goods('Wants', card.want), goods('Has', card.have, true)));
+  if (card.k === 'trade') return h('div', { class: 'thing' }, h('p', { class: 'dim small' }, 'Trade'), h('div', { class: card.want.length && card.have.length ? 'two' : '' }, goods(s, 'Wants', card.want), goods(s, 'Has', card.have, true)));
   if (card.k === 'loadout') {
     const l = C.loadout(card);
     return l && box('Loadout', h('h3', {}, l.name || 'Loadout', l.focus ? h('span', { class: 'dim' }, ` - ${l.focus}`) : null),
-      l.slots.map((s) => h('details', {}, h('summary', {}, h('span', { class: 'dim' }, `${SLOT[s.slot]}: `), s.name || nameOf(names, s.item) || 'an item', s.mods.length ? h('span', { class: 'dim' }, `, ${some(s.mods.length, 'mod')}`) : null), mods(names, s.mods))));
+      l.slots.map((x) => h('details', {}, h('summary', {}, icon(s, x.item, 'm'), h('span', {}, h('span', { class: 'dim' }, `${SLOT[x.slot] || 'Also'}: `), nameOf(names, x.item) || x.name || 'an item', x.mods.length ? h('span', { class: 'dim' }, `, ${some(x.mods.length, 'mod or Arcane', 'mods and Arcanes')}`) : null), x.mods.length ? h('span', { class: 'strip' }, x.mods.map((m) => icon(s, m.id, 's'))) : null), mods(s, x.mods))),
+      l.less ? h('p', { class: 'dim small' }, `${some(l.less, 'exalted item')} did not fit into the post.`) : null);
   }
   const b = C.build(card);
   if (!b) return null;
   const item = nameOf(names, b.item), kind = { W: 'Weapon build', F: 'Warframe build', G: 'Companion or vehicle build' }[b.kind];
-  return box(kind, h('h3', {}, b.name, item && !b.name.includes(item) ? h('span', { class: 'dim' }, ` - ${item}`) : null), mods(names, b.mods));
+  return box(kind, h('h3', { class: 'named' }, icon(s, b.item, 'l'), h('span', {}, b.name, item && !b.name.includes(item) ? h('span', { class: 'dim' }, ` - ${item}`) : null)), mods(s, b.mods));
 }
-export const needsNames = (list) => list.some((x) => x.post.card && (x.post.card.k === 'build' || x.post.card.k === 'loadout'));
+// Which of the page's own lists the cards among these posts need: names, and where the pictures are.
+export function needs(list) {
+  const has = (...kinds) => list.some((x) => x.post.card && kinds.includes(x.post.card.k)), more = has('item', 'trade');
+  return [has('build', 'loadout') && 'names', (more || has('build', 'loadout', 'riven')) && 'pictures', more && 'pictures-more'].filter(Boolean);
+}
 
 // ---- posts ----
 const LAST = 3;   // comments shown before "Show all"
-// x: one of PantheonPosts.timeline()'s entries. s: { me, names, open (the posts whose comments are all shown), hidden (keys) }.
+// x: one of PantheonPosts.timeline()'s entries. s: { me, names, pictures, open (the posts whose comments are all shown), hidden (keys), faces, glyphs }.
 function post(x, s, on) {
   const p = x.post, T = PantheonThreads, name = x.mine ? 'You' : x.name;
   const about = [PantheonPosts.tagLabel(p.tag), p.edited ? 'edited' : '', p.auto ? 'posted by Pantheon' : ''].filter(Boolean).map((t) => ` \u00b7 ${t}`);
@@ -74,26 +108,28 @@ function post(x, s, on) {
   // A comment can come from a friend of the friend, under any name: then it says so, with that player's code, as the app does.
   const other = (c) => (c.from === s.me.id || s.known.has(c.from) ? null : h('span', { class: 'dim small' }, ' Not your friend, ', h('span', { 'data-code-of': c.from }), ' \u00b7 '));
   return h('li', { class: 'card stack', 'data-post': p.id },
-    h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
-    p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s.names),
+    h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name, false, s), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
+    p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s, p.id),
     counts.length ? h('p', { class: 'counts', 'aria-label': 'Reactions' }, counts) : null,
     all.length ? h('div', { class: 'thread stack' },
       all.length > shown.length ? h('button', { type: 'button', onclick: () => on.open(p.id) }, `Show all ${all.length} comments`) : null,
-      h('ul', { 'aria-label': 'Comments' }, shown.map((c) => h('li', { class: 'comment' }, face(c.from, c.from === s.me.id ? s.me.name || 'You' : by(c), true),
-        h('div', {}, h('b', {}, by(c)), ' ', other(c), h('span', { class: 'dim small' }, clock(c.at)), h('p', { class: 'words' }, c.text)))))) : null);
+      h('ul', { 'aria-label': 'Comments' }, shown.map((c) => h('li', { class: 'comment' }, face(c.from, c.from === s.me.id ? s.me.name || 'You' : by(c), true, s),
+        h('div', { class: 'bubble' }, h('b', {}, by(c)), ' ', other(c), h('span', { class: 'dim small' }, clock(c.at)), h('p', { class: 'words' }, c.text)))))) : null);
 }
 
 // The page once signed in. s, beside what post() takes: { list, show, waiting (names of friends whose newest posts this
 // browser has no key for), tab, tabs }.
 export function feed(s, on) {
-  const views = [['all', 'Everything'], ['mine', 'My posts'], ...PantheonPosts.TAGS.map((t) => [t.id, t.label])];
   const none = { all: 'Nothing here yet. When a friend posts in Pantheon, it shows here at once.', mine: 'You have not posted anything yet.' }[s.show] || 'No posts about this yet.';
   return [h('div', { class: 'stack' }, tabs(s, on),
-    h('div', { class: 'chips', role: 'group', 'aria-label': 'What to show' }, views.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(s.show === id), 'data-show': id, onclick: () => on.show(id) }, label))),
+    h('div', { class: 'filter' }, views([['all', 'Everything'], ['mine', 'My posts']], s.show, on.show), topics(PantheonPosts.tagLabel(s.show) ? s.show : '', (t) => on.show(t || 'all'))),
     s.waiting.length ? h('p', { class: 'note', role: 'status' }, `New posts from ${s.waiting.join(', ')} can't be opened here yet. Start Pantheon on your PC once, and they show here.`) : null,
     s.list.length ? h('ul', { class: 'stack' }, s.list.map((x) => post(x, s, on))) : h('p', { class: 'card empty dim' }, none)),
   side(s)];
 }
+// What to show: whose posts, and one topic. The same row as in Pantheon's own feed.
+const views = (list, now, go) => h('div', { class: 'views', role: 'group', 'aria-label': 'What to show' }, list.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(now === id), 'data-show': id, onclick: () => go(id) }, label)));
+const topics = (now, go) => h('select', { 'aria-label': 'Show one topic', 'data-topic': 'all', onchange: (e) => go(e.target.value) }, h('option', { value: '' }, 'Any topic'), PantheonPosts.TAGS.map((t) => h('option', { value: t.id, selected: t.id === now }, t.label)));
 const tabs = (s, on) => (s.tabs ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Whose posts' }, s.tabs.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(s.tab === id), 'data-tab': id, onclick: () => on.tab(id) }, label))) : h('h2', {}, 'Your friends\' posts'));
 const side = (s) => h('aside', { class: 'side card stack' }, h('h2', {}, 'This browser'),
     h('p', {}, 'Signed in as ', h('b', {}, s.me.name || 'you'), '.'),
@@ -106,16 +142,16 @@ const side = (s) => h('aside', { class: 'side card stack' }, h('h2', {}, 'This b
 function open(p, s, on) {
   const tag = PantheonPosts.tagLabel(p.tag), name = p.mine ? 'You' : s.known.get(p.key) || p.name || 'A player';
   return h('li', { class: 'card stack', 'data-post': p.id },
-    h('div', { class: 'head' }, face(p.key, p.name || name), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, p.mine ? null : [s.known.has(p.key) ? 'Your friend, ' : '', h('span', { 'data-code-of': p.key }), ' \u00b7 '], clock(p.t), tag ? ` \u00b7 ${tag}` : ''))),
+    h('div', { class: 'head' }, face(p.key, p.name || name, false, s), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, p.mine ? null : [s.known.has(p.key) ? 'Your friend, ' : '', h('span', { 'data-code-of': p.key }), ' \u00b7 '], clock(p.t), tag ? ` \u00b7 ${tag}` : ''))),
     h('p', { class: 'words' }, p.text),
     p.mine ? h('p', { class: 'dim small' }, 'You can delete it in Pantheon.') : h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Report this post by ${name}`, onclick: () => on.report(p) }, 'Report'), h('button', { type: 'button', class: 'quiet', 'aria-label': `Hide ${name}`, onclick: () => on.hide(p) }, 'Hide this player')));
 }
 // s.pub: { list, next, fresh (there are newer ones), busy, said, hides, tag }.
 export function publicFeed(s, on) {
-  const p = s.pub, list = p.list && p.list.filter((x) => !s.hidden.has(x.key)), tags = [['', 'Everything'], ...PantheonPosts.TAGS.map((t) => [t.id, t.label])];
+  const p = s.pub, list = p.list && p.list.filter((x) => !s.hidden.has(x.key));
   return [h('div', { class: 'stack' }, tabs(s, on),
     h('p', { class: 'dim' }, 'From players you may not know. A name can be anyone\'s; the code beside it can\'t. Never share your password or meet a trade outside Warframe.'),
-    h('div', { class: 'chips', role: 'group', 'aria-label': 'What to show' }, tags.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(p.tag === id), 'data-show': id || 'all', onclick: () => on.tag(id) }, label))),
+    h('div', { class: 'filter' }, topics(p.tag, on.tag)),
     p.said ? h('p', { class: 'note', role: 'status' }, p.said) : null,
     p.fresh ? h('button', { type: 'button', class: 'new', onclick: on.fresh }, 'Show new posts') : null,
     list ? (list.length ? h('ul', { class: 'stack' }, list.map((x) => open(x, s, on))) : h('p', { class: 'card empty dim' }, 'No public posts here yet. Write one in Pantheon: Mitra, then the Feed tab.')) : h('p', { class: 'card empty dim' }, s.live ? 'Loading...' : 'They show as soon as this page is connected.'),

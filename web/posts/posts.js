@@ -8,7 +8,7 @@
 // deletes it, with a connection or without. Opened posts are kept in memory only, and leave the screen when this tab can't
 // be sure any more that it is still signed in.
 // What it refuses: a part that isn't from the friend it says, or that the app's own checks (engine/) don't take.
-import { away, door, feed, invite, needsNames, publicFeed, reportBox, waiting, when } from './view.js';
+import { away, door, feed, invite, needs, publicFeed, reportBox, waiting, when } from './view.js';
 
 const $ = (id) => document.getElementById(id), X = window.PantheonSocialCrypto, V = window.PantheonEnvelope, P = window.PantheonPosts, C = window.PantheonSocialCodes, K = window.PantheonBrowserKeys;
 const PART_MAX = 2e6, ASK_MAX = 200, PAGES_MAX = 20, HIDDEN_MS = 5 * 60000, LOST_MS = 3 * 60000, ENTER_MS = 3000, PING_MS = 50000, PONG_MS = 10000, LINK_MS = 10 * 60000;
@@ -42,7 +42,7 @@ async function ask(step, body = {}) {
 let key = null, box = null, me = '';
 let feeds = new Map();         // whose feed (fingerprint) -> { etag, parts: [a posts part], locked: a newer part this browser has no key for }
 const opened = new Map();      // a part's hash -> what was in it
-const s = { me: {}, names: null, open: new Set(), hidden: new Set(), known: new Map(), list: [], show: 'all', waiting: [], tab: 'friends', tabs: null, pub: null, live: false };
+const s = { me: {}, names: null, pictures: [], glyphs: null, faces: {}, open: new Set(), hidden: new Set(), known: new Map(), list: [], show: 'all', waiting: [], tab: 'friends', tabs: null, pub: null, live: false };
 const TABS = [['friends', 'Friends'], ['public', 'Public']], noPub = () => ({ list: null, next: null, fresh: false, busy: false, said: '', hides: 0, tag: '' });
 s.pub = noPub();
 
@@ -52,7 +52,7 @@ async function readBox() {
   try { b = await K.open({ text: o.box, id: o.id, ...key }); } catch { throw new Refused(401, { error: 'box' }); }
   if (b.v !== 1 || !Array.isArray(b.friends)) throw new Refused(401, { error: 'box' });
   s.tabs = o.public ? TABS : null; if (!s.tabs) { s.tab = 'friends'; s.pub = noPub(); }
-  box = b; me = o.fp; s.me = b.me; s.hidden = new Set(b.hide); s.known = new Map([...b.friends, ...(b.others || [])].map((f) => [f.id, f.name]));
+  box = b; me = o.fp; s.me = b.me; s.faces = b.faces && typeof b.faces === 'object' ? b.faces : {}; s.hidden = new Set(b.hide); s.known = new Map([...b.friends, ...(b.others || [])].map((f) => [f.id, f.name]));
   feeds = new Map(); opened.clear();   // the keys may be others: everything is opened anew
 }
 // Whose posts these are, with the keys held for each of their lists: { id, scopes: { list: keys } }.
@@ -179,7 +179,7 @@ function draw() {
   s.list = P.timeline({ mine: P.join(feeds.get(me)?.parts || [], Date.now()), friends, show: s.show });
   // The place on the page stays: the first post in view keeps its height, and what had the keyboard or was open still is.
   const page = $('page'), at = [...page.querySelectorAll('[data-post]')].find((x) => x.getBoundingClientRect().bottom > 80), top = at && at.getBoundingClientRect().top, id = at && at.dataset.post;
-  const has = page.contains(document.activeElement) ? document.activeElement.dataset : {}, focus = has.show ? `[data-show="${has.show}"]` : has.tab ? `[data-tab="${has.tab}"]` : '', details = (root) => [...root.querySelectorAll('[data-post]')].flatMap((x) => [...x.querySelectorAll('details')].map((d, i) => [`${x.dataset.post} ${i}`, d]));
+  const has = page.contains(document.activeElement) ? document.activeElement.dataset : {}, focus = has.show ? `[data-show="${has.show}"]` : has.topic ? '[data-topic]' : has.tab ? `[data-tab="${has.tab}"]` : '', details = (root) => [...root.querySelectorAll('[data-post]')].flatMap((x) => [...x.querySelectorAll('details')].map((d, i) => [`${x.dataset.post} ${i}`, d]));
   const wide = new Set(details(page).filter((x) => x[1].open).map((x) => x[0]));
   page.className = '';
   page.replaceChildren(...(s.tab === 'public' ? publicFeed : feed)(s, on));
@@ -187,12 +187,17 @@ function draw() {
   if (focus) page.querySelector(focus)?.focus();
   const now = id && scrollY > 0 && [...page.querySelectorAll('[data-post]')].find((x) => x.dataset.post === id);
   if (now) scrollBy(0, now.getBoundingClientRect().top - top);
-  if (!s.names && needsNames(s.list)) loadNames();
+  for (const name of needs(s.list)) load(name);
+  if (Object.keys(s.faces).length) load('glyphs');
   for (const x of page.querySelectorAll('[data-code-of]')) codeOf(x.dataset.codeOf).then((t) => { x.textContent = t || ''; }, () => {});
 }
 const codes = new Map(), codeOf = (id) => { if (!codes.has(id)) codes.set(id, X.fingerprint(id).then((f) => C.friendCode(f))); return codes.get(id); };
-let names = null;
-function loadNames() { names ??= fetch('names.json').then((r) => (r.ok ? r.json() : Promise.reject())).then((n) => { s.names = n; draw(); }).catch(() => { names = null; }); }
+// The page's own lists (names.json, glyphs.json, pictures.json, pictures-more.json), each fetched once, when a post first needs it.
+const lists = new Map();
+function load(name) {
+  if (lists.has(name)) return;
+  lists.set(name, fetch(`${name}.json`).then((r) => (r.ok ? r.json() : Promise.reject())).then((o) => { if (name === 'names' || name === 'glyphs') s[name] = o; else s.pictures.push(o); draw(); }).catch(() => { lists.delete(name); }));
+}
 function say(how, text) { const l = $('live'); if (l.textContent !== text) l.textContent = text; l.className = how ? `live ${how}` : 'live'; }
 setInterval(() => { for (const t of document.querySelectorAll('time[data-at]')) { const w = when(Number(t.dataset.at)); if (t.textContent !== w) t.textContent = w; } }, 60000);
 
