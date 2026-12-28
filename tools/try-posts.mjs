@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 
-for (const f of ['codes', 'envelope', 'crypto', 'browser', 'profile', 'milestones', 'posts', 'cards', 'threads']) { if (f === 'profile') await import('../web/posts/engine/share.js'); await import(`../web/posts/engine/social-${f}.js`); }
+for (const f of ['codes', 'envelope', 'crypto', 'browser', 'profile', 'milestones', 'posts', 'vocab', 'cards', 'threads']) { if (f === 'profile') await import('../web/posts/engine/share.js'); await import(`../web/posts/engine/${f === 'vocab' ? '' : 'social-'}${f}.js`); }
 for (const f of ['trail-map', 'replay-card']) await import(`../web/posts/engine/${f}.js`);
 const { PantheonSocialCrypto: X, PantheonPosts: P, PantheonBrowserKeys: K } = globalThis;
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), PORT = Number(process.env.PORT ?? 8792), ORIGIN = `http://localhost:${PORT}`;
@@ -67,8 +67,8 @@ export const stop = () => mf.dispose();
 
 const up = (...ids) => ids.map((id) => [id, 5]);
 const LOADOUT = { k: 'loadout', name: 'Example set', focus: 'Zenurik', slots: {
-  frame: { i: '/Lotus/Powersuits/AntiMatter/NovaPrime', n: 'Nova Prime', m: up('Mods/Warframe/AvatarHealthMaxMod', 'Mods/Warframe/AvatarAbilityStrengthMod', 'Mods/Warframe/AvatarAbilityRangeMod'), r: up('CosmeticEnhancers/Utility/GolemArcaneRadialEnergyOnEnergyPickup') },
-  primary: { i: '/Lotus/Weapons/Tenno/Bows/PrimeHuntingBow', n: 'Paris Prime', m: up('Mods/Rifle/WeaponDamageAmountMod', 'Mods/Rifle/WeaponCritChanceMod') } } };
+  frame: { i: '/Lotus/Powersuits/AntiMatter/NovaPrime', n: 'Nova Prime', m: up('Mods/Warframe/AvatarHealthMaxMod', 'Mods/Warframe/AvatarAbilityStrengthMod', 'Mods/Warframe/AvatarAbilityRangeMod'), r: up('CosmeticEnhancers/Utility/GolemArcaneRadialEnergyOnEnergyPickup'), f: { r: [['health', 1480], ['energy', 262.5], ['strength', 130], ['range', 145]] } },
+  primary: { i: '/Lotus/Weapons/Tenno/Bows/PrimeHuntingBow', n: 'Paris Prime', m: up('Mods/Rifle/WeaponDamageAmountMod', 'Mods/Rifle/WeaponCritChanceMod'), f: { n: ['Charged shot'], r: [['critChance', 112.5, 157.5], ['critMultiplier', 2.2], ['a0', 1040, 1300], ['Puncture', 832, 1040]], p: [['frame', 1, 'every', 120, 150]] } } } };
 
 // A made-up mission's map with a walk through its rooms, as Pantheon makes it from a kept map.
 const ROOMS = [[60, 340, 300, 200], [360, 400, 160, 80], [520, 240, 360, 340], [880, 380, 180, 90], [1060, 260, 280, 320]];
