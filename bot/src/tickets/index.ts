@@ -252,8 +252,9 @@ export async function desk(env: Env): Promise<void> {
 async function missing(env: Env, now: number): Promise<void> {
   let list: Listed[] | undefined;
   const channels = async () => list ??= await call<Listed[]>(env, 'GET', `/guilds/${env.GUILD_ID}/channels`);
-  await sweep(env, channels);
+  // The tickets first, then the list of rooms: one opened in between would not be on that list, and be closed as if its room were gone.
   const { results: open } = await env.DB.prepare('SELECT * FROM tickets WHERE closed IS NULL AND room IS NOT NULL').all<Ticket>();
+  await sweep(env, channels);
   if (!open.length) return;
   const there = new Set((await channels()).map((c) => c.id));
   for (const t of open.filter((x) => !there.has(x.room!)).slice(0, 5)) await roomGone(env, t, now);
