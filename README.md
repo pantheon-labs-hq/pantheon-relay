@@ -100,7 +100,7 @@ All JSON. Times are unix milliseconds, and fingerprints are 64 lower-case hex ch
 | `POST /v1/forget` | device | delete everything for my key (refused during cooling-off) |
 | `GET /v1/log/head`, `GET /v1/log?after=` | none | the transparency log |
 | `GET /v1/browsers`, `POST /v1/browsers` | session | the browsers that may read posts: list them; `{ id, code }` makes a link, `{ id, box, parts }` lets the browser that opened it in and later sends a newer box, `{ end: [id] }` or `{ end: "all" }` signs out (The posts page, below) |
-| `POST /v1/tiles` | a tag | `{ v: 1, tag, set, tiles }`: a PC's best version of each map tile of one tileset, in place of its last one; no identity. A tile may have up to 16 `tags` (what happens in the room, in which type of mission, in how many of them); a person's word on one (`by`) only in the owner's review. The game's own tilesets are taken unopened, any other once an admin opens it. Refused (403) while the privacy page is not published or `tiles_day` is 0; `{ kept: 0, full: true }` when the tileset has enough |
+| `POST /v1/tiles` | a tag | `{ v: 1, tag, set, tiles }`: a PC's best version of each map tile of one tileset, in place of its last one; no identity. A tile may have up to 16 `tags` (what happens in the room, in which type of mission, in how many of them, and up to 32 exact places, `spots`); a person's word on one (`by`, `gone`) only in the owner's review. The game's own tilesets are taken unopened, any other once an admin opens it. Refused (403) while the privacy page is not published or `tiles_day` is 0; `{ kept: 0, full: true }` when the tileset has enough |
 | `GET /v1/tiles/samples?set=&after=` | GitHub's identity token | only for the weekly workflow of the public Pantheon repository that merges players' tiles (`TILES_READER`, `src/github.ts`): the tilesets, or one's tiles 20 PCs at a time, with plain numbers in place of the PCs' and networks' marks |
 | `GET /v1/tiles/reviewed?set=&after=` | GitHub's identity token | for the same workflow: the tilesets with rooms the owner has checked, or one's: the right tiles, and the tile as it was sent when it was wrong. Nothing about which PC's tile a review began with |
 | `POST /v1/tiles/forget` | a tag | `{ list: [{ set, tag }] }`: the PC's own tiles go |
@@ -281,7 +281,8 @@ admin. `POST /v1/mod/stats` reads the counts of 7 days: about 10 rows for each p
 
 **Map tiles.** Map tiles > Look at the tiles shows a tileset's rooms as players' Pantheons sent them, the versions of one room
 together. The owner says that a tile is right, corrects it (cut it in two, move its edge, add or take away doors and walls),
-adds tags for what the room is for (extraction, a Spy vault; `web/mod/tags.js`), or marks it as a wrong piece. That is a draft (`tile_reviews`, `POST /v1/mod/reviews`) until "Send", which asks for the
+adds tags for what the room is for (extraction, a Spy vault; `web/mod/tags.js`) and marks the exact spots of each (every console
+of a vault), or marks it as a wrong piece. That is a draft (`tile_reviews`, `POST /v1/mod/reviews`) until "Send", which asks for the
 passkey for exactly the decisions listed. The weekly workflow of the Pantheon repository then takes a right tile without
 waiting for three networks to agree, and never a wrong piece. A decision outlives the player's tile it began with; it
 doesn't say whose that was. The page finds the versions of one room by their outlines (`web/mod/shape.js`), only to show them

@@ -84,6 +84,8 @@ b.part0{color:var(--blue)}b.part1{color:var(--bright)}b.part2{color:var(--green)
 .board path.out{opacity:.3}.board path.drawn{stroke:var(--red);stroke-width:2.5;stroke-dasharray:6 5;pointer-events:none}
 .board circle.point{fill:var(--bright);stroke:var(--ink);stroke-width:1}.board circle.between{fill:var(--raised);stroke:var(--bright);stroke-width:1}
 .board circle.tag{fill:var(--gold);stroke:var(--ink);stroke-width:1.5;pointer-events:none}.board text.tag{fill:var(--ink);font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.board circle.tag.learned{fill:var(--ink);stroke:var(--gold);stroke-dasharray:4 3}.board text.tag.learned{fill:var(--gold)}.board path.gone{stroke:var(--red);stroke-width:2.5;pointer-events:none}
+.tool-take circle.tag{pointer-events:auto}.tags .spots{list-style:none;margin:0;padding:0 0 0 18px;display:grid;gap:6px}
 .tags .seg{flex-wrap:wrap}
 .tags .struck b{text-decoration:line-through}
 .tool-edge circle{cursor:move}.tool-take path.wall,.tool-take path.door,.tool-take circle{cursor:pointer}.tool-take path.wall{stroke-width:4}.tool-take path.door{stroke-width:8}
