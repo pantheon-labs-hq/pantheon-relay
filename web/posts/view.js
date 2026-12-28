@@ -105,6 +105,17 @@ export function itemPanel(l, slot, s, who) {
   };
   show(slot); document.body.append(box); box.showModal();
 }
+// A look: its parts under the colors they take, as the app groups them (engine/fashion.js). The page has no list of the game's
+// palettes, so a color is shown with its place in the game's menu and its hex value. A part's name comes with the post.
+function fashion(card, s) {
+  const f = PantheonCards.look(card);
+  if (!f) return null;
+  const sheet = PantheonFashion.sheet(PantheonLooks.readConfig(f.look, 0, { nameOf: (id) => (f.names.get(id) ? { name: f.names.get(id) } : null) }), { title: f.name, item: f.item, kind: f.kind });
+  const swatch = (c) => { const el = h('li', { title: `${c.label}: ${c.hex}` }, h('span', { class: 'sr' }, `${c.label}: ${c.hex}`)); el.style.background = c.hex; return el; };
+  return h('div', { class: 'thing' }, h('p', { class: 'dim small' }, 'Fashion'), h('h3', { class: 'named' }, icon(s, f.item, 'l'), nameOf(s.names, f.item) || f.name),
+    sheet.groups.map((g) => h('section', { class: 'look' }, h('div', { class: 'look-head' }, h('b', {}, g.label), g.colours ? h('ul', { class: 'swatches', 'aria-label': `Colors: ${g.label}` }, g.colours.filter(Boolean).map(swatch)) : h('span', { class: 'dim small' }, 'Default colors')),
+      g.rows.length ? h('ul', { class: 'wear' }, g.rows.map((r) => h('li', {}, icon(s, r.id, 'm'), h('span', {}, h('span', { class: 'dim small' }, r.slot), r.name)))) : null)));
+}
 // who: whose Pantheon made the card, as "Mara's" or "your".
 function thing(card, s, post, who) {
   if (!card) return null;
@@ -123,6 +134,7 @@ function thing(card, s, post, who) {
       h('ul', { class: 'gear' }, l.slots.map((x) => h('li', {}, h('button', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => itemPanel(l, x.slot, s, who) }, icon(s, x.item, 'm'), h('span', {}, h('span', { class: 'dim' }, `${SLOT[x.slot]}: `), itemName(s, x), x.mods.length ? h('span', { class: 'dim' }, `, ${some(x.mods.length, 'mod or Arcane', 'mods and Arcanes')}`) : null, x.mods.length ? h('span', { class: 'strip' }, x.mods.map((m) => icon(s, m.id, 's'))) : null))))),
       l.less ? h('p', { class: 'dim small' }, `${some(l.less, 'exalted item')} did not fit into the post.`) : null);
   }
+  if (card.k === 'fashion') return fashion(card, s);
   const b = C.build(card);
   if (!b) return null;
   const item = nameOf(names, b.item), kind = { W: 'Weapon build', F: 'Warframe build', G: 'Companion or vehicle build' }[b.kind];
@@ -130,8 +142,8 @@ function thing(card, s, post, who) {
 }
 // Which of the page's own lists the cards among these posts need: names, and where the pictures are.
 export function needs(list) {
-  const has = (...kinds) => list.some((x) => x.post.card && kinds.includes(x.post.card.k)), more = has('item', 'trade');
-  return [has('build', 'loadout') && 'names', (more || has('build', 'loadout', 'riven')) && 'pictures', more && 'pictures-more'].filter(Boolean);
+  const has = (...kinds) => list.some((x) => x.post.card && kinds.includes(x.post.card.k)), more = has('item', 'trade', 'fashion');
+  return [has('build', 'loadout', 'fashion') && 'names', (more || has('build', 'loadout', 'riven')) && 'pictures', more && 'pictures-more'].filter(Boolean);
 }
 
 // ---- posts ----
