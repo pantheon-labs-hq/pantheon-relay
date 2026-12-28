@@ -45,10 +45,13 @@ select{min-height:36px;margin-bottom:6px;padding:5px 10px;border:1px solid var(-
 .tag{padding:2px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:.9rem;overflow-wrap:anywhere}
 .tag.pic{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 4px}
 /* The game's own pictures. The box keeps its size while one loads, and stays empty when there is none. */
-.icon{flex:none;display:inline-block;width:36px;height:36px;border-radius:5px;background:var(--raised);overflow:hidden}.icon.m{width:44px;height:44px}.icon.l{width:64px;height:64px}
+.icon{flex:none;display:inline-block;width:36px;height:36px;border-radius:5px;background:var(--raised);overflow:hidden}.icon.s{width:30px;height:30px}.icon.s img{object-fit:cover}.icon.m{width:44px;height:44px}.icon.l{width:64px;height:64px}
 .icon img{display:block;width:100%;height:100%;object-fit:contain}.tag .icon img{object-fit:cover}
 .named{display:flex;align-items:center;gap:12px}
-summary{display:flex;align-items:center;gap:10px;padding:4px 0;cursor:pointer}summary::after{content:"\25be";margin-left:auto;color:var(--mist)}details[open]>summary::after{content:"\25b4"}summary::-webkit-details-marker{display:none}details ul{padding:6px 0 8px}
+summary{display:flex;align-items:center;gap:10px;padding:4px 0;cursor:pointer}summary::after{content:"\25be";margin-left:auto;color:var(--mist)}details[open]>summary::after{content:"\25b4"}summary::-webkit-details-marker{display:none}summary>span:nth-child(2){flex:1;min-width:0}summary{flex-wrap:wrap}.strip{order:3;display:flex;flex-wrap:wrap;gap:4px;width:100%;padding-left:54px}details[open] .strip{display:none}details ul{padding:6px 0 8px}
+/* A map replay (engine/replay-card-view.js) */
+.replay-post{margin:0;display:grid;gap:8px}.replay-post-words{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.replay-post-map{display:block;max-width:100%;max-height:440px;border-radius:6px;justify-self:start}.replay-post-bar{display:flex;gap:12px;align-items:center}
 .curse{color:var(--red)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .counts{display:flex;flex-wrap:wrap;gap:6px}.counts span{padding:1px 10px;border-radius:12px;background:var(--raised);font-size:.88rem}

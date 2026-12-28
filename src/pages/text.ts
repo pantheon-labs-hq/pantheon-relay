@@ -14,7 +14,7 @@
 // Pantheon listens to, which never leaves the PC (only the privacy notice),
 // version 18 map tiles the maintainer checks and corrects, one player's tile being enough then (only the privacy notice),
 // version 19 map tiles sent without a switch, in Europe after a yes (only the privacy notice),
-// version 20 profile pictures and the game's pictures of items on the posts page (only the privacy notice; a draft until the owner approves it).
+// version 20 profile pictures and the game's pictures of items on the posts page, and map replays in posts (only the privacy notice; a draft until the owner approves it).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
@@ -221,7 +221,8 @@ friend, whose Pantheon passes it on, with your name and your identity's public k
 may not be your friends. Reactions are passed on as numbers, without names, but the post's writer sees who reacted.
 
 A post can carry a card: a build, a loadout (its items, mods and Arcanes, without Rivens), a Riven with its stats, an item, an
-alert, or what you want and have to trade.
+alert, what you want and have to trade, or a map replay: a mission's map with its name, type, length and starting minute,
+the way you went and what happened where, and nothing about your squad mates.
 
 **Automatic posts.** Off until you turn them on. Then Pantheon posts by itself when you finish a Prime set, reach a new
 Mastery Rank or get a rare drop, each with its own switch, to the friends who get your posts. Such a post says what you
