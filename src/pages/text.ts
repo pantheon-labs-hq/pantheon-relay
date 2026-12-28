@@ -301,8 +301,8 @@ map tiles either way. Your PC decides whether to ask, by Windows' region and tim
   common map tiles. For a checked room one player's tile is enough, and the relay keeps a copy of what was checked, right or
   wrong, after that player's own is gone. None of these hold anything about who sent them, so they can't be taken out again.
 - **Where they are merged**: once a week, on GitHub's computers, by a program of Pantheon's that anyone can read. It gets the
-  checked rooms, the tiles, the day each tile came, and plain numbers that tell PCs and networks apart; not the tag and not
-  the scrambled address.
+  checked rooms, the tiles, the day each tile came, and plain numbers that tell PCs and networks apart; not the
+  random tag and not the scrambled address.
 - **Who can see it**: Pantheon's maintainer. The merged rooms are public: they are published on GitHub, and every copy of
   Pantheon fetches them.
 
