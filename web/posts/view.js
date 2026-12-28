@@ -23,14 +23,27 @@ export function when(ms, now = Date.now()) {
 }
 // A time that stays right while the page is open: posts.js writes it anew every minute.
 const clock = (ms) => h('time', { 'data-at': ms, datetime: new Date(ms).toISOString() }, when(ms));
-// The round picture beside a name: the small copy that the player's own Pantheon put into this browser's sealed box, else the
-// same letter and color as in the app. The page asks nobody for a picture. faces: { player: WebP in base64 }.
-const PICTURE = /^[A-Za-z0-9+/]{1,12000}={0,2}$/;
-function face(id, name, small, faces) {
-  const cls = small ? 'face s' : 'face', data = faces && Object.hasOwn(faces, id) ? faces[id] : '';
-  if (typeof data === 'string' && PICTURE.test(data)) return h('span', { class: cls, 'aria-hidden': 'true' }, h('img', { src: `data:image/webp;base64,${data}`, alt: '' }));
-  const el = h('span', { class: cls, 'aria-hidden': 'true' }, PantheonProfile.letter(name));
-  el.style.background = `hsl(${PantheonProfile.hue(id)} 45% 38%)`;
+// The game's own pictures, from Digital Extremes' server and nowhere else (the page's content policy allows only that folder).
+// An address comes from this page's own lists (tools/make-pictures.mjs), by game id: an id that isn't in them gets none, so
+// neither a post nor a friend can make a browser ask for anything of their choosing. No referrer is sent.
+// none(): what to do when there is no picture after all.
+const PICTURES = 'https://content.warframe.com/PublicExport/Lotus/', FILE = /^[A-Za-z0-9_\-./' ]{1,300}\.(png|jpg)!00_[A-Za-z0-9_+-]{1,80}$/;
+function picture(lists, id, none) {
+  const key = String(id).replace('/Lotus/', ''), list = lists.find((p) => p && Object.hasOwn(p.ids, key)), file = list && list.files[list.ids[key]];
+  if (typeof file !== 'string' || !FILE.test(file) || file.includes('..')) return null;
+  const img = h('img', { loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', alt: '' });
+  img.addEventListener('error', none || (() => img.remove()), { once: true });
+  img.src = PICTURES + encodeURI(file);
+  return img;
+}
+const icon = (s, id, cls = '') => h('span', { class: `icon ${cls}`, 'aria-hidden': 'true' }, picture(s.pictures, id));
+// The round picture beside a name: the glyph the player wears in Warframe, else the same letter and color as in the app.
+// Which glyph comes sealed, from this player's own Pantheon: s.faces, { player: glyph id }; s.glyphs is the page's list.
+function face(id, name, small, s) {
+  const el = h('span', { class: small ? 'face s' : 'face', 'aria-hidden': 'true' });
+  const letter = () => { el.style.background = `hsl(${PantheonProfile.hue(id)} 45% 38%)`; el.replaceChildren(PantheonProfile.letter(name)); };
+  const img = Object.hasOwn(s.faces, id) ? picture([s.glyphs], s.faces[id], letter) : null;
+  if (img) el.append(img); else letter();
   return el;
 }
 
@@ -43,20 +56,6 @@ function mods(s, list) {
   if (!names) return h('p', { class: 'dim' }, some(list.length, 'mod'));
   const known = list.map((m) => [nameOf(names, m.id), m.rank, m.id]).filter((x) => x[0]), rest = list.length - known.length;
   return h('ul', {}, known.map(([n, r, id]) => h('li', { class: 'tag pic' }, icon(s, id), h('span', {}, n, r ? h('span', { class: 'dim' }, ` rank ${r}`) : null))), rest ? h('li', { class: 'tag dim' }, `${rest} more`) : null);
-}
-// The game's own picture of a thing, from Digital Extremes' server and nowhere else (the page's content policy allows only that
-// folder). The address comes from this page's own list, by game id: an id that isn't in it gets none, so a post can't make a
-// browser ask for anything of its writer's choosing. No referrer is sent. s.pictures: the lists of tools/make-pictures.mjs.
-const PICTURES = 'https://content.warframe.com/PublicExport/Lotus/', FILE = /^[A-Za-z0-9_\-./' ]{1,300}\.(png|jpg)!00_[A-Za-z0-9_+-]{1,80}$/;
-function icon(s, id, cls = '') {
-  const key = String(id).replace('/Lotus/', ''), box = h('span', { class: `icon ${cls}`, 'aria-hidden': 'true' });
-  const list = s.pictures.find((p) => Object.hasOwn(p.ids, key)), file = list && list.files[list.ids[key]];
-  if (typeof file !== 'string' || !FILE.test(file) || file.includes('..')) return box;
-  const img = h('img', { loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', alt: '' });
-  img.addEventListener('error', () => img.remove(), { once: true });
-  img.src = PICTURES + encodeURI(file);
-  box.append(img);
-  return box;
 }
 // A map replay, as Pantheon draws and plays it (engine/replay-card-view.js): lines and times, no picture. A post keeps the same
 // element when the page is drawn anew, so one that plays goes on.
@@ -99,7 +98,7 @@ export function needs(list) {
 
 // ---- posts ----
 const LAST = 3;   // comments shown before "Show all"
-// x: one of PantheonPosts.timeline()'s entries. s: { me, names, pictures, open (the posts whose comments are all shown), hidden (keys), faces }.
+// x: one of PantheonPosts.timeline()'s entries. s: { me, names, pictures, open (the posts whose comments are all shown), hidden (keys), faces, glyphs }.
 function post(x, s, on) {
   const p = x.post, T = PantheonThreads, name = x.mine ? 'You' : x.name;
   const about = [PantheonPosts.tagLabel(p.tag), p.edited ? 'edited' : '', p.auto ? 'posted by Pantheon' : ''].filter(Boolean).map((t) => ` \u00b7 ${t}`);
@@ -109,12 +108,12 @@ function post(x, s, on) {
   // A comment can come from a friend of the friend, under any name: then it says so, with that player's code, as the app does.
   const other = (c) => (c.from === s.me.id || s.known.has(c.from) ? null : h('span', { class: 'dim small' }, ' Not your friend, ', h('span', { 'data-code-of': c.from }), ' \u00b7 '));
   return h('li', { class: 'card stack', 'data-post': p.id },
-    h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name, false, s.faces), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
+    h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name, false, s), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
     p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s, p.id),
     counts.length ? h('p', { class: 'counts', 'aria-label': 'Reactions' }, counts) : null,
     all.length ? h('div', { class: 'thread stack' },
       all.length > shown.length ? h('button', { type: 'button', onclick: () => on.open(p.id) }, `Show all ${all.length} comments`) : null,
-      h('ul', { 'aria-label': 'Comments' }, shown.map((c) => h('li', { class: 'comment' }, face(c.from, c.from === s.me.id ? s.me.name || 'You' : by(c), true, s.faces),
+      h('ul', { 'aria-label': 'Comments' }, shown.map((c) => h('li', { class: 'comment' }, face(c.from, c.from === s.me.id ? s.me.name || 'You' : by(c), true, s),
         h('div', { class: 'bubble' }, h('b', {}, by(c)), ' ', other(c), h('span', { class: 'dim small' }, clock(c.at)), h('p', { class: 'words' }, c.text)))))) : null);
 }
 
@@ -143,7 +142,7 @@ const side = (s) => h('aside', { class: 'side card stack' }, h('h2', {}, 'This b
 function open(p, s, on) {
   const tag = PantheonPosts.tagLabel(p.tag), name = p.mine ? 'You' : s.known.get(p.key) || p.name || 'A player';
   return h('li', { class: 'card stack', 'data-post': p.id },
-    h('div', { class: 'head' }, face(p.key, p.name || name, false, s.faces), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, p.mine ? null : [s.known.has(p.key) ? 'Your friend, ' : '', h('span', { 'data-code-of': p.key }), ' \u00b7 '], clock(p.t), tag ? ` \u00b7 ${tag}` : ''))),
+    h('div', { class: 'head' }, face(p.key, p.name || name, false, s), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, p.mine ? null : [s.known.has(p.key) ? 'Your friend, ' : '', h('span', { 'data-code-of': p.key }), ' \u00b7 '], clock(p.t), tag ? ` \u00b7 ${tag}` : ''))),
     h('p', { class: 'words' }, p.text),
     p.mine ? h('p', { class: 'dim small' }, 'You can delete it in Pantheon.') : h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Report this post by ${name}`, onclick: () => on.report(p) }, 'Report'), h('button', { type: 'button', class: 'quiet', 'aria-label': `Hide ${name}`, onclick: () => on.hide(p) }, 'Hide this player')));
 }
