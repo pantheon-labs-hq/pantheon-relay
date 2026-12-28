@@ -63,6 +63,18 @@ function thin(ring) {
   return out;
 }
 
+// The shape a tile's lines look like, by the rule Pantheon has for its own drawings (TileLib.Shape): a hallway is longer than
+// wide and narrow; then by the ground it covers, and by its ways in. The width is that of the widest place.
+export function looksLike(t) {
+  const r = t.outline, b = box({ outline: r, walls: [] }), size = Math.abs(r.reduce((n, p, i) => { const z = r[(i + 1) % r.length]; return n + p[0] * z[1] - z[0] * p[1]; }, 0) / 2);
+  let step = Math.max(b.w, b.h) / 40, best = { far: 0, at: [b.x + b.w / 2, b.y + b.h / 2] };
+  const look = (x, y) => { const p = [x, y]; if (!inside(p, r)) return; const d = nearest(p, r, true).far; if (d > best.far) best = { far: d, at: p }; };
+  for (let y = b.y + step / 2; y < b.y + b.h; y += step) for (let x = b.x + step / 2; x < b.x + b.w; x += step) look(x, y);
+  for (; step > 0.2; step /= 2) { const [x, y] = best.at; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) look(x + u * step, y + v * step); }
+  const wide = 2 * best.far;
+  return !wide ? '' : wide <= 28 && size >= 2.3 * wide * wide ? 'hallway' : size >= 1400 ? 'big-room' : t.doors.length > 1 ? 'small-connector' : 'little-room';
+}
+
 const turnOf = (a, b) => ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI) % 360 + 360) % 360;
 export const doorOf = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, turnOf(a, b), far(a, b), 1];
 export const doorEnds = (d) => { const a = d[2] * Math.PI / 180, x = Math.cos(a) * d[3] / 2, y = Math.sin(a) * d[3] / 2; return [[d[0] - x, d[1] - y], [d[0] + x, d[1] + y]]; };

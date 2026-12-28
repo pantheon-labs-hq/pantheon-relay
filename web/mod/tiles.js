@@ -2,7 +2,7 @@
 // (src/mod, tiles and reviews; only the owner is let in). Decisions stay drafts on the relay until they are sent on, which
 // asks for the passkey; the weekly program then puts them into every player's map tiles. The lines come from players'
 // PCs: they are drawn from checked numbers alone, and nothing here says whose a tile is.
-import { across, box, close, crossed, cut, doorEnds, doorOf, DOORS_MOST, inside, lay, moved, nearest, open, rooms, SAME, shapeOf, SMALLEST } from './shape.js';
+import { across, box, close, crossed, cut, doorEnds, doorOf, DOORS_MOST, inside, lay, looksLike, moved, nearest, open, rooms, SAME, shapeOf, SMALLEST } from './shape.js';
 import { GENERAL, isSaid, isShape, KINDS, MISSIONS, sameTag, say, seen, tagMission, tagName, TAGS_MOST } from './tags.js';
 import { roomName, tileset } from './words.js';
 
@@ -138,12 +138,14 @@ const goneRoom = (r, sum) => { const v = r.versions.find((x) => x.mark === r.own
 const ref = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(9)))).replace(/\+/g, '-').replace(/\//g, '_');
 
 // ---- what the room is for ----
+const looks = (t) => { const k = looksLike(t); return k ? `By its lines: ${KINDS[k][0].toLowerCase()}. Press a shape if that is wrong.` : ''; };
 function tagList(kit, w, again) {
   const { h } = kit, many = w.parts.length > 1, all = w.parts.flatMap((p, i) => (p.keep ? p.tile.tags.map((g, n) => ({ g, i, n })).filter(({ g }) => !isShape(g)) : []));
   const act = (label, run, words) => h('button', { type: 'button', 'aria-label': words, onclick: () => { change(w, run, false); on.tool = on.tool === 'place' ? 'look' : on.tool; again(); } }, label);
   const place = (i, n) => () => { on.tool = 'place'; on.placing = [i, n]; again(); };
   const kinds = (p, i) => p.keep && h('div', { class: 'row' }, many && h('b', { class: `part${i % 4}` }, `Part ${i + 1}`), h('div', { class: 'seg', role: 'group', 'aria-label': many ? `What part ${i + 1} is` : 'What this tile is' },
-    GENERAL.map((k) => h('button', { type: 'button', 'aria-pressed': String(isSaid(p.tile.tags, k)), onclick: () => { change(w, () => { if (!isSaid(p.tile.tags, k) && p.tile.tags.length >= TAGS_MOST) { kit.tell(`A tile has at most ${TAGS_MOST} tags.`, true); return false; } say(p.tile.tags, k); }, false); if (on.tool === 'place') on.tool = 'look'; again(); } }, KINDS[k][0]))));
+    GENERAL.map((k) => h('button', { type: 'button', 'aria-pressed': String(isSaid(p.tile.tags, k)), onclick: () => { change(w, () => { if (!isSaid(p.tile.tags, k) && p.tile.tags.length >= TAGS_MOST) { kit.tell(`A tile has at most ${TAGS_MOST} tags.`, true); return false; } say(p.tile.tags, k); }, false); if (on.tool === 'place') on.tool = 'look'; again(); } }, KINDS[k][0]))),
+    !p.tile.tags.some((g) => isShape(g) && g.by === 'yes') && h('small', {}, looks(p.tile)));
   return h('div', { class: 'tags stack' }, h('h3', {}, 'What this tile is'), w.parts.map(kinds), h('div', { class: 'row apart' }, h('h3', {}, 'What happens in this room'), h('button', { type: 'button', onclick: () => tagBox(kit, w, again) }, 'Add a tag...')),
     !all.length && h('p', { class: 'dim' }, 'No tags yet, such as a Spy vault or a defense target.'),
     all.length > 0 && h('ul', { class: 'lines' }, all.map(({ g, i, n }, k) => {
@@ -156,13 +158,14 @@ function tagList(kit, w, again) {
 function tagBox(kit, w, again) {
   const { h } = kit, kept = w.parts.map((p, i) => i).filter((i) => w.parts[i].keep), option = ([v, words]) => h('option', { value: v }, words);
   const word = h('input', { maxlength: 32, placeholder: 'boss-door' }), other = h('label', { class: 'field', hidden: true }, h('span', {}, 'Your word for it, in small letters and hyphens'), word), kind = h('select', { onchange: () => { other.hidden = kind.value !== '*'; suggest(); } }, Object.entries(KINDS).filter(([k]) => !isShape({ kind: k })).sort((a, b) => a[1][0].localeCompare(b[1][0])).map(([k, [words]]) => option([k, words])), option(['*', 'Something else...']));
-  const mission = h('select', {}, option(['', 'Any mission']), Object.entries(MISSIONS).map(option)), label = h('input', { maxlength: 8 }), part = h('select', {}, kept.map((i) => option([i, `Part ${i + 1}`]))), mark = h('input', { type: 'checkbox' }), bad = h('p', { class: 'warn', role: 'alert', hidden: true });
-  const suggest = () => { const [, ...of] = KINDS[kind.value] || []; mission.value = of.length === 1 ? of[0] : ''; }; suggest();   // (one that goes with one mission)
+  const mission = h('select', {}), label = h('input', { maxlength: 8 }), part = h('select', {}, kept.map((i) => option([i, `Part ${i + 1}`]))), mark = h('input', { type: 'checkbox' }), bad = h('p', { class: 'warn', role: 'alert', hidden: true });
+  // The missions it goes with; for one that goes with all, or an own word, every mission.
+  const suggest = () => { const [, ...of] = KINDS[kind.value] || []; mission.replaceChildren(...(of.length ? of.map((m) => [m, MISSIONS[m] || m]) : [['', 'Any mission'], ...Object.entries(MISSIONS)]).map(option)); }; suggest();
   const field = (words, el) => h('label', { class: 'field' }, h('span', {}, words), el), refuse = (words) => { bad.textContent = words; bad.hidden = false; };
   kit.openBox('Add a tag', field('What it is', kind), other, field('In which missions', mission), field('Letter or number, if there are several (vault A)', label), kept.length > 1 && field('Which part', part),
     h('label', { class: 'tick' }, mark, 'Then mark its place on the tile'), bad,
     h('div', { class: 'row end' }, kit.cancel(), h('button', { type: 'button', class: 'main', onclick: () => {
-      const i = kept.length > 1 ? Number(part.value) : kept[0], tags = w.parts[i]?.tile.tags, g = { kind: kind.value === '*' ? word.value.trim() : kind.value, mission: mission.value, label: label.value.trim(), n: 0, of: 0, at: null, by: 'yes' };
+      const i = kept.length > 1 ? Number(part.value) : kept[0], tags = w.parts[i]?.tile.tags, g = { kind: kind.value === '*' ? word.value.trim() : kind.value, mission: mission.value, label: label.value.trim().toUpperCase(), n: 0, of: 0, at: null, by: 'yes' };
       if (!tags) return refuse('Keep a part of the tile first.');
       if (!/^[a-z][a-z-]{0,31}$/.test(g.kind)) return refuse('Use small letters and hyphens only, such as boss-door.');
       if (!/^[A-Za-z0-9]{0,8}$/.test(g.label)) return refuse('Use letters and numbers only, eight at most.');

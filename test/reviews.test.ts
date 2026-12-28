@@ -6,7 +6,7 @@ import { route } from '../src/router';
 import { b64u, randomBytes, utf8 } from '../src/bytes';
 import { setGithubKeys } from '../src/github';
 // @ts-expect-error (plain JavaScript, as the browser gets it)
-import { across, close, crossed, cut, lay, mark, moved, open, rooms, SAME, shapeOf } from '../web/mod/shape.js';
+import { across, close, crossed, cut, lay, looksLike, mark, moved, open, rooms, SAME, shapeOf } from '../web/mod/shape.js';
 // @ts-expect-error
 import { isSaid, openTag, say, seen, tagMission, tagName } from '../web/mod/tags.js';
 // @ts-expect-error
@@ -171,8 +171,12 @@ describe('a tile\'s lines on the page', () => {
     for (const k of ['extraction', 'hallway', 'start']) say(tags, k);
     expect([tags.map((t: O) => t.kind + ':' + t.by), isSaid(tags, 'extraction')]).toEqual([['extraction:'], false]);
   });
+  it('tells a tile\'s shape by its lines, as Pantheon does', () => {
+    const at = (o: number[], doors: number) => looksLike(open(tile({ outline: o, doors: Array(doors).fill([0, 0, 0, 12, 1]) }) as never));
+    expect([at([0, 0, 120, 0, 0, 20, -120, 0], 2), at([0, 0, 60, 0, 0, 60, -60, 0], 2), at([0, 0, 36, 0, 0, 34, -36, 0], 2), at([0, 0, 36, 0, 0, 34, -36, 0], 1)]).toEqual(['hallway', 'big-room', 'small-connector', 'little-room']);
+  });
   it('says how sure a tag is, and shows a word it doesn\'t know as it is', () => {
-    expect([[0, 0], [1, 1], [3, 3], [2, 5]].map(([n, of]) => seen({ n, of }))).toEqual(['', 'seen once', 'always here (3 of 3)', 'possible spot (2 of 5)']);
+    expect([[0, 0], [1, 1], [3, 3], [2, 2]].map(([n, of]) => seen({ n, of }))).toEqual(['', 'seen once', 'always here (3 of 3)', 'possible spot (2 of 2)']);
     expect([tagName({ kind: 'spy-vault', label: 'A' }), tagName({ kind: 'constructor' }), tagMission({ mission: 'MT_INTEL' }), tagMission({ mission: 'MT_NEW' }), tagMission({ mission: '' })]).toEqual(['Spy vault A', 'constructor', 'Spy', 'MT_NEW', 'Any mission']);
   });
   it('is not cut by a line that stops short, or runs outside', () => {
