@@ -42,7 +42,7 @@ async function ask(step, body = {}) {
 let key = null, box = null, me = '';
 let feeds = new Map();         // whose feed (fingerprint) -> { etag, parts: [a posts part], locked: a newer part this browser has no key for }
 const opened = new Map();      // a part's hash -> what was in it
-const s = { me: {}, names: null, pictures: [], faces: {}, open: new Set(), hidden: new Set(), known: new Map(), list: [], show: 'all', waiting: [], tab: 'friends', tabs: null, pub: null, live: false };
+const s = { me: {}, names: null, pictures: [], glyphs: null, faces: {}, open: new Set(), hidden: new Set(), known: new Map(), list: [], show: 'all', waiting: [], tab: 'friends', tabs: null, pub: null, live: false };
 const TABS = [['friends', 'Friends'], ['public', 'Public']], noPub = () => ({ list: null, next: null, fresh: false, busy: false, said: '', hides: 0, tag: '' });
 s.pub = noPub();
 
@@ -188,14 +188,15 @@ function draw() {
   const now = id && scrollY > 0 && [...page.querySelectorAll('[data-post]')].find((x) => x.dataset.post === id);
   if (now) scrollBy(0, now.getBoundingClientRect().top - top);
   for (const name of needs(s.list)) load(name);
+  if (Object.keys(s.faces).length) load('glyphs');
   for (const x of page.querySelectorAll('[data-code-of]')) codeOf(x.dataset.codeOf).then((t) => { x.textContent = t || ''; }, () => {});
 }
 const codes = new Map(), codeOf = (id) => { if (!codes.has(id)) codes.set(id, X.fingerprint(id).then((f) => C.friendCode(f))); return codes.get(id); };
-// The page's own lists (names.json, pictures.json, pictures-more.json), each fetched once, when a post first needs it.
+// The page's own lists (names.json, glyphs.json, pictures.json, pictures-more.json), each fetched once, when a post first needs it.
 const lists = new Map();
 function load(name) {
   if (lists.has(name)) return;
-  lists.set(name, fetch(`${name}.json`).then((r) => (r.ok ? r.json() : Promise.reject())).then((o) => { if (name === 'names') s.names = o; else s.pictures.push(o); draw(); }).catch(() => { lists.delete(name); }));
+  lists.set(name, fetch(`${name}.json`).then((r) => (r.ok ? r.json() : Promise.reject())).then((o) => { if (name === 'names' || name === 'glyphs') s[name] = o; else s.pictures.push(o); draw(); }).catch(() => { lists.delete(name); }));
 }
 function say(how, text) { const l = $('live'); if (l.textContent !== text) l.textContent = text; l.className = how ? `live ${how}` : 'live'; }
 setInterval(() => { for (const t of document.querySelectorAll('time[data-at]')) { const w = when(Number(t.dataset.at)); if (t.textContent !== w) t.textContent = w; } }, 60000);

@@ -14,7 +14,7 @@
 // Pantheon listens to, which never leaves the PC (only the privacy notice),
 // version 18 map tiles the maintainer checks and corrects, one player's tile being enough then (only the privacy notice),
 // version 19 map tiles sent without a switch, in Europe after a yes (only the privacy notice),
-// version 20 profile pictures and the game's pictures of items on the posts page, and map replays in posts (only the privacy notice; a draft until the owner approves it).
+// version 20 profile pictures and pictures of items on the posts page, from Digital Extremes' server, and map replays in posts (only the privacy notice; a draft until the owner approves it).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
@@ -254,17 +254,17 @@ you, your own, and public posts. There is no password. Pantheon makes a link tha
 and Pantheon then show the same number, and the browser gets nothing until you have said yes in Pantheon.
 
 - **What that browser gets**: your name, your identity's public key, the names and public keys of your friends,
-  small copies of your and their profile pictures, the public keys of players you muted or blocked (so that their comments
+  which of the game's glyphs you and they wear as profile pictures, the public keys of players you muted or blocked (so that their comments
   stay hidden), and the keys that open posts and nothing else. Pantheon seals all of it to a key that the browser makes
   itself, so the relay can't open it.
 - **What it can do**: read posts, report a public post, and hide a player's public posts. It can't post, send, read your
   messages or change anything else.
 - **What stays in the browser**: its key, and one cookie that keeps it signed in, for 90 days at most. The page keeps no
   posts and has no trackers. Anyone who uses that browser can read the posts until you sign out, there or in Pantheon.
-- **Pictures of items**: when a post holds a build, a loadout, a Riven, an item or a trade, the page loads the game's own
-  pictures of what is in it from Digital Extremes' server (content.warframe.com). Like any website, that server sees your
-  IP address, your browser and which pictures it loads, so it can tell which items you looked at. The page doesn't tell it
-  about the post, who wrote it or who you are.
+- **Pictures**: the page loads the game's own pictures from Digital Extremes' server (content.warframe.com): the glyphs of the
+  players it shows, and what is in a build, a loadout, a Riven, an item or a trade. Like any website, that server sees your
+  IP address, your browser and which pictures it loads, so it can tell which glyphs and items were on your page. The page
+  doesn't tell it whose glyphs they are, what the posts say or who you are.
 - **What to know**: the page's program comes from the relay each time you open it. So with it you trust the relay more than
   you do in Pantheon itself: a relay that somebody changed to do harm could read what the page opens, **your friends' posts
   included**. The same is true when a friend of yours reads your posts in a browser. An automatic check compares the page
@@ -275,8 +275,8 @@ signed in on the posts page can read it, with your in-game name and friend code,
 someone has already seen. It isn't shown to players you blocked or who blocked you. Deleting it, "Forget me" or a ban takes it off the page.
 
 **Profile picture.** Your friends get the id of the glyph you chose in Warframe, and so does a player you send a friend
-request to, unless you change that on the Sharing tab. It travels sealed. A friend who lets a browser read posts gives it a small copy of the
-picture, sealed as well.
+request to, unless you change that on the Sharing tab. It travels sealed. A friend who lets a browser read posts gives it the
+id too, sealed as well, and that browser loads the picture from Digital Extremes' server.
 
 **Near the limit.** In its first week an identity may send fewer messages a day. When one comes near that limit, Pantheon's
 maintainer is told, and can see how much it sent by day and by hour, to tell a busy new player from a flood and to allow more.
@@ -371,8 +371,8 @@ requires.
 - **GitHub** runs the weekly program that merges map tiles (see Map tiles) and publishes the merged rooms. When your Pantheon
   looks for newer ones, or for a new version, GitHub sees your IP address, as any website does. It works under its own
   privacy policy.
-- **Digital Extremes** (DE): the relay sends nothing to DE. A browser that shows posts loads the game's pictures of items
-  from DE's server, as described under Posts in a browser. DE works under its own privacy policy.
+- **Digital Extremes** (DE): the relay sends nothing to DE. A browser that shows posts loads the game's pictures of glyphs
+  and items from DE's server, as described under Posts in a browser. DE works under its own privacy policy.
 
 ## The Discord server
 

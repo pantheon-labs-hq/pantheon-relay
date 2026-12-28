@@ -80,9 +80,12 @@ function replay() {
   return globalThis.PantheonReplayCard.make({ startedAt: START, name: 'Example node', events: [{ at: START + 3e5, kind: 'reward', text: 'Reward' }, { at: START + 42e4, kind: 'down', who: 'you', text: 'You are down' }] }, path, { data, width: W, height: H }, { name: 'Example node, Example planet', type: 'Survival' });
 }
 
+// Glyphs that some of them wear.
+const GLYPHS = ['/Lotus/Types/StoreItems/AvatarImages/AvatarImageCommunityQorvex', '/Lotus/Types/StoreItems/AvatarImages/AvatarImageExcaliburAction', '/Lotus/Types/StoreItems/AvatarImages/AvatarImageGlyphMashedExcalibur'];
 /** Example players with a few posts: { me, friends, sol } (sol: whom me has muted). */
 export async function example() {
   const [me, mara, tilo, ines, sol] = [await player('ExampleRook'), await player('ExampleMara'), await player('ExampleTilo'), await player('ExampleInes'), await player('ExampleSol')];
+  Object.assign(me, { face: GLYPHS[0] }); Object.assign(mara, { face: GLYPHS[1] }); Object.assign(tilo, { face: GLYPHS[2] });
   for (const [p, list] of [[me, [mara, tilo, ines]], [mara, [me, tilo]], [tilo, [me]], [ines, [me]]]) await readers(p, list);
   await post(ines, 'Example: running Steel Path Mirror Defense tonight around 9. Bring something that hits fast.', 'other', { ago: 1500 });
   await post(tilo, 'Example: rolled this after 14 tries. Keeping it.', 'riven', { ago: 52, reacts: { gg: 5 }, card: { k: 'riven', type: '', name: 'Rubico Crita-visican', rank: 8, mr: 12, rerolls: 14, stats: [{ text: '+172% Critical Damage' }, { text: '+98% Multishot' }, { text: '-41% Zoom', curse: true }] } });

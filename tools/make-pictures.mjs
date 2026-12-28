@@ -4,6 +4,7 @@
 // about an item or a trade can name. The page loads a file only when a post needs it, and builds a picture's address from it
 // alone, never from words in a post. Run it again after a game update, together with make-names.mjs: a picture that the game
 // changed gets a new address.
+// web/posts/glyphs.json holds the glyphs that players wear as profile pictures, in the same form.
 // The form: { files: [address after PICTURES in view.js], ids: { id without /Lotus/: place in files } }.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,10 +31,10 @@ function write(name, found) {
   writeFileSync(fileURLToPath(new URL(`../web/posts/${name}.json`, import.meta.url)), JSON.stringify({ files, ids }));
   console.log(`${name}: ${found.length} things, ${files.length} pictures`);
 }
-function gather(lists) {
+function gather(lists, only = () => true) {
   const out = [];
   for (const f of lists) for (const [id, x] of Object.entries(read(f))) {
-    const file = id.startsWith('/Lotus/') && !all.has(id) ? address(x.icon) : '';
+    const file = id.startsWith('/Lotus/') && only(id) && !all.has(id) ? address(x.icon) : '';
     if (file) { all.set(id, file); out.push([id, file]); }
   }
   return out;
@@ -46,3 +47,5 @@ for (const [id, x] of Object.entries(read('ExportRecipes'))) {
   if (file) { all.set(id, file); more.push([id, file]); }
 }
 write('pictures-more', more);
+all.clear();
+write('glyphs', gather(['ExportFlavour'], (id) => id.includes('/AvatarImages/')));

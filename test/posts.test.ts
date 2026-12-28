@@ -91,9 +91,9 @@ describe('the page\'s address', () => {
     } finally { E.TERMS_DATE = '2026-12-31'; }
   });
   it('names only pictures of the game, at addresses in the one folder that the page may load from', async () => {
-    for (const name of ['pictures', 'pictures-more']) {
+    for (const name of ['pictures', 'pictures-more', 'glyphs']) {
       const o = await j<{ files: string[]; ids: Record<string, number> }>(await hit('', null, { method: 'GET', path: `/${name}.json` })), ids = Object.entries(o.ids);
-      expect(ids.length).toBeGreaterThan(2000);
+      expect(ids.length).toBeGreaterThan(1000);
       expect(o.files.filter(f => !/^[A-Za-z0-9_\-./' ]{1,300}\.(png|jpg)!00_[A-Za-z0-9_+-]{1,80}$/.test(f) || f.includes('..'))).toEqual([]);
       expect(ids.filter(([id, at]) => !/^[A-Za-z0-9_/]{1,200}$/.test(id) || !o.files[at])).toEqual([]);
     }
