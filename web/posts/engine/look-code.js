@@ -11,6 +11,13 @@
 // The check sum (FNV-1a) catches a code cut short or changed by accident in a chat. It is not a guard against
 // tampering, and nothing in a code is trusted: decode reads back only the shape above, checking every field, and drops
 // the rest. Nothing in a code is run.
+// (2026-12-28) The short code, small enough for a QR code on a fashion card:
+//   PANL2.<bits in base32>
+// 2 bits kind (F, W, C, O), 24 bits for the item, 6 bits how many parts, each 6 bits place and 24 bits for the part; 6 bits
+// how many different colors, each 24 bits; for each block of colors 8 bits which slots are set and 6 bits a color for each;
+// 16 bits check sum. An item or a part is told by 24 bits of its path's FNV-1a sum. Whoever opens the code looks that up among
+// the paths their own Pantheon knows, so a part newer than their game data is counted as unknown, and so is one that two
+// paths share (about 1 part in 3,000). See-through colors (alpha) are left opaque: the game doesn't use them here.
 'use strict';
 
 (function (global) {
@@ -114,6 +121,48 @@
     return { ok: true, kind: bits[1], thing: KINDS[bits[1]], item: body.item, parts, colours, unshared: u };
   }
 
+  // ---- the short code ----
+  const SHORT = 'PANL2', B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', mark = path => parseInt(sum(path).slice(2), 16), kindKeys = Object.keys(KINDS);
+  // d: decode()'s look -> the short code, or '' when it can't be made.
+  function short(d) {
+    if (!d || !d.ok || d.parts.length > 63) return '';
+    const L = looks(), bits = [], put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push(Math.floor(v / Math.pow(2, i)) % 2); }, all = [];
+    const blocks = L.BLOCKS.map(b => L.SLOTS.map(s => { const c = (d.colours[b.key] || {})[s.key]; if (!c) return -1; const hex = c.slice(-6); if (all.indexOf(hex) < 0) all.push(hex); return all.indexOf(hex); }));
+    put(kindKeys.indexOf(d.kind), 2); put(mark(d.item), 24); put(d.parts.length, 6);
+    for (const p of d.parts) { put(p.place, 6); put(mark(p.id), 24); }
+    put(all.length, 6); for (const h of all) put(parseInt(h, 16), 24);
+    for (const b of blocks) { for (const i of b) put(i < 0 ? 0 : 1, 1); for (const i of b) if (i >= 0) put(i, 6); }
+    while (bits.length % 5) bits.push(0);
+    let text = '';
+    for (let i = 0; i < bits.length; i += 5) text += B32[bits.slice(i, i + 5).reduce((a, b) => a * 2 + b, 0)];
+    const check = parseInt(sum(text).slice(4), 16);
+    return SHORT + '.' + text + B32[Math.floor(check / 1024) % 32] + B32[Math.floor(check / 32) % 32] + B32[check % 32];
+  }
+  // A short code read back. ids: the game paths this Pantheon knows (any iterable). The same answer as decode()'s.
+  function openShort(text, ids) {
+    const L = looks(), bad = { ok: false, error: 'That look code is incomplete or was changed on the way. Ask for it again.' };
+    const m = /^PANL2\.([A-Z2-7]{8,2000})([A-Z2-7]{3})$/.exec(String(text == null ? '' : text).slice(0, 4000).replace(/\s+/g, '').toUpperCase());
+    if (!m) return bad;
+    const check = parseInt(sum(m[1]).slice(4), 16) % 32768, given = B32.indexOf(m[2][0]) * 1024 + B32.indexOf(m[2][1]) * 32 + B32.indexOf(m[2][2]);
+    if (check !== given) return bad;
+    let at = 0; const max = m[1].length * 5, get = n => { let v = 0; for (; n > 0; n--, at++) v = v * 2 + (at < max ? Math.floor(B32.indexOf(m[1][Math.floor(at / 5)]) / Math.pow(2, 4 - at % 5)) % 2 : 0); return v; };
+    const kind = kindKeys[get(2)], item = get(24), count = get(6), parts = [], colours = {}, all = [], known = new Map(), wanted = new Set([item]);
+    for (let i = 0; i < count; i++) { const place = get(6), id = get(24); parts.push({ place, id }); wanted.add(id); }
+    for (let n = get(6); n > 0; n--) all.push(('00000' + get(24).toString(16)).slice(-6).toUpperCase());
+    for (const b of L.BLOCKS) {
+      const set = L.SLOTS.map(() => get(1)), out = {};
+      L.SLOTS.forEach((s, i) => { if (set[i]) { const c = all[get(6)]; if (c) out[s.key] = c; } });
+      if (Object.keys(out).length) colours[b.key] = out;
+    }
+    if (at > max) return bad;
+    for (const id of ids || []) { const h = typeof id === 'string' && ID_OK.test(id) ? mark(id) : -1; if (wanted.has(h)) known.set(h, known.has(h) && known.get(h) !== id ? null : id); }
+    if (!known.get(item)) return { ok: false, error: 'That look is for something this Pantheon doesn\u2019t know yet. Update Pantheon, then try again.' };
+    const seen = new Set(), found = parts.filter(p => known.get(p.id) && !seen.has(p.place) && seen.add(p.place)).map(p => ({ place: p.place, id: known.get(p.id) }));
+    return { ok: true, kind, thing: KINDS[kind], item: known.get(item), parts: found, colours, unshared: parts.length - found.length };
+  }
+  // Either code: a player can paste both in the same place.
+  const open = (text, ids) => (/^\s*PANL2\./i.test(String(text == null ? '' : text).slice(0, 200)) ? openShort(text, ids) : decode(text));
+
   // A decoded look as a config, for PantheonLooks.readConfig: Skins by place, colours as the inventory's signed ARGB.
   function toConfig(look) {
     const L = looks(), config = { Skins: [] };
@@ -141,7 +190,7 @@
     return out;
   }
 
-  const api = { PREFIX, MAX_CODE, MAX_PARTS, MAX_BLOCKS, sum, kindOf, encode, decode, toConfig, ownedSkins };
+  const api = { PREFIX, MAX_CODE, MAX_PARTS, MAX_BLOCKS, sum, kindOf, encode, decode, short, open, toConfig, ownedSkins };
   global.PantheonLookCode = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
