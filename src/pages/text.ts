@@ -17,7 +17,7 @@
 // version 20 the tags of a map tile: what happens in a room, in which type of mission and how often (only the privacy notice).
 // version 21 profile pictures and pictures of items on the posts page, from Digital Extremes' server, and map replays in posts (only the privacy notice).
 // version 22 a loadout on a post carries the stats worked out from its items and mods (only the privacy notice).
-// version 23 a look on a post: a Warframe's cosmetic parts and colors (only the privacy notice; a draft until the owner approves it).
+// version 23 a look on a post: a Warframe's cosmetic parts and colors (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
