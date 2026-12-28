@@ -20,6 +20,9 @@
 //   { k: 'replay', ... }                        (2026-12-28, the owner: "the map replay needs to be available to post on the social
 //       feed") a mission's map as lines, my own path with its times, and what happened where: engine/replay-card.js makes and
 //       checks it. No picture, and nothing of squad mates.
+//   { k: 'fashion', code, name, parts: [[place, name]] }   (2026-12-28, the owner: "Make a well laid out format for sharing
+//       fashion") a saved look: its look code (engine/look-code.js) and the names of its item and parts, for a page without
+//       the game's data. Never the picture taken of it.
 // Pure: no page, no network, no storage. clean() is what a friend's card goes through.
 'use strict';
 
@@ -54,6 +57,7 @@
     }
     if (c.k === 'item') { const id = idOf(c.id), name = line(c.name, 80); return id && name ? { k: 'item', id, name } : null; }
     if (c.k === 'loadout') return cleanLoadout(c);
+    if (c.k === 'fashion') return cleanLook(c);
     if (c.k === 'replay') { const R = global.PantheonReplayCard, r = R ? R.clean(c) : null; return r && r.k === 'replay' && size(r) <= REPLAY_MAX ? r : null; }
     if (c.k === 'alert') {
       const text = line(c.text, 200), at = v => (Number.isSafeInteger(v) && v > 0 && v < 8e15 ? v : 0);
@@ -64,6 +68,29 @@
       return want.length + have.length && size(out) <= SIZE_MAX ? out : null;
     }
     return null;
+  }
+  // ---- looks ----
+  // (No PantheonLookCode on the page: such a card is none there.)
+  function cleanLook(c) {
+    const K = global.PantheonLookCode, d = K && typeof c.code === 'string' && c.code.length <= SIZE_MAX ? K.decode(c.code) : null;
+    if (!d || !d.ok) return null;
+    const names = new Map((Array.isArray(c.parts) ? c.parts : []).slice(0, K.MAX_PARTS).filter(Array.isArray).map(p => [p[0], line(p[1], 60)]));
+    const out = { k: 'fashion', code: c.code.replace(/\s+/g, ''), name: line(c.name, 60), parts: d.parts.filter(p => names.get(p.place)).map(p => [p.place, names.get(p.place)]) };
+    return size(out) <= SIZE_MAX ? out : null;
+  }
+  // code: a look code; sheet: PantheonFashion.sheet's, for the names.
+  function ofLook(code, sheet) {
+    const d = global.PantheonLookCode.decode(code), names = new Map();
+    for (const g of sheet.groups) for (const r of g.rows) names.set(r.id, r.name);
+    return d.ok ? clean({ k: 'fashion', code, name: sheet.title, parts: d.parts.filter(p => names.has(p.id)).map(p => [p.place, names.get(p.id)]) }) : null;
+  }
+  // A fashion card opened: { kind, item, name, code, look (a config, for PantheonLooks.readConfig), names: Map id -> name,
+  // unshared }.
+  function look(card) {
+    const c = card && card.k === 'fashion' ? cleanLook(card) : null;
+    if (!c) return null;
+    const K = global.PantheonLookCode, d = K.decode(c.code), named = new Map(c.parts);
+    return { kind: d.kind, item: d.item, name: c.name, code: c.code, look: K.toConfig(d), names: new Map(d.parts.map(p => [p.id, named.get(p.place) || ''])), unshared: d.unshared };
   }
   // ---- loadouts ----
   const EXALTED = ['exalted', 'exalted2', 'exalted3'], SLOTS = ['frame'].concat(EXALTED, ['primary', 'secondary', 'melee', 'companion', 'companionWeapon']), LONG = '/Lotus/Upgrades/', FOCUS = ['Madurai', 'Vazarin', 'Naramon', 'Zenurik', 'Unairu'];
@@ -187,15 +214,16 @@
     if (card.k === 'alert') return 'Alert: ' + card.text;
     if (card.k === 'trade') return [['Wants', card.want], ['Has', card.have]].filter(x => x[1].length).map(x => x[0] + ': ' + x[1].map(y => (y.n > 1 ? y.n + ' x ' : '') + y.t).join(', ')).join('. ');
     if (card.k === 'replay') return 'Map replay: ' + card.name;
+    if (card.k === 'fashion') return 'Fashion: ' + [card.name].concat(card.parts.map(p => p[1])).filter(Boolean).join(', ');
     const b = build(card);
     return b ? 'Build: ' + b.name : '';
   }
-  const size = card => (card ? JSON.stringify(card).length : 0);
+  function size(card) { return card ? JSON.stringify(card).length : 0; }
 
   // What stays of a replay once newer ones took its place in the list: its title, without the map.
   const slim = card => (card && card.k === 'replay' && global.PantheonReplayCard ? clean(global.PantheonReplayCard.slim(card)) : card);
 
-  const api = { SIZE_MAX, REPLAY_MAX, slim, TRADE_MAX, clean, ofBuild, build, ofLoadout, withFigures, bare, loadout, words, size };
+  const api = { SIZE_MAX, REPLAY_MAX, slim, TRADE_MAX, clean, ofBuild, build, ofLook, look, ofLoadout, withFigures, bare, loadout, words, size };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonCards = api;
 })(typeof window !== 'undefined' ? window : globalThis);
