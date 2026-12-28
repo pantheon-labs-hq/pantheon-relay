@@ -48,7 +48,20 @@ select{min-height:36px;margin-bottom:6px;padding:5px 10px;border:1px solid var(-
 .icon{flex:none;display:inline-block;width:36px;height:36px;border-radius:5px;background:var(--raised);overflow:hidden}.icon.s{width:30px;height:30px}.icon.s img{object-fit:cover}.icon.m{width:44px;height:44px}.icon.l{width:64px;height:64px}
 .icon img{display:block;width:100%;height:100%;object-fit:contain}.tag .icon img{object-fit:cover}
 .named{display:flex;align-items:center;gap:12px}
-summary{display:flex;align-items:center;gap:10px;padding:4px 0;cursor:pointer}summary::after{content:"\25be";margin-left:auto;color:var(--mist)}details[open]>summary::after{content:"\25b4"}summary::-webkit-details-marker{display:none}summary>span:nth-child(2){flex:1;min-width:0}summary{flex-wrap:wrap}.strip{order:3;display:flex;flex-wrap:wrap;gap:4px;width:100%;padding-left:54px}details[open] .strip{display:none}details ul{padding:6px 0 8px}
+.thing .gear{display:grid;gap:6px}.gear button{display:flex;align-items:center;gap:10px;width:100%;padding:6px 10px 6px 6px;font-weight:400;text-align:left;background:none}.gear button>span:last-child{flex:1;min-width:0}.gear button::after{content:"\203a";color:var(--mist);font-size:1.3rem}
+.strip{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+/* One item of a loadout, large: stats, mods, and what the rest of the loadout adds */
+dialog.panel{width:min(1180px,calc(100vw - 24px))}.panel>*+*{margin-top:14px}
+.panel-top{display:flex;align-items:center;gap:14px}.panel-top>div{flex:1;min-width:0}
+.items{display:flex;flex-wrap:wrap;gap:6px}.items button{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 5px;font-weight:400}
+.panel-parts{display:grid;grid-template-columns:300px minmax(0,1fr) 300px;gap:18px;align-items:start}.panel-parts.only{display:block}
+.stats,.adds{padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--night)}
+table{width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}caption{font-weight:600;font-size:1rem;text-align:left}
+thead th{font-weight:400;color:var(--mist)}th,td{padding:4px 0 4px 8px;text-align:right}tbody th{padding-left:0;font-weight:400;text-align:left}tbody tr{border-top:1px solid var(--line)}td:nth-child(2){color:var(--bright)}td.up{color:var(--green)}.total>*{font-weight:600}
+.mod-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px}.mod-cards li{display:grid;gap:3px;align-content:start;text-align:center;overflow-wrap:anywhere;font-size:.92rem;line-height:1.3}
+.icon.card-pic{width:100%;height:104px;border:1px solid var(--line)}
+.adds>*+*{margin-top:12px}.from{display:flex;align-items:center;gap:10px}.from b,.from span span{display:block}.adds li{padding:7px 0;border-top:1px solid var(--line)}.adds .from{margin-bottom:6px}.gain{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px}
+@media(max-width:900px){.panel-parts{grid-template-columns:minmax(0,1fr)}.mod-cards{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}.icon.card-pic{height:84px}}
 /* A map replay (engine/replay-card-view.js) */
 .replay-post{margin:0;display:grid;gap:8px}.replay-post-words{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .replay-post-map{display:block;max-width:100%;max-height:440px;border-radius:6px;justify-self:start}.replay-post-bar{display:flex;gap:12px;align-items:center}
