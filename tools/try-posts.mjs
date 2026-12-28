@@ -46,7 +46,7 @@ export async function say(p, text, tag = '') { const id = b64(randomBytes(16)); 
 const keysOf = (p) => ({ [p.sid]: p.epochs.map((e) => ({ epoch: e.epoch, key: e.key, skPub: e.sk.pub })) });
 /** The player's yes to browser b ({ id, pub, link }), and later a newer box for it. */
 export async function sendBox(me, friends, b, hide = []) {
-  const box = { v: 1, me: { id: me.id, name: me.name }, mine: keysOf(me), friends: friends.map((f) => ({ fp: f.fp, id: f.id, name: f.name, scopes: keysOf(f) })), hide: hide.map((p) => p.id) };
+  const box = { v: 1, me: { id: me.id, name: me.name }, mine: keysOf(me), friends: friends.map((f) => ({ fp: f.fp, id: f.id, name: f.name, scopes: keysOf(f) })), hide: hide.map((p) => p.id), faces: Object.fromEntries([me, ...friends].filter((p) => p.face).map((p) => [p.id, p.face])) };
   await api(me, 'POST', '/v1/browsers', { id: b.id, box: await K.seal({ box, ...b }), parts: Object.fromEntries([me, ...friends].map((p) => [p.fp, [p.sid]])) });
 }
 /** The link that Pantheon would show, for one more browser of this player. opened: { pub, number } once it is; letIn: the yes. */

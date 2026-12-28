@@ -22,9 +22,13 @@ export function when(ms, now = Date.now()) {
 }
 // A time that stays right while the page is open: posts.js writes it anew every minute.
 const clock = (ms) => h('time', { 'data-at': ms, datetime: new Date(ms).toISOString() }, when(ms));
-// The round letter beside a name: the same letter and color as in the app when no profile picture is known.
-function face(id, name, small) {
-  const el = h('span', { class: small ? 'face s' : 'face', 'aria-hidden': 'true' }, PantheonProfile.letter(name));
+// The round picture beside a name: the small copy that the player's own Pantheon put into this browser's sealed box, else the
+// same letter and color as in the app. The page asks nobody for a picture. faces: { player: WebP in base64 }.
+const PICTURE = /^[A-Za-z0-9+/]{1,12000}={0,2}$/;
+function face(id, name, small, faces) {
+  const cls = small ? 'face s' : 'face', data = faces && Object.hasOwn(faces, id) ? faces[id] : '';
+  if (typeof data === 'string' && PICTURE.test(data)) return h('span', { class: cls, 'aria-hidden': 'true' }, h('img', { src: `data:image/webp;base64,${data}`, alt: '' }));
+  const el = h('span', { class: cls, 'aria-hidden': 'true' }, PantheonProfile.letter(name));
   el.style.background = `hsl(${PantheonProfile.hue(id)} 45% 38%)`;
   return el;
 }
@@ -64,7 +68,7 @@ export const needsNames = (list) => list.some((x) => x.post.card && (x.post.card
 
 // ---- posts ----
 const LAST = 3;   // comments shown before "Show all"
-// x: one of PantheonPosts.timeline()'s entries. s: { me, names, open (the posts whose comments are all shown), hidden (keys) }.
+// x: one of PantheonPosts.timeline()'s entries. s: { me, names, open (the posts whose comments are all shown), hidden (keys), faces }.
 function post(x, s, on) {
   const p = x.post, T = PantheonThreads, name = x.mine ? 'You' : x.name;
   const about = [PantheonPosts.tagLabel(p.tag), p.edited ? 'edited' : '', p.auto ? 'posted by Pantheon' : ''].filter(Boolean).map((t) => ` \u00b7 ${t}`);
@@ -74,26 +78,28 @@ function post(x, s, on) {
   // A comment can come from a friend of the friend, under any name: then it says so, with that player's code, as the app does.
   const other = (c) => (c.from === s.me.id || s.known.has(c.from) ? null : h('span', { class: 'dim small' }, ' Not your friend, ', h('span', { 'data-code-of': c.from }), ' \u00b7 '));
   return h('li', { class: 'card stack', 'data-post': p.id },
-    h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
+    h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name, false, s.faces), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
     p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s.names),
     counts.length ? h('p', { class: 'counts', 'aria-label': 'Reactions' }, counts) : null,
     all.length ? h('div', { class: 'thread stack' },
       all.length > shown.length ? h('button', { type: 'button', onclick: () => on.open(p.id) }, `Show all ${all.length} comments`) : null,
-      h('ul', { 'aria-label': 'Comments' }, shown.map((c) => h('li', { class: 'comment' }, face(c.from, c.from === s.me.id ? s.me.name || 'You' : by(c), true),
-        h('div', {}, h('b', {}, by(c)), ' ', other(c), h('span', { class: 'dim small' }, clock(c.at)), h('p', { class: 'words' }, c.text)))))) : null);
+      h('ul', { 'aria-label': 'Comments' }, shown.map((c) => h('li', { class: 'comment' }, face(c.from, c.from === s.me.id ? s.me.name || 'You' : by(c), true, s.faces),
+        h('div', { class: 'bubble' }, h('b', {}, by(c)), ' ', other(c), h('span', { class: 'dim small' }, clock(c.at)), h('p', { class: 'words' }, c.text)))))) : null);
 }
 
 // The page once signed in. s, beside what post() takes: { list, show, waiting (names of friends whose newest posts this
 // browser has no key for), tab, tabs }.
 export function feed(s, on) {
-  const views = [['all', 'Everything'], ['mine', 'My posts'], ...PantheonPosts.TAGS.map((t) => [t.id, t.label])];
   const none = { all: 'Nothing here yet. When a friend posts in Pantheon, it shows here at once.', mine: 'You have not posted anything yet.' }[s.show] || 'No posts about this yet.';
   return [h('div', { class: 'stack' }, tabs(s, on),
-    h('div', { class: 'chips', role: 'group', 'aria-label': 'What to show' }, views.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(s.show === id), 'data-show': id, onclick: () => on.show(id) }, label))),
+    h('div', { class: 'filter' }, views([['all', 'Everything'], ['mine', 'My posts']], s.show, on.show), topics(PantheonPosts.tagLabel(s.show) ? s.show : '', (t) => on.show(t || 'all'))),
     s.waiting.length ? h('p', { class: 'note', role: 'status' }, `New posts from ${s.waiting.join(', ')} can't be opened here yet. Start Pantheon on your PC once, and they show here.`) : null,
     s.list.length ? h('ul', { class: 'stack' }, s.list.map((x) => post(x, s, on))) : h('p', { class: 'card empty dim' }, none)),
   side(s)];
 }
+// What to show: whose posts, and one topic. The same row as in Pantheon's own feed.
+const views = (list, now, go) => h('div', { class: 'views', role: 'group', 'aria-label': 'What to show' }, list.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(now === id), 'data-show': id, onclick: () => go(id) }, label)));
+const topics = (now, go) => h('select', { 'aria-label': 'Show one topic', 'data-topic': 'all', onchange: (e) => go(e.target.value) }, h('option', { value: '' }, 'Any topic'), PantheonPosts.TAGS.map((t) => h('option', { value: t.id, selected: t.id === now }, t.label)));
 const tabs = (s, on) => (s.tabs ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Whose posts' }, s.tabs.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(s.tab === id), 'data-tab': id, onclick: () => on.tab(id) }, label))) : h('h2', {}, 'Your friends\' posts'));
 const side = (s) => h('aside', { class: 'side card stack' }, h('h2', {}, 'This browser'),
     h('p', {}, 'Signed in as ', h('b', {}, s.me.name || 'you'), '.'),
@@ -106,16 +112,16 @@ const side = (s) => h('aside', { class: 'side card stack' }, h('h2', {}, 'This b
 function open(p, s, on) {
   const tag = PantheonPosts.tagLabel(p.tag), name = p.mine ? 'You' : s.known.get(p.key) || p.name || 'A player';
   return h('li', { class: 'card stack', 'data-post': p.id },
-    h('div', { class: 'head' }, face(p.key, p.name || name), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, p.mine ? null : [s.known.has(p.key) ? 'Your friend, ' : '', h('span', { 'data-code-of': p.key }), ' \u00b7 '], clock(p.t), tag ? ` \u00b7 ${tag}` : ''))),
+    h('div', { class: 'head' }, face(p.key, p.name || name, false, s.faces), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, p.mine ? null : [s.known.has(p.key) ? 'Your friend, ' : '', h('span', { 'data-code-of': p.key }), ' \u00b7 '], clock(p.t), tag ? ` \u00b7 ${tag}` : ''))),
     h('p', { class: 'words' }, p.text),
     p.mine ? h('p', { class: 'dim small' }, 'You can delete it in Pantheon.') : h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Report this post by ${name}`, onclick: () => on.report(p) }, 'Report'), h('button', { type: 'button', class: 'quiet', 'aria-label': `Hide ${name}`, onclick: () => on.hide(p) }, 'Hide this player')));
 }
 // s.pub: { list, next, fresh (there are newer ones), busy, said, hides, tag }.
 export function publicFeed(s, on) {
-  const p = s.pub, list = p.list && p.list.filter((x) => !s.hidden.has(x.key)), tags = [['', 'Everything'], ...PantheonPosts.TAGS.map((t) => [t.id, t.label])];
+  const p = s.pub, list = p.list && p.list.filter((x) => !s.hidden.has(x.key));
   return [h('div', { class: 'stack' }, tabs(s, on),
     h('p', { class: 'dim' }, 'From players you may not know. A name can be anyone\'s; the code beside it can\'t. Never share your password or meet a trade outside Warframe.'),
-    h('div', { class: 'chips', role: 'group', 'aria-label': 'What to show' }, tags.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(p.tag === id), 'data-show': id || 'all', onclick: () => on.tag(id) }, label))),
+    h('div', { class: 'filter' }, topics(p.tag, on.tag)),
     p.said ? h('p', { class: 'note', role: 'status' }, p.said) : null,
     p.fresh ? h('button', { type: 'button', class: 'new', onclick: on.fresh }, 'Show new posts') : null,
     list ? (list.length ? h('ul', { class: 'stack' }, list.map((x) => open(x, s, on))) : h('p', { class: 'card empty dim' }, 'No public posts here yet. Write one in Pantheon: Mitra, then the Feed tab.')) : h('p', { class: 'card empty dim' }, s.live ? 'Loading...' : 'They show as soon as this page is connected.'),
