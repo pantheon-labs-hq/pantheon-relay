@@ -6,7 +6,9 @@ import { route } from '../src/router';
 import { b64u, randomBytes, utf8 } from '../src/bytes';
 import { setGithubKeys } from '../src/github';
 // @ts-expect-error (plain JavaScript, as the browser gets it)
-import { across, close, crossed, cut, lay, mark, moved, open, rooms, SAME, shapeOf } from '../web/mod/shape.js';
+import { across, close, crossed, cut, lay, looksLike, mark, moved, open, rooms, SAME, shapeOf } from '../web/mod/shape.js';
+// @ts-expect-error
+import { isSaid, openTag, say, seen, tagMission, tagName } from '../web/mod/tags.js';
 // @ts-expect-error
 import { roomName } from '../web/mod/words.js';
 import { admin, call, E, j, T0 } from './helpers';
@@ -149,6 +151,33 @@ describe('a tile\'s lines on the page', () => {
     expect(a.doors.map((d: number[]) => [d[0], d[1], d[3]])).toEqual([[0, 30, 12], [105, 30, 14]]);
     expect(b.doors.map((d: number[]) => [d[0], d[1], d[3]])).toEqual([[190, 30, 12], [105, 30, 14]]);
     expect((cut(joined(), [105, 20], [105, 40], false) as { halves: O[] }).halves.map(h => h.doors.length)).toEqual([1, 1]);
+  });
+  it('cut in two, a tag goes with its place, and one without a place stays on both', () => {
+    const g = openTag({ kind: 'mission-start-console', by: 'yes' }), t = { ...joined(), tags: [g, { ...g, kind: 'extraction', at: [150, 30] }] }, { halves } = cut(t, [105, 20], [105, 40], true) as { halves: O[] };
+    expect(halves.map(x => x.tags.map((y: O) => y.kind).join()).sort()).toEqual(['mission-start-console', 'mission-start-console,extraction']);
+    expect((open(close(t as never)) as O).tags).toEqual(t.tags);
+  });
+  it('a decision carries only the tags the owner said something of, and nothing empty', () => {
+    const learned = { kind: 'dig-site', mission: 'MT_EXCAVATE', n: 2, of: 5, at: [20, 30] }, t = open(tile({ tags: [learned, learned, { kind: 'extraction', by: 'yes' }] }) as never) as O;
+    t.tags[1].by = 'no';
+    expect((close(t as never) as O).tags).toEqual([{ ...learned, by: 'no' }, { kind: 'extraction', by: 'yes' }]);
+    expect(close(open(tile({ tags: [learned] }) as never))).not.toHaveProperty('tags');
+  });
+  it('a tile is one shape at most, may be a spawn or extraction besides, and its halves have no shape', () => {
+    const tags = [openTag({ kind: 'extraction', n: 1, of: 2 })];
+    for (const k of ['big-room', 'extraction', 'hallway', 'start']) say(tags, k);
+    expect(tags.map((t: O) => t.kind + ':' + t.by).sort()).toEqual(['extraction:yes', 'hallway:yes', 'start:yes']);
+    expect((cut({ ...joined(), tags }, [105, 20], [105, 40], true) as { halves: O[] }).halves.map(x => x.tags.length)).toEqual([2, 2]);
+    for (const k of ['extraction', 'hallway', 'start']) say(tags, k);
+    expect([tags.map((t: O) => t.kind + ':' + t.by), isSaid(tags, 'extraction')]).toEqual([['extraction:'], false]);
+  });
+  it('tells a tile\'s shape by its lines, as Pantheon does', () => {
+    const at = (o: number[], doors: number) => looksLike(open(tile({ outline: o, doors: Array(doors).fill([0, 0, 0, 12, 1]) }) as never));
+    expect([at([0, 0, 120, 0, 0, 20, -120, 0], 2), at([0, 0, 60, 0, 0, 60, -60, 0], 2), at([0, 0, 36, 0, 0, 34, -36, 0], 2), at([0, 0, 36, 0, 0, 34, -36, 0], 1)]).toEqual(['hallway', 'big-room', 'small-connector', 'little-room']);
+  });
+  it('says how sure a tag is, and shows a word it doesn\'t know as it is', () => {
+    expect([[0, 0], [1, 1], [3, 3], [2, 2]].map(([n, of]) => seen({ n, of }))).toEqual(['', 'seen once', 'always here (3 of 3)', 'possible spot (2 of 2)']);
+    expect([tagName({ kind: 'spy-vault', label: 'A' }), tagName({ kind: 'constructor' }), tagMission({ mission: 'MT_INTEL' }), tagMission({ mission: 'MT_NEW' }), tagMission({ mission: '' })]).toEqual(['Spy vault A', 'constructor', 'Spy', 'MT_NEW', 'Any mission']);
   });
   it('is not cut by a line that stops short, or runs outside', () => {
     expect(cut(joined(), [50, -5], [50, 15], true)).toHaveProperty('why');

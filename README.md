@@ -281,7 +281,7 @@ admin. `POST /v1/mod/stats` reads the counts of 7 days: about 10 rows for each p
 
 **Map tiles.** Map tiles > Look at the tiles shows a tileset's rooms as players' Pantheons sent them, the versions of one room
 together. The owner says that a tile is right, corrects it (cut it in two, move its edge, add or take away doors and walls),
-or marks it as a wrong piece. That is a draft (`tile_reviews`, `POST /v1/mod/reviews`) until "Send", which asks for the
+adds tags for what the room is for (extraction, a Spy vault; `web/mod/tags.js`), or marks it as a wrong piece. That is a draft (`tile_reviews`, `POST /v1/mod/reviews`) until "Send", which asks for the
 passkey for exactly the decisions listed. The weekly workflow of the Pantheon repository then takes a right tile without
 waiting for three networks to agree, and never a wrong piece. A decision outlives the player's tile it began with; it
 doesn't say whose that was. The page finds the versions of one room by their outlines (`web/mod/shape.js`), only to show them
