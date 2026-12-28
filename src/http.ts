@@ -49,8 +49,9 @@ export function parseJson(bytes: Uint8Array): Record<string, unknown> {
 
 // ---- pages on an address of their own (the moderation page, the posts page) ----
 // Sent with everything from such an address. A page may run only its own script and style and talk only to itself.
-export const pageHeaders = (origin: string, passkeys = false): Record<string, string> => ({
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' " + origin.replace(/^http/, 'ws')
+// pictures: the one folder elsewhere that a page may load pictures from, if any.
+export const pageHeaders = (origin: string, { passkeys = false, pictures = '' } = {}): Record<string, string> => ({
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:" + (pictures && ' ' + pictures) + "; font-src 'self'; connect-src 'self' " + origin.replace(/^http/, 'ws')
     + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'",
   'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
   'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin', 'strict-transport-security': 'max-age=31536000',

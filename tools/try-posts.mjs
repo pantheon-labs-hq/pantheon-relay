@@ -64,6 +64,11 @@ export async function link(me, friends, hide) {
 }
 export const stop = () => mf.dispose();
 
+const up = (...ids) => ids.map((id) => [id, 5]);
+const LOADOUT = { k: 'loadout', name: 'Example set', focus: 'Zenurik', slots: {
+  frame: { i: '/Lotus/Powersuits/AntiMatter/NovaPrime', n: 'Nova Prime', m: up('Mods/Warframe/AvatarHealthMaxMod', 'Mods/Warframe/AvatarAbilityStrengthMod', 'Mods/Warframe/AvatarAbilityRangeMod'), r: up('CosmeticEnhancers/Utility/GolemArcaneRadialEnergyOnEnergyPickup') },
+  primary: { i: '/Lotus/Weapons/Tenno/Bows/PrimeHuntingBow', n: 'Paris Prime', m: up('Mods/Rifle/WeaponDamageAmountMod', 'Mods/Rifle/WeaponCritChanceMod') } } };
+
 /** Example players with a few posts: { me, friends, sol } (sol: whom me has muted). */
 export async function example() {
   const [me, mara, tilo, ines, sol] = [await player('ExampleRook'), await player('ExampleMara'), await player('ExampleTilo'), await player('ExampleInes'), await player('ExampleSol')];
@@ -71,6 +76,8 @@ export async function example() {
   await post(ines, 'Example: running Steel Path Mirror Defense tonight around 9. Bring something that hits fast.', 'other', { ago: 1500 });
   await post(tilo, 'Example: rolled this after 14 tries. Keeping it.', 'riven', { ago: 52, reacts: { gg: 5 }, card: { k: 'riven', type: '', name: 'Rubico Crita-visican', rank: 8, mr: 12, rerolls: 14, stats: [{ text: '+172% Critical Damage' }, { text: '+98% Multishot' }, { text: '-41% Zoom', curse: true }] } });
   await post(mara, 'Example: this one is stable at level cap now. Swap Hellfire if you run it with a fire frame.', 'build', { ago: 4, reacts: { fire: 3 }, comments: [[tilo, 'Does it still melt acolytes?', 3], [sol, 'Words from a muted player.', 2.5], [me, 'Trying it tonight.', 2]] });
+  await post(tilo, 'Example: my set for Steel Path Survival.', 'build', { ago: 30, card: LOADOUT });
+  await post(ines, 'Example: spare parts, take what you need.', 'trade', { ago: 90, card: { k: 'trade', want: [{ i: '/Lotus/Upgrades/Mods/Warframe/AvatarAbilityStrengthMod', t: 'Intensify', n: 1 }], have: [{ i: '/Lotus/Powersuits/AntiMatter/NovaPrime', t: 'Nova Prime', n: 1, g: 1 }] } });
   await post(me, 'Example: finally Mastery Rank 30.', 'other', { ago: 200, reacts: { nice: 2 } });
   for (const p of [me, mara, tilo, ines]) await send(p);
   const [pia, quinn] = [await player('ExamplePia'), await player('ExampleQuinn')];
