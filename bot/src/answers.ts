@@ -62,7 +62,7 @@ If you want to help keep it going, you can leave a tip on [Ko-fi](https://ko-fi.
 Nobody here can promise what Digital Extremes decides: Pantheon is not affiliated with or endorsed by them. If you want to use less of it, the log reading, the screen reading and the alerts over the game each have a switch.`, SECURITY),
   a('update', 'How to update Pantheon; automatic updates; keeping builds and settings when updating',
     'How do I update Pantheon?', 'new version, upgrade, auto update, automatic updates, look for updates, latest version install, update fails, keep my settings when updating, patch pantheon, update to the new version, update it',
-    `Open **Settings > Update** and press **Look for updates now**, then **Update to ...**. Pantheon also looks by itself every 6 hours. **Install updates by themselves** is off at first.
+    `From 0.1.97 on, Pantheon does it by itself: it looks every hour and installs a new version once Warframe is closed or you are between missions. To do it at once, open **Settings > Update** and press **Update to ...**. On an older version, start the update there once.
 By hand: close Pantheon and unpack the [newest version](${SITE}/download) in place of the old folder.
 Your settings, builds and account data are kept either way.`, SETTINGS),
   a('version', 'Which Pantheon version is newest, which one I have, and what changed in it',
@@ -113,7 +113,7 @@ If it happens again, use **/report**. Say what you did, what you saw and which v
 - **Heimdall**: **Read the game's screen**, **Alerts over the game** and **Movement trail on the map**, if you don't use them
 - **Settings > Window**: running in the background
 - **Settings**: set **Background motion** to **Reduced**, or pick the **Quiet** theme
-- **Local AI**: **Free the memory** takes its model off your graphics card
+- **Settings > Cephalon Metis**: **Free the memory** takes its model off your graphics card
 If it stays slow, send a **/report** with your PC's memory and what you were doing.`, SETTINGS),
   a('settingslost', 'Settings were reset, or could not be read or saved',
     '"Your settings file could not be read" or "could not be saved"', 'settings reset, lost my settings, settings gone, settings file corrupted, settings not saving, default settings, site browser settings file',
@@ -367,8 +367,8 @@ If you take someone off a part, they keep what they already had but get nothing 
   // Extras
   a('ai', 'The optional assistant inside Pantheon (Cephalon Metis, local AI, Ollama): switching it on, whether it uses ChatGPT',
     'What is the Cephalon, and does Pantheon use AI?', 'cephalon metis, local ai, ollama, artificial intelligence, chatbot, assistant, llm, model download, gpt',
-    `**Cephalon Metis** is an optional assistant, off at first. It answers questions about your account and the game from Pantheon's own data, with an AI that runs on your PC in the free program Ollama. Nothing you ask it is sent anywhere.
-Set it up in **Settings > Local AI**. It can be wrong: **What Pantheon looked up** shows what it was given.`, guide('cephalon-metis-local-ai')),
+    `**Cephalon Metis** answers questions about your account and the game from Pantheon's own data. Basic questions work at once, without an AI. For questions in any wording you can add an AI that runs on your PC in the free program Ollama, in **Settings > Cephalon Metis**. Nothing you ask it is sent anywhere.
+The AI can be wrong: **What Pantheon looked up** shows what it was given.`, guide('cephalon-metis')),
   a('news', "Warframe's own patch notes and news, buffs and nerfs",
     'Where are the patch notes and Warframe news?', 'huginn, warframe news, update notes, hotfix, devstream, announcements, forum, dev workshop, buffs nerfs, number changes',
     `**Huginn** lists Digital Extremes' update notes, workshops and announcements. Open a release to see it by item, with what was buffed or nerfed. **For you** shows what touches your own gear.`, guide('huginn-des-news-and-patch-notes')),

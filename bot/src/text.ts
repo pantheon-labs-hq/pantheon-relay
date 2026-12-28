@@ -12,7 +12,7 @@ export const HELP: Record<string, { name: string, text: string, button?: [label:
 2. Right-click the zip, choose **Properties**, tick **Unblock** if it is there, then **OK**.
 3. Right-click the zip, **Extract All...**, and pick a folder you will keep.
 4. In it, double-click **Start-Pantheon.cmd**. If Windows SmartScreen asks, choose **More info**, then **Run anyway**. Windows asks because Pantheon is plain scripts, not a signed program.` },
-  update: { name: 'Updating Pantheon', button: DOWNLOAD, text: `Pantheon looks for a new version every 6 hours. To look at once, open **Settings > Update** and press **Look for updates now**. Your settings, builds and account data are kept.
+  update: { name: 'Updating Pantheon', button: DOWNLOAD, text: `Pantheon looks for a new version every hour and installs it by itself, outside your missions. To look at once, open **Settings > Update** and press **Look for updates now**. Your settings, builds and account data are kept.
 You can also close Pantheon and unpack the [newest version](${SITE}/download) yourself.` },
   data: { name: 'What Pantheon stores and sends', text: `Your account, builds and missions are kept on your PC. Pantheon never clicks, types or reads the game's memory.
 [Security and privacy](${REPO}/blob/master/docs/security.md) lists every request it makes and when. The [privacy notice](https://relay.pantheon-labs-hq.com/privacy) covers Pantheon's own server and this bot.` },
