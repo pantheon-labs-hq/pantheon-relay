@@ -58,22 +58,32 @@ function icon(s, id, cls = '') {
   box.append(img);
   return box;
 }
+// A map replay, as Pantheon draws and plays it (engine/replay-card-view.js): lines and times, no picture. A post keeps the same
+// element when the page is drawn anew, so one that plays goes on.
+const replays = new Map();
+function replay(card, post) {
+  const key = `${post} ${PantheonCards.size(card)}`, view = replays.get(key) || window.replayCardView(card);
+  replays.delete(key); replays.set(key, view);
+  if (replays.size > 6) replays.delete(replays.keys().next().value);
+  return view;
+}
 const SLOT = { frame: 'Warframe', primary: 'Primary', secondary: 'Secondary', melee: 'Melee', companion: 'Companion', companionWeapon: 'Companion weapon', exalted: 'Exalted', exalted2: 'Exalted', exalted3: 'Exalted' };
 const goods = (s, title, list, mine) => (list.length ? h('div', {}, h('h3', {}, title), h('ul', {}, list.map((x) => h('li', { class: 'tag pic' }, icon(s, x.i), h('span', {}, x.n > 1 ? `${x.n} x ` : '', x.t, x.r ? ` (rank ${x.r})` : '', mine && x.g ? ' - to give away' : ''))))) : null);
-function thing(card, s) {
+function thing(card, s, post) {
   if (!card) return null;
   const C = PantheonCards, names = s.names, box = (what, ...kids) => h('div', { class: 'thing' }, h('p', { class: 'dim small' }, what), ...kids);
   if (card.k === 'riven') {
     const facts = [card.mr ? `Mastery Rank ${card.mr}` : '', `rank ${card.rank}`, card.rerolls ? some(card.rerolls, 'roll') : 'never rolled'].filter(Boolean).join(', ');
     return box('Riven', h('h3', { class: 'named' }, card.type ? icon(s, card.type, 'm') : null, card.name), h('ul', {}, card.stats.map((x) => h('li', { class: x.curse ? 'tag curse' : 'tag' }, x.text, x.curse ? ' (curse)' : ''))), h('p', { class: 'dim small' }, facts));
   }
+  if (card.k === 'replay') return box('Map replay', replay(card, post));
   if (card.k === 'item') return box('Item', h('h3', { class: 'named' }, icon(s, card.id, 'l'), card.name));
   if (card.k === 'alert') return box('Alert', h('h3', {}, card.text), card.to ? h('p', { class: 'dim small' }, (card.to > Date.now() ? 'Until ' : 'Ended ') + new Date(card.to).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : null);
   if (card.k === 'trade') return h('div', { class: 'thing' }, h('p', { class: 'dim small' }, 'Trade'), h('div', { class: card.want.length && card.have.length ? 'two' : '' }, goods(s, 'Wants', card.want), goods(s, 'Has', card.have, true)));
   if (card.k === 'loadout') {
     const l = C.loadout(card);
     return l && box('Loadout', h('h3', {}, l.name || 'Loadout', l.focus ? h('span', { class: 'dim' }, ` - ${l.focus}`) : null),
-      l.slots.map((x) => h('details', {}, h('summary', {}, icon(s, x.item, 'm'), h('span', {}, h('span', { class: 'dim' }, `${SLOT[x.slot] || 'Also'}: `), nameOf(names, x.item) || x.name || 'an item', x.mods.length ? h('span', { class: 'dim' }, `, ${some(x.mods.length, 'mod or Arcane', 'mods and Arcanes')}`) : null)), mods(s, x.mods))),
+      l.slots.map((x) => h('details', {}, h('summary', {}, icon(s, x.item, 'm'), h('span', {}, h('span', { class: 'dim' }, `${SLOT[x.slot] || 'Also'}: `), nameOf(names, x.item) || x.name || 'an item', x.mods.length ? h('span', { class: 'dim' }, `, ${some(x.mods.length, 'mod or Arcane', 'mods and Arcanes')}`) : null), x.mods.length ? h('span', { class: 'strip' }, x.mods.map((m) => icon(s, m.id, 's'))) : null), mods(s, x.mods))),
       l.less ? h('p', { class: 'dim small' }, `${some(l.less, 'exalted item')} did not fit into the post.`) : null);
   }
   const b = C.build(card);
@@ -100,7 +110,7 @@ function post(x, s, on) {
   const other = (c) => (c.from === s.me.id || s.known.has(c.from) ? null : h('span', { class: 'dim small' }, ' Not your friend, ', h('span', { 'data-code-of': c.from }), ' \u00b7 '));
   return h('li', { class: 'card stack', 'data-post': p.id },
     h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name, false, s.faces), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
-    p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s),
+    p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s, p.id),
     counts.length ? h('p', { class: 'counts', 'aria-label': 'Reactions' }, counts) : null,
     all.length ? h('div', { class: 'thread stack' },
       all.length > shown.length ? h('button', { type: 'button', onclick: () => on.open(p.id) }, `Show all ${all.length} comments`) : null,

@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 
 for (const f of ['codes', 'envelope', 'crypto', 'browser', 'profile', 'milestones', 'posts', 'cards', 'threads']) { if (f === 'profile') await import('../web/posts/engine/share.js'); await import(`../web/posts/engine/social-${f}.js`); }
+for (const f of ['trail-map', 'replay-card']) await import(`../web/posts/engine/${f}.js`);
 const { PantheonSocialCrypto: X, PantheonPosts: P, PantheonBrowserKeys: K } = globalThis;
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), PORT = Number(process.env.PORT ?? 8792), ORIGIN = `http://localhost:${PORT}`;
 const { outputFiles } = await build({ entryPoints: [here('../src/index.ts')], bundle: true, format: 'esm', write: false, external: ['cloudflare:workers'] });
@@ -69,6 +70,16 @@ const LOADOUT = { k: 'loadout', name: 'Example set', focus: 'Zenurik', slots: {
   frame: { i: '/Lotus/Powersuits/AntiMatter/NovaPrime', n: 'Nova Prime', m: up('Mods/Warframe/AvatarHealthMaxMod', 'Mods/Warframe/AvatarAbilityStrengthMod', 'Mods/Warframe/AvatarAbilityRangeMod'), r: up('CosmeticEnhancers/Utility/GolemArcaneRadialEnergyOnEnergyPickup') },
   primary: { i: '/Lotus/Weapons/Tenno/Bows/PrimeHuntingBow', n: 'Paris Prime', m: up('Mods/Rifle/WeaponDamageAmountMod', 'Mods/Rifle/WeaponCritChanceMod') } } };
 
+// A made-up mission's map with a walk through its rooms, as Pantheon makes it from a kept map.
+const ROOMS = [[60, 340, 300, 200], [360, 400, 160, 80], [520, 240, 360, 340], [880, 380, 180, 90], [1060, 260, 280, 320]];
+function replay() {
+  const W = 1400, H = 800, data = new Uint8ClampedArray(4 * W * H).fill(10), START = Date.now() - 40 * MIN, q = [], t = [];
+  for (const [x, y, w, h] of ROOMS) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { const edge = i < x + 5 || i >= x + w - 5 || j < y + 5 || j >= y + h - 5, door = edge && Math.abs(j - 430) < 28; data.set(edge && !door ? [150, 180, 210, 255] : [31, 44, 62, 255], 4 * (j * W + i)); }
+  for (let i = 0; i <= 600; i++) { q.push(100 + i * 2, 430 + (i > 210 && i < 380 ? 110 * Math.sin((i - 210) / 17) : 12 * Math.sin(i / 9))); t.push(i); }
+  const path = globalThis.PantheonTrailMap.parse({ w: W, h: H, line: 3, dot: 6, panels: [{ x: 0, y: 0, w: W, h: H, pageMs: START, pieces: [q], times: [t], left: [t], start: [100, 430], end: [1300, 430], doors: [[360, 430, 90, 56, 2], [520, 430, 90, 56, 2], [880, 430, 90, 56, 2], [1060, 430, 90, 56, 1]] }] });
+  return globalThis.PantheonReplayCard.make({ startedAt: START, name: 'Example node', events: [{ at: START + 3e5, kind: 'reward', text: 'Reward' }, { at: START + 42e4, kind: 'down', who: 'you', text: 'You are down' }] }, path, { data, width: W, height: H }, { name: 'Example node, Example planet', type: 'Survival' });
+}
+
 /** Example players with a few posts: { me, friends, sol } (sol: whom me has muted). */
 export async function example() {
   const [me, mara, tilo, ines, sol] = [await player('ExampleRook'), await player('ExampleMara'), await player('ExampleTilo'), await player('ExampleInes'), await player('ExampleSol')];
@@ -77,6 +88,7 @@ export async function example() {
   await post(tilo, 'Example: rolled this after 14 tries. Keeping it.', 'riven', { ago: 52, reacts: { gg: 5 }, card: { k: 'riven', type: '', name: 'Rubico Crita-visican', rank: 8, mr: 12, rerolls: 14, stats: [{ text: '+172% Critical Damage' }, { text: '+98% Multishot' }, { text: '-41% Zoom', curse: true }] } });
   await post(mara, 'Example: this one is stable at level cap now. Swap Hellfire if you run it with a fire frame.', 'build', { ago: 4, reacts: { fire: 3 }, comments: [[tilo, 'Does it still melt acolytes?', 3], [sol, 'Words from a muted player.', 2.5], [me, 'Trying it tonight.', 2]] });
   await post(tilo, 'Example: my set for Steel Path Survival.', 'build', { ago: 30, card: LOADOUT });
+  await post(mara, 'Example: went down right at the end, of course.', 'mission', { ago: 12, card: replay() });
   await post(ines, 'Example: spare parts, take what you need.', 'trade', { ago: 90, card: { k: 'trade', want: [{ i: '/Lotus/Upgrades/Mods/Warframe/AvatarAbilityStrengthMod', t: 'Intensify', n: 1 }], have: [{ i: '/Lotus/Powersuits/AntiMatter/NovaPrime', t: 'Nova Prime', n: 1, g: 1 }] } });
   await post(me, 'Example: finally Mastery Rank 30.', 'other', { ago: 200, reacts: { nice: 2 } });
   for (const p of [me, mara, tilo, ines]) await send(p);
