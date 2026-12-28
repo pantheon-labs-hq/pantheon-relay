@@ -42,7 +42,7 @@ async function ask(step, body = {}) {
 let key = null, box = null, me = '';
 let feeds = new Map();         // whose feed (fingerprint) -> { etag, parts: [a posts part], locked: a newer part this browser has no key for }
 const opened = new Map();      // a part's hash -> what was in it
-const s = { me: {}, names: null, open: new Set(), hidden: new Set(), known: new Map(), list: [], show: 'all', waiting: [], tab: 'friends', tabs: null, pub: null, live: false };
+const s = { me: {}, names: null, faces: {}, open: new Set(), hidden: new Set(), known: new Map(), list: [], show: 'all', waiting: [], tab: 'friends', tabs: null, pub: null, live: false };
 const TABS = [['friends', 'Friends'], ['public', 'Public']], noPub = () => ({ list: null, next: null, fresh: false, busy: false, said: '', hides: 0, tag: '' });
 s.pub = noPub();
 
@@ -52,7 +52,7 @@ async function readBox() {
   try { b = await K.open({ text: o.box, id: o.id, ...key }); } catch { throw new Refused(401, { error: 'box' }); }
   if (b.v !== 1 || !Array.isArray(b.friends)) throw new Refused(401, { error: 'box' });
   s.tabs = o.public ? TABS : null; if (!s.tabs) { s.tab = 'friends'; s.pub = noPub(); }
-  box = b; me = o.fp; s.me = b.me; s.hidden = new Set(b.hide); s.known = new Map([...b.friends, ...(b.others || [])].map((f) => [f.id, f.name]));
+  box = b; me = o.fp; s.me = b.me; s.faces = b.faces && typeof b.faces === 'object' ? b.faces : {}; s.hidden = new Set(b.hide); s.known = new Map([...b.friends, ...(b.others || [])].map((f) => [f.id, f.name]));
   feeds = new Map(); opened.clear();   // the keys may be others: everything is opened anew
 }
 // Whose posts these are, with the keys held for each of their lists: { id, scopes: { list: keys } }.
@@ -179,7 +179,7 @@ function draw() {
   s.list = P.timeline({ mine: P.join(feeds.get(me)?.parts || [], Date.now()), friends, show: s.show });
   // The place on the page stays: the first post in view keeps its height, and what had the keyboard or was open still is.
   const page = $('page'), at = [...page.querySelectorAll('[data-post]')].find((x) => x.getBoundingClientRect().bottom > 80), top = at && at.getBoundingClientRect().top, id = at && at.dataset.post;
-  const has = page.contains(document.activeElement) ? document.activeElement.dataset : {}, focus = has.show ? `[data-show="${has.show}"]` : has.tab ? `[data-tab="${has.tab}"]` : '', details = (root) => [...root.querySelectorAll('[data-post]')].flatMap((x) => [...x.querySelectorAll('details')].map((d, i) => [`${x.dataset.post} ${i}`, d]));
+  const has = page.contains(document.activeElement) ? document.activeElement.dataset : {}, focus = has.show ? `[data-show="${has.show}"]` : has.topic ? '[data-topic]' : has.tab ? `[data-tab="${has.tab}"]` : '', details = (root) => [...root.querySelectorAll('[data-post]')].flatMap((x) => [...x.querySelectorAll('details')].map((d, i) => [`${x.dataset.post} ${i}`, d]));
   const wide = new Set(details(page).filter((x) => x[1].open).map((x) => x[0]));
   page.className = '';
   page.replaceChildren(...(s.tab === 'public' ? publicFeed : feed)(s, on));

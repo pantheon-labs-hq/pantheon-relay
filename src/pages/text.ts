@@ -13,13 +13,14 @@
 // version 17 map tiles merged once a week on GitHub and fetched by every Pantheon, not only with a new version, and the sound
 // Pantheon listens to, which never leaves the PC (only the privacy notice),
 // version 18 map tiles the maintainer checks and corrects, one player's tile being enough then (only the privacy notice),
-// version 19 map tiles sent without a switch, in Europe after a yes (only the privacy notice).
+// version 19 map tiles sent without a switch, in Europe after a yes (only the privacy notice),
+// version 20 profile pictures on the posts page (only the privacy notice; a draft until the owner approves it).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 19;
+export const TERMS_VERSION = 20;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -252,8 +253,9 @@ you, your own, and public posts. There is no password. Pantheon makes a link tha
 and Pantheon then show the same number, and the browser gets nothing until you have said yes in Pantheon.
 
 - **What that browser gets**: your name, your identity's public key, the names and public keys of your friends,
-  the public keys of players you muted or blocked (so that their comments stay hidden), and the keys that open
-  posts and nothing else. Pantheon seals all of it to a key that the browser makes itself, so the relay can't open it.
+  small copies of your and their profile pictures, the public keys of players you muted or blocked (so that their comments
+  stay hidden), and the keys that open posts and nothing else. Pantheon seals all of it to a key that the browser makes
+  itself, so the relay can't open it.
 - **What it can do**: read posts, report a public post, and hide a player's public posts. It can't post, send, read your
   messages or change anything else.
 - **What stays in the browser**: its key, and one cookie that keeps it signed in, for 90 days at most. The page keeps no
@@ -268,7 +270,8 @@ signed in on the posts page can read it, with your in-game name and friend code,
 someone has already seen. It isn't shown to players you blocked or who blocked you. Deleting it, "Forget me" or a ban takes it off the page.
 
 **Profile picture.** Your friends get the id of the glyph you chose in Warframe, and so does a player you send a friend
-request to, unless you change that on the Sharing tab. It travels sealed.
+request to, unless you change that on the Sharing tab. It travels sealed. A friend who lets a browser read posts gives it a small copy of the
+picture, sealed as well.
 
 **Near the limit.** In its first week an identity may send fewer messages a day. When one comes near that limit, Pantheon's
 maintainer is told, and can see how much it sent by day and by hour, to tell a busy new player from a flood and to allow more.
