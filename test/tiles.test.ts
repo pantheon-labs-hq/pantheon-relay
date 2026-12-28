@@ -1,7 +1,7 @@
 // Map tiles: taken only when the privacy page is out, checked field by field, kept without anything that names a player.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { b64u, randomBytes } from '../src/bytes';
-import { expireTiles } from '../src/routes/tiles';
+import { cleanTile, expireTiles } from '../src/routes/tiles';
 import { setGithubKeys } from '../src/github';
 import { forgetLimitsCache, resetLoadCache, dayKey } from '../src/limits';
 import { admin, adminKey, call, DAYMS, E, edKey, j, T0 } from './helpers';
@@ -61,6 +61,17 @@ describe('map tiles', () => {
     expect((await send({ set: 'MadeUp' })).status).toBe(404);
     expect((await send({ set: '../x' })).status).toBe(400);
     expect((await send({ tiles: [tile({ name: 'TauFornax/ConJunctionStomach' })] })).status).toBe(200);
+  });
+  it('takes a tile\'s tags field by field, and a person\'s word only in a review', async () => {
+    const tags = [{ kind: 'vault', mission: 'MT_INTEL', label: 'A', n: 3, of: 4, at: [5, -9] }, { kind: 'extraction', n: 1, of: 1 }];
+    expect(await j(await send({ tiles: [tile({ tags: [{ ...tags[0], day: '2026-12-27', who: 'Ana' }, { ...tags[1], mission: '', label: '' }] })] }))).toEqual({ ok: true, kept: 1 });
+    expect(((await list()).samples[0].tiles as { tags: object[] }[])[0].tags).toEqual(tags);
+    for (const t of [{ kind: 'Come here' }, { kind: 'a'.repeat(33) }, { mission: 'Hydron' }, { label: 'a b' }, { n: 5 }, { n: 0 }, { at: [1, 2, 3] }, { at: [1.5, 2] }, { at: null }, { at: [40000, 0] }, { by: 'yes' }]) {
+      expect((await send({ tiles: [tile({ tags: [{ ...tags[0], ...t }] })] })).status, JSON.stringify(t)).toBe(400);
+    }
+    expect((await send({ tiles: [tile({ tags: Array(17).fill(tags[0]) })] })).status).toBe(400);
+    expect(cleanTile(tile({ tags: [{ kind: 'vault', by: 'no' }, { kind: 'boss-arena', by: 'yes', at: [1, 2] }] }), true)!.tags).toEqual([{ kind: 'vault', by: 'no' }, { kind: 'boss-arena', at: [1, 2], by: 'yes' }]);
+    expect(cleanTile(tile({ tags: [] }))).not.toHaveProperty('tags');
   });
   it('takes the game\'s own tilesets unopened and lists them then; one the owner closed stays closed, another name waits', async () => {
     await E.DB.prepare("DELETE FROM tile_sets WHERE name IN ('Lua_Orokin', 'Hollvania_Vania')").run();

@@ -19,7 +19,7 @@ import type { Ctx } from '../router';
 
 export const MAX_TILES_BODY = 256 * 1024;
 export const TILES_KEEP_MS = 180 * DAY;
-const TILES_MAX = 64, OUTLINE_MAX = 128, WALL_POINTS = 1024, DOORS_MAX = 16, SPAN = 32767, PAGE = 20;
+const TILES_MAX = 64, OUTLINE_MAX = 128, WALL_POINTS = 1024, DOORS_MAX = 16, TAGS_MAX = 16, SPAN = 32767, PAGE = 20;
 const SET = /^[A-Za-z][A-Za-z0-9_]{0,59}$/, NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}(\/[A-Za-z][A-Za-z0-9_]{0,79})?$/;
 // Taken without the owner opening them first (2026-12-27, "automatically"): the game's own places and level folders, as Pantheon
 // names them (Lua_Orokin). Any other name waits until the owner opens it, and one the owner closed stays closed.
@@ -42,9 +42,25 @@ const line = (v: unknown, lo: number, hi: number): v is number[] => {
   return true;
 };
 
-export interface Tile { ref: string, name: string, scale: number, outline: number[], walls: number[][], doors: number[][], q: number, full: number, looks: number, missions: number }
+// What happens in a room (2026-12-28): kind (a word of Pantheon's list, app/data/tile-tags.json; the relay takes any word of that
+// shape), mission (the game's code for the type, '' for any), label (vault A), n of the "of" missions of that type that showed
+// it, at (where, as a door is given), by: a person's "yes" or "no", which only a review may carry.
+export interface Tag { kind: string, mission?: string, label?: string, n?: number, of?: number, at?: [number, number], by?: string }
+function cleanTag(v: unknown, review: boolean): Tag | null {
+  const t = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, o = { kind: t.kind } as Tag;
+  if (typeof t.kind !== 'string' || !/^[a-z][a-z-]{0,31}$/.test(t.kind)) return null;
+  if (t.mission !== undefined && t.mission !== '') { if (typeof t.mission !== 'string' || !/^MT_[A-Z_]{1,40}$/.test(t.mission)) return null; o.mission = t.mission; }
+  if (t.label !== undefined && t.label !== '') { if (typeof t.label !== 'string' || !/^[A-Za-z0-9]{1,8}$/.test(t.label)) return null; o.label = t.label; }
+  const n = t.n === undefined ? 0 : t.n, of = t.of === undefined ? 0 : t.of;
+  if (!int(n, 0, 1e5) || !int(of, 0, 1e5) || n > of) return null;
+  if (of) { o.n = n; o.of = of; }
+  if (t.at !== undefined) { if (!Array.isArray(t.at) || t.at.length !== 2 || !t.at.every(x => int(x, -SPAN, SPAN))) return null; o.at = [t.at[0], t.at[1]]; }
+  if (t.by !== undefined && t.by !== '') { if (!review || (t.by !== 'yes' && t.by !== 'no')) return null; o.by = t.by; }
+  return o.by || o.n ? o : null;   // (one nobody saw and nobody said is no tag)
+}
+export interface Tile { ref: string, name: string, scale: number, outline: number[], walls: number[][], doors: number[][], q: number, full: number, looks: number, missions: number, tags?: Tag[] }
 // A tile made again from its checked fields alone, or null: a field the relay does not know is never kept.
-export function cleanTile(v: unknown): Tile | null {
+export function cleanTile(v: unknown, review = false): Tile | null {
   const t = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const walls = t.walls === undefined ? [] : t.walls, doors = t.doors === undefined ? [] : t.doors;
   if (!isB64u(t.ref, 9) || !(t.name === '' || (typeof t.name === 'string' && NAME.test(t.name))) || !line(t.outline, 3, OUTLINE_MAX)) return null;
@@ -57,7 +73,14 @@ export function cleanTile(v: unknown): Tile | null {
   // full: 1 when the PC has the whole room (its outline closed); doors may still be added to it later.
   if (!int(t.full, 0, 1)) return null;
   if (!int(t.q, 0, 100) || !int(t.looks, 1, 1e6) || !int(t.missions, 1, 1e5)) return null;
-  return { ref: t.ref, name: t.name as string, scale: t.scale, outline: t.outline, walls: walls as number[][], doors: doors as number[][], q: t.q, full: t.full, looks: t.looks, missions: t.missions };
+  const o: Tile = { ref: t.ref, name: t.name as string, scale: t.scale, outline: t.outline, walls: walls as number[][], doors: doors as number[][], q: t.q, full: t.full, looks: t.looks, missions: t.missions };
+  if (t.tags !== undefined) {
+    if (!Array.isArray(t.tags) || t.tags.length > TAGS_MAX) return null;
+    const tags = t.tags.map(x => cleanTag(x, review));
+    if (tags.includes(null)) return null;
+    if (tags.length) o.tags = tags as Tag[];
+  }
+  return o;
 }
 
 const whoOf = (set: string, tag: string) => sha256Hex(concat(utf8('PNTILE1'), lp(utf8(set)), lp(fromB64u(tag)!)));
@@ -78,7 +101,7 @@ export async function postTiles(c: Ctx) {
   if (o.v !== 1 || !isB64u(o.tag, 32) || typeof set !== 'string' || !SET.test(set) || !Array.isArray(o.tiles) || !o.tiles.length || o.tiles.length > TILES_MAX) {
     fail(400, 'bad_request', 'Send v 1, a 32-byte "tag", a "set" and 1 to ' + TILES_MAX + ' "tiles".');
   }
-  const tiles = (o.tiles as unknown[]).map(cleanTile);
+  const tiles = (o.tiles as unknown[]).map(t => cleanTile(t));
   if (tiles.includes(null) || new Set(tiles.map(t => t!.ref)).size !== tiles.length) fail(400, 'bad_tile', 'A tile is not in the right shape.');
   const db = c.env.DB, name = set as string;
   const row = await db.prepare('SELECT open FROM tile_sets WHERE name = ?').bind(name).first<{ open: number }>();
@@ -196,7 +219,7 @@ export async function saveReview(c: Ctx) {
   let draft = '';
   if (o.back !== true) {
     if (!Array.isArray(o.tiles) || o.tiles.length > PARTS) fail(400, 'bad_request', 'Send up to ' + PARTS + ' "tiles".');
-    const tiles = (o.tiles as unknown[]).map(cleanTile), was = o.was === null || o.was === undefined ? null : cleanTile(o.was);
+    const tiles = (o.tiles as unknown[]).map(t => cleanTile(t, true)), was = o.was === null || o.was === undefined ? null : cleanTile(o.was);
     if (tiles.includes(null) || (o.was && !was) || (!tiles.length && !was) || new Set(tiles.map(t => t!.ref)).size !== tiles.length) fail(400, 'bad_tile', 'A tile is not in the right shape.');
     if (tiles.some(t => across(t!.outline) < SMALLEST)) fail(400, 'small_tile', 'A tile is too small to be known again by its lines. Leave that part out.');
     draft = JSON.stringify({ tiles, was });
