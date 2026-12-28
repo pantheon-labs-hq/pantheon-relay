@@ -140,7 +140,7 @@
     const ms = q => q.map(p => p[2] * 1000), panel = { x: 0, y: 0, w, h, pieces: pts.map(q => [].concat(...q.map(p => [p[0], p[1]]))), joins: [], times: pts.map(ms), left: pts.map(ms), start: [first[0], first[1]], end: [last[0], last[1]],
       doors: card.doors.map(d => ({ x: d[0], y: d[1], turn: d[2] * Math.PI / 180, long: d[3], state: d[4] })) };
     const path = { w, h, line: Math.max(3, Math.max(w, h) / 250), dot: Math.max(6, Math.max(w, h) / 110), clock: 0, panels: [panel] };
-    const told = { placed: card.events.map((e, i) => { const type = T.typeByKey(e[0]); return { n: i + 1, at: e[1] * 1000, kind: 'other', text: type.name, type, panel: 0, x: e[2], y: e[3] }; }), rest: [] }; T.lasting(told.placed);
+    const told = { placed: card.events.map((e, i) => { const type = T.typeByKey(e[0]); return { n: i + 1, at: e[1] * 1000, kind: 'other', text: type.name, type, panel: 0, x: e[2], y: e[3] }; }), rest: [] }; T.lasting(told.placed); T.zones(path, told.placed);
     return { path, told, run: T.playback(path, told) };
   }
 
