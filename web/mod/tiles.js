@@ -3,6 +3,7 @@
 // asks for the passkey; the weekly program then puts them into every player's map tiles. The lines come from players'
 // PCs: they are drawn from checked numbers alone, and nothing here says whose a tile is.
 import { across, box, close, crossed, cut, doorEnds, doorOf, DOORS_MOST, inside, lay, moved, nearest, open, rooms, SAME, shapeOf, SMALLEST } from './shape.js';
+import { KINDS, MISSIONS, sameTag, seen, tagMission, tagName, TAGS_MOST } from './tags.js';
 import { roomName, tileset } from './words.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -11,8 +12,9 @@ const path = (points, ring) => `M${points.map((p) => p.map((n) => Math.round(n *
 const TOOLS = [['look', 'Move', 'Drag to move the picture. The wheel, or the buttons on it, zoom.'], ['cut', 'Cut', 'Draw a line right across the tile where one room ends and the next begins. Then leave out the part that doesn\'t belong.'],
   ['edge', 'Move the edge', 'Drag a round point of the edge. Drag a small one to add a point there.'], ['door', 'Add a door', 'Draw a line along the edge, from one side of the opening to the other.'],
   ['take', 'Take away', 'Press a door, an inner wall or a point of the edge.']];
+const PLACE = 'Press the place on the tile where it is.';
 
-let on = null;      // the tileset being looked at: { set, rooms, at (the open room), tool, view, through, others }
+let on = null;      // the tileset being looked at: { set, rooms, at (the open room), tool, view, through, others, placing (the tag whose place is pressed next: [part, tag]) }
 export const looking = () => !!on;
 export const leave = () => { on = null; };
 export const lookAt = (set) => { on = { set, rooms: null, at: null, tool: 'look', view: null, through: true, others: true }; };
@@ -78,10 +80,13 @@ function workOf(r) {
 function start(r, at) {
   const v = r.versions[at], own = r.own && !r.own.back && r.own.src === v.mark ? r.own : null;
   const parts = own?.tiles.length ? own.tiles.map((t) => ({ tile: open(t), keep: true })) : [{ tile: structuredClone(v.tile), keep: true }];
-  if (on) on.view = null;
+  // Players' tags the owner said nothing of aren't in the decision: they are shown again beside its own.
+  if (own) for (const g of v.tile.tags) if (!parts.some((p) => p.tile.tags.some((x) => sameTag(x, g)))) (g.at ? parts.filter((p) => inside(g.at, p.tile.outline)).slice(0, 1) : parts).forEach((p) => p.tile.tags.push({ ...g }));
+  if (on) { on.view = null; if (on.tool === 'place') on.tool = 'look'; }
   return (r.work = { at, parts, changed: !!own?.was && own.tiles.length > 0, touched: false, before: [] });
 }
-function change(w, make) { const was = structuredClone(w.parts), had = w.changed; if (make() === false) { w.parts = was; return; } w.before.push([was, had]); w.changed = w.touched = true; }
+// lines: whether the tile's lines or doors change, which makes it a corrected one. A tag alone doesn't.
+function change(w, make, lines = true) { const was = structuredClone(w.parts), had = w.changed; if (make() === false) { w.parts = was; return; } w.before.push([was, had]); w.touched = true; if (lines) w.changed = true; }
 
 // ---- the page ----
 function draw(kit) {
@@ -91,10 +96,11 @@ function draw(kit) {
     h('p', { class: 'dim' }, list.length ? `${some(list.length, 'room')}, ${left ? `${left} to check` : 'all checked'}.` : '')),
   h('div', { class: 'row' }, press('Read again', async () => { lookAt(on.set); await kit.show(); }), waiting.length > 0 && h('button', { type: 'button', class: 'main', onclick: () => sendBox(kit, waiting) }, `Send ${some(waiting.length, 'decision')}...`)));
   if (!list.length) return [h('div', { class: 'stack' }, top, h('div', { class: 'card empty' }, 'No player\'s Pantheon has sent a tile of this set yet.'))];
-  const item = (r) => { const [words, tone] = state(r); return h('button', { type: 'button', class: 'item tile', 'aria-current': now === r && 'true', onclick: () => { on.at = r; on.view = null; again(); (matchMedia('(min-width:821px)').matches ? document.querySelector('.item[aria-current]') : kit.$('page')).focus(); } },
-    small(r.versions[0].tile), h('div', {}, h('b', {}, r.title), h('span', {}, r.pcs ? `${some(r.pcs, 'PC')} on ${some(r.nets, 'network')}` : 'No longer sent by any PC'), h('span', { class: tone }, words))); };
+  const item = (r) => { const [words, tone] = state(r); return h('button', { type: 'button', class: 'item tile', 'aria-current': now === r && 'true', onclick: () => { on.at = r; on.view = null; if (on.tool === 'place') on.tool = 'look'; again(); (matchMedia('(min-width:821px)').matches ? document.querySelector('.item[aria-current]') : kit.$('page')).focus(); } },
+    small(r.versions[0].tile), h('div', {}, h('b', {}, r.title), h('span', {}, r.pcs ? `${some(r.pcs, 'PC')} on ${some(r.nets, 'network')}` : 'No longer sent by any PC'), h('span', { class: tone }, words), tagsOf(r) && h('span', {}, tagsOf(r)))); };
   return [h('div', { class: 'stack' }, top, h('div', { class: `split${now ? ' open' : ''}` }, h('div', { class: 'card list tiles' }, list.map(item)), h('div', { class: 'detail' }, now ? roomCard(kit, now, again) : null)))];
 }
+const tagsOf = (r) => [...new Set((r.own?.tiles || []).flatMap((t) => (t.tags || []).filter((g) => g.by !== 'no').map(tagName)))].join(', ');
 function small(t) { const b = box(t), m = Math.max(b.w, b.h) * 0.06; return s('svg', { class: 'small', viewBox: `${b.x - m} ${b.y - m} ${b.w + 2 * m} ${b.h + 2 * m}`, 'aria-hidden': 'true' }, s('path', { d: path(t.outline, true), class: 'ground' }), t.walls.map((w) => s('path', { d: path(w), class: 'wall' }))); }
 
 function roomCard(kit, r, again) {
@@ -116,19 +122,55 @@ function roomCard(kit, r, again) {
     h('div', { class: 'row apart' }, h('p', { class: 'dim' }, `${some(w.parts[0].tile.missions, 'mission')} on that PC, sharpness ${v.tile.q} of 100${v.day ? `, sent ${kit.utcDay(v.day)}` : ''}`),
       r.versions.length > 1 && h('div', { class: 'row' }, h('button', { type: 'button', 'aria-label': 'The version before', onclick: step(-1) }, '\u2039'), h('span', {}, `Version ${w.at + 1} of ${r.versions.length}`), h('button', { type: 'button', 'aria-label': 'The next version', onclick: step(1) }, '\u203a'),
         h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: on.others, onchange: (e) => { on.others = e.currentTarget.checked; again(); } }), 'Show the others behind it'))),
-    h('div', { class: 'row' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'What the pointer does' }, TOOLS.map(([k, label]) => tool(k, label))), h('button', { type: 'button', disabled: !w.before.length, onclick: () => { [w.parts, w.changed] = w.before.pop(); w.touched = w.before.length > 0; again(); } }, 'Undo')),
-    h('p', { class: 'dim' }, TOOLS.find(([k]) => k === on.tool)[2]),
+    h('div', { class: 'row' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'What the pointer does' }, TOOLS.map(([k, label]) => tool(k, label))), h('button', { type: 'button', disabled: !w.before.length, onclick: () => { [w.parts, w.changed] = w.before.pop(); if (on.tool === 'place') on.tool = 'look'; w.touched = w.before.length > 0; again(); } }, 'Undo')),
+    h('p', { class: 'dim', role: 'status' }, on.tool === 'place' ? PLACE : TOOLS.find(([k]) => k === on.tool)[2]),
     on.tool === 'cut' && h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: on.through, onchange: (e) => { on.through = e.currentTarget.checked; } }), 'There is a way through at the cut: both parts get a door there'),
     board(kit, r, w, again),
     w.parts.length > 1 && h('ul', { class: 'lines' }, w.parts.map((p, i) => h('li', { class: 'row apart' }, h('span', {}, h('b', { class: `part${i % 4}` }, `Part ${i + 1}`), p.keep ? ' is a tile of its own.' : ' is left out.'), h('button', { type: 'button', onclick: () => { change(w, () => { p.keep = !p.keep; w.parts = w.parts.map((x) => ({ ...x })); }); again(); } }, p.keep ? 'Leave it out' : 'Keep it')))),
+    tagList(kit, w, again),
     why && h('p', { class: 'warn', role: 'alert' }, why),
-    h('div', { class: 'row' }, press(w.changed ? `Keep ${kept.length > 1 ? `these ${kept.length} tiles` : 'the corrected tile'}` : 'Right as it is', right, { class: 'main', disabled: !!why || !kept.length }),
+    h('div', { class: 'row' }, press(w.changed ? `Keep ${kept.length > 1 ? `these ${kept.length} tiles` : 'the corrected tile'}` : kept.some((p) => p.tile.tags.some((g) => g.by)) ? 'Right, with these tags' : 'Right as it is', right, { class: 'main', disabled: !!why || !kept.length }),
       press('Wrong piece', () => decide([], close(v.tile), 'Marked as wrong.'), { class: 'danger' }), r.own && !r.own.back && press('Take my decision back', () => save({ back: true }, 'Taken back.'))),
-    h('p', { class: 'dim' }, h('small', {}, 'Right: this tile is taken, and its borders and doors stay as you left them. Wrong piece: a tile like this is never taken, however many players send it. Nothing reaches players until you press Send.')));
+    h('p', { class: 'dim' }, h('small', {}, 'Right: this tile is taken, and its borders, doors and tags stay as you left them. Wrong piece: a tile like this is never taken, however many players send it. Nothing reaches players until you press Send.')));
 }
 // A sent decision that another one replaces stays in the list until its end is sent on too.
 const goneRoom = (r, sum) => { const v = r.versions.find((x) => x.mark === r.own.src); return { ...r, versions: [v], own: { ...r.own, sum, tiles: undefined, was: undefined, back: true, waiting: true }, part: true, older: true, work: null, title: `${r.title} (older decision)` }; };
 const ref = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(9)))).replace(/\+/g, '-').replace(/\//g, '_');
+
+// ---- what the room is for ----
+function tagList(kit, w, again) {
+  const { h } = kit, many = w.parts.length > 1, all = w.parts.flatMap((p, i) => (p.keep ? p.tile.tags.map((g, n) => ({ g, i, n })) : []));
+  const act = (label, run, words) => h('button', { type: 'button', 'aria-label': words, onclick: () => { change(w, run, false); on.tool = on.tool === 'place' ? 'look' : on.tool; again(); } }, label);
+  const place = (i, n) => () => { on.tool = 'place'; on.placing = [i, n]; again(); };
+  return h('div', { class: 'tags' }, h('div', { class: 'row apart' }, h('h3', {}, 'What this room is for'), h('button', { type: 'button', onclick: () => tagBox(kit, w, again) }, 'Add a tag...')),
+    !all.length && h('p', { class: 'dim' }, 'No tags yet, such as extraction or a Spy vault.'),
+    all.length > 0 && h('ul', { class: 'lines' }, all.map(({ g, i, n }, k) => {
+      const name = tagName(g), tags = w.parts[i].tile.tags, said = g.by === 'no' ? 'you said it is wrong' : g.by ? 'your word' : 'learned from players\' maps';
+      return h('li', { class: 'row apart' }, h('span', { class: g.by === 'no' && 'struck' }, h('b', {}, `${k + 1}. ${name}`), h('div', { class: 'dim' }, [tagMission(g), many && `part ${i + 1}`, seen(g), said, g.at && 'marked on the tile'].filter(Boolean).join(', '))),
+        h('div', { class: 'row' }, g.by === 'yes' && !g.n && h('button', { type: 'button', 'aria-label': `${g.at ? 'Move' : 'Mark'} the place of ${name}`, onclick: place(i, n) }, g.at ? 'Move its place' : 'Mark its place'),
+          !g.n && g.by === 'yes' ? act('Take away', () => { tags.splice(n, 1); }, `Take away ${name}`) : g.by ? act('Take back', () => { g.by = ''; }, `Take back what you said of ${name}`) : [act('Right', () => { g.by = 'yes'; }, `${name} is right`), act('Wrong', () => { g.by = 'no'; }, `${name} is wrong`)]));
+    })));
+}
+function tagBox(kit, w, again) {
+  const { h } = kit, kept = w.parts.map((p, i) => i).filter((i) => w.parts[i].keep), option = ([v, words]) => h('option', { value: v }, words);
+  const word = h('input', { maxlength: 32, placeholder: 'boss-door' }), other = h('label', { class: 'field', hidden: true }, h('span', {}, 'Your word for it, in small letters and hyphens'), word), kind = h('select', { onchange: () => { other.hidden = kind.value !== '*'; suggest(); } }, Object.entries(KINDS).map(([k, [words]]) => option([k, words])), option(['*', 'Something else...']));
+  const mission = h('select', {}, option(['', 'Any mission']), Object.entries(MISSIONS).map(option)), label = h('input', { maxlength: 8 }), part = h('select', {}, kept.map((i) => option([i, `Part ${i + 1}`]))), mark = h('input', { type: 'checkbox' }), bad = h('p', { class: 'warn', role: 'alert', hidden: true });
+  const suggest = () => { const [, ...of] = KINDS[kind.value] || []; mission.value = of.length === 1 ? of[0] : ''; }; suggest();   // (one that goes with one mission)
+  const field = (words, el) => h('label', { class: 'field' }, h('span', {}, words), el), refuse = (words) => { bad.textContent = words; bad.hidden = false; };
+  kit.openBox('Add a tag', field('What it is', kind), other, field('In which missions', mission), field('Letter or number, if there are several (vault A)', label), kept.length > 1 && field('Which part', part),
+    h('label', { class: 'tick' }, mark, 'Then mark its place on the tile'), bad,
+    h('div', { class: 'row end' }, kit.cancel(), h('button', { type: 'button', class: 'main', onclick: () => {
+      const i = kept.length > 1 ? Number(part.value) : kept[0], tags = w.parts[i]?.tile.tags, g = { kind: kind.value === '*' ? word.value.trim() : kind.value, mission: mission.value, label: label.value.trim(), n: 0, of: 0, at: null, by: 'yes' };
+      if (!tags) return refuse('Keep a part of the tile first.');
+      if (!/^[a-z][a-z-]{0,31}$/.test(g.kind)) return refuse('Use small letters and hyphens only, such as boss-door.');
+      if (!/^[A-Za-z0-9]{0,8}$/.test(g.label)) return refuse('Use letters and numbers only, eight at most.');
+      if (tags.length >= TAGS_MOST) return refuse(`A tile has at most ${TAGS_MOST} tags.`);
+      if (tags.some((x) => sameTag(x, g))) return refuse('This tile has that tag already.');
+      change(w, () => { tags.push(g); }, false);
+      if (mark.checked) { on.tool = 'place'; on.placing = [i, tags.length - 1]; }
+      kit.$('box').close(); again();
+    } }, 'Add it')));
+}
 
 // ---- the drawing ----
 function board(kit, r, w, again) {
@@ -145,13 +187,21 @@ function board(kit, r, w, again) {
     svg.replaceChildren(...behind.filter(Boolean), ...w.parts.flatMap((p, i) => [s('path', { d: path(p.tile.outline, true), class: `ground part${w.parts.length > 1 ? i % 4 : ''}${p.keep ? '' : ' out'}` }),
       ...p.tile.walls.map((l, n) => s('path', { d: path(l), class: `wall${p.keep ? '' : ' out'}`, 'data-wall': `${i} ${n}` })), ...p.tile.doors.map((d, n) => s('path', { d: path(doorEnds(d)), class: `door${p.keep ? '' : ' out'}`, 'data-door': `${i} ${n}` })),
       ...(p.keep && (on.tool === 'edge' || on.tool === 'take') ? p.tile.outline.flatMap((q, n) => { const z = p.tile.outline[(n + 1) % p.tile.outline.length];
-        return [on.tool === 'edge' && Math.hypot(q[0] - z[0], q[1] - z[1]) > 22 * u && s('circle', { cx: (q[0] + z[0]) / 2, cy: (q[1] + z[1]) / 2, r: 4 * u, class: 'between', 'data-add': `${i} ${n}` }), s('circle', { cx: q[0], cy: q[1], r: 7 * u, class: 'point', 'data-point': `${i} ${n}` })]; }) : [])].filter(Boolean)), line);
+        return [on.tool === 'edge' && Math.hypot(q[0] - z[0], q[1] - z[1]) > 22 * u && s('circle', { cx: (q[0] + z[0]) / 2, cy: (q[1] + z[1]) / 2, r: 4 * u, class: 'between', 'data-add': `${i} ${n}` }), s('circle', { cx: q[0], cy: q[1], r: 7 * u, class: 'point', 'data-point': `${i} ${n}` })]; }) : [])].filter(Boolean)), ...marks(u), line);
   }
+  // Each tag that has a place, with its number in the list.
+  function marks(u) { return w.parts.flatMap((p) => (p.keep ? p.tile.tags : [])).flatMap((g, k) => (g.at && g.by !== 'no' ? [s('circle', { cx: g.at[0], cy: g.at[1], r: 11 * u, class: 'tag' }), s('text', { x: g.at[0], y: g.at[1], 'font-size': 13 * u, class: 'tag' }, String(k + 1))] : [])); }
   let drag = null;
   const redraw = () => { on.at = r; again(); };
   svg.addEventListener('pointerdown', (e) => {
     if (e.button) return;
     const p = where(e), hit = e.target.dataset, pick = (t) => t.split(' ').map(Number);
+    if (on.tool === 'place') {
+      const [i, n] = on.placing, tile = w.parts[i]?.tile;
+      if (!tile?.tags[n]) { on.tool = 'look'; return redraw(); }
+      if (!inside(p, tile.outline)) return kit.tell('Press a place inside the tile.', true);
+      change(w, () => { tile.tags[n].at = p.map(Math.round); }, false); on.tool = 'look'; return redraw();
+    }
     if (on.tool === 'take') {
       const [i, n] = pick(hit.wall || hit.door || hit.point || '-1 0'); if (i < 0) return;
       const t = w.parts[i].tile;

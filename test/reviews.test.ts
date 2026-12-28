@@ -8,6 +8,8 @@ import { setGithubKeys } from '../src/github';
 // @ts-expect-error (plain JavaScript, as the browser gets it)
 import { across, close, crossed, cut, lay, mark, moved, open, rooms, SAME, shapeOf } from '../web/mod/shape.js';
 // @ts-expect-error
+import { openTag, seen, tagMission, tagName } from '../web/mod/tags.js';
+// @ts-expect-error
 import { roomName } from '../web/mod/words.js';
 import { admin, call, E, j, T0 } from './helpers';
 import { device, make, use, type Device } from './passkey';
@@ -149,6 +151,21 @@ describe('a tile\'s lines on the page', () => {
     expect(a.doors.map((d: number[]) => [d[0], d[1], d[3]])).toEqual([[0, 30, 12], [105, 30, 14]]);
     expect(b.doors.map((d: number[]) => [d[0], d[1], d[3]])).toEqual([[190, 30, 12], [105, 30, 14]]);
     expect((cut(joined(), [105, 20], [105, 40], false) as { halves: O[] }).halves.map(h => h.doors.length)).toEqual([1, 1]);
+  });
+  it('cut in two, a tag goes with its place, and one without a place stays on both', () => {
+    const g = openTag({ kind: 'mission-start-console', by: 'yes' }), t = { ...joined(), tags: [g, { ...g, kind: 'extraction', at: [150, 30] }] }, { halves } = cut(t, [105, 20], [105, 40], true) as { halves: O[] };
+    expect(halves.map(x => x.tags.map((y: O) => y.kind).join()).sort()).toEqual(['mission-start-console', 'mission-start-console,extraction']);
+    expect((open(close(t as never)) as O).tags).toEqual(t.tags);
+  });
+  it('a decision carries only the tags the owner said something of, and nothing empty', () => {
+    const learned = { kind: 'dig-site', mission: 'MT_EXCAVATE', n: 2, of: 5, at: [20, 30] }, t = open(tile({ tags: [learned, learned, { kind: 'extraction', by: 'yes' }] }) as never) as O;
+    t.tags[1].by = 'no';
+    expect((close(t as never) as O).tags).toEqual([{ ...learned, by: 'no' }, { kind: 'extraction', by: 'yes' }]);
+    expect(close(open(tile({ tags: [learned] }) as never))).not.toHaveProperty('tags');
+  });
+  it('says how sure a tag is, and shows a word it doesn\'t know as it is', () => {
+    expect([[0, 0], [1, 1], [3, 3], [2, 5]].map(([n, of]) => seen({ n, of }))).toEqual(['', 'seen once', 'always here (3 of 3)', 'possible spot (2 of 5)']);
+    expect([tagName({ kind: 'spy-vault', label: 'A' }), tagName({ kind: 'constructor' }), tagMission({ mission: 'MT_INTEL' }), tagMission({ mission: 'MT_NEW' }), tagMission({ mission: '' })]).toEqual(['Spy vault A', 'constructor', 'Spy', 'MT_NEW', 'Any mission']);
   });
   it('is not cut by a line that stops short, or runs outside', () => {
     expect(cut(joined(), [50, -5], [50, 15], true)).toHaveProperty('why');
