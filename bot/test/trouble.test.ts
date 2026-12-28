@@ -35,6 +35,33 @@ test('a message whose answer was lost is not posted twice', async () => {
   expect(w.said('20').filter((x) => x.includes('0.2.0 is out'))).toHaveLength(1);
 });
 
+const ticketRooms = () => [...w.rooms.values()].filter((r) => r.name.startsWith('ticket-')).map((r) => r.name);
+test('two rooms whose answers were lost at the same moment are both taken away again', async () => {
+  w.fault = (c) => c.method === 'POST' && c.path.endsWith('/channels') && /^ticket-/.test(c.body?.name) ? 'lost' : undefined;
+  await w.ticket('ada'); await w.ticket('ben');
+  expect(ticketRooms()).toHaveLength(2);
+  w.fault = () => undefined;
+  await w.pass(HOUR);
+  expect(ticketRooms()).toEqual([]);
+});
+
+test('a ticket opened while the bot compares the rooms stays open', async () => {
+  w.fault = (c) => c.method === 'POST' && c.path.endsWith('/channels') && /^ticket-/.test(c.body?.name) ? 'lost' : undefined;
+  await w.ticket('ada');
+  w.fault = () => undefined;
+  // The bot has its list of rooms by the time it takes the useless one away.
+  const real = globalThis.fetch;
+  let opened = 0;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (init?.method === 'DELETE' && !opened++) await w.ticket('ben');
+    return real(url, init);
+  }) as typeof fetch;
+  try { await w.pass(HOUR); } finally { globalThis.fetch = real; }
+  expect(opened).toBeGreaterThan(0);
+  expect(await w.rows('SELECT closed, room_gone FROM tickets')).toEqual([{ closed: null, room_gone: 0 }]);
+  expect(ticketRooms()).toHaveLength(1);
+});
+
 /** What has to be true once the trouble is over and time has passed. */
 async function inOrder(): Promise<void> {
   for (const [id] of w.bans) {
