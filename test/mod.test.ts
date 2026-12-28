@@ -49,6 +49,7 @@ describe('the page\'s address', () => {
     const page = await hit('', null, { method: 'GET', path: '/' });
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('<title>Moderation - Pantheon</title>');
+    expect(page.headers.get('content-security-policy')).toContain("img-src 'self' data:; ");
     expect(page.headers.get('content-security-policy')).toMatch(/default-src 'none'.*script-src 'self'.*frame-ancestors 'none'/);
     for (const p of ['/v1/info', '/v1/admin/reports', '/terms']) expect((await hit('', null, { method: 'GET', path: p })).status).toBe(404);
     for (const p of ['/', '/mod.js', '/v1/mod/me']) expect((await call('GET', p)).status).toBe(404);

@@ -23,12 +23,16 @@
   const cut = s => { const c = Array.from(s.slice(0, TEXT_MAX + 1)); while (c.join('').length > TEXT_MAX) c.pop(); return c.join('').trim(); };
   const tagOf = t => (TAGS.some(x => x.id === t) ? t : '');
 
-  // Posts newest first, within the caps. The oldest go first.
+  // Posts newest first, within the caps. The oldest go first. A map replay is larger than all other cards together may be,
+  // and the whole list travels again with every comment: only the newest two keep their map, older ones just their title.
+  const REPLAYS_MAX = 2;
   function keep(list, now) {
     const out = [];
-    let total = 0;
-    for (const p of list.slice().sort((a, b) => b.at - a.at)) {
-      const size = p.text.length + global.PantheonCards.size(p.card);
+    let total = 0, replays = 0;
+    for (let p of list.slice().sort((a, b) => b.at - a.at)) {
+      const whole = !!p.card && p.card.k === 'replay' && ++replays <= REPLAYS_MAX;
+      if (p.card && p.card.k === 'replay' && !whole) p = Object.assign({}, p, { card: global.PantheonCards.slim(p.card) });
+      const size = p.text.length + (whole ? 200 : global.PantheonCards.size(p.card));
       if (out.length >= POSTS_MAX || now - p.at > KEEP_MS || total + size > TOTAL_MAX) break;
       total += size; out.push(p);
     }
