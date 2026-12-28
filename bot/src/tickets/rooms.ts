@@ -21,8 +21,8 @@ interface Over { id: string; type: number; allow: string; deny: string }
 const over = (id: string, type: number, allow: bigint, deny = 0n): Over => ({ id, type, allow: String(allow), deny: String(deny) });
 const gone = (e: unknown) => e instanceof DiscordError && e.status === 404;
 
-/** Writes down that a channel of this name, made just now, may be there for nothing. */
-const unsure = (env: Env, name: string) => setState(env, `unsure:${Date.now()}`, name);
+/** Writes down that a channel of this name, made just now, may be there for nothing. The name is in the key too: two can fail in the same millisecond. */
+const unsure = (env: Env, name: string) => setState(env, `unsure:${Date.now()}:${name}`, name);
 interface Channel { name: string; type: number; [more: string]: unknown }
 /** Makes a channel. When it is unclear whether Discord made it, its name is written down, and sweep() looks for it. */
 async function create(env: Env, body: Channel, reason: string): Promise<string> {
@@ -38,7 +38,7 @@ export async function sweep(env: Env, channels: () => Promise<Listed[]>): Promis
   for (const { k, v } of results) {
     // Only one of exactly this name, made at that moment, and not in use.
     for (const c of await channels()) {
-      if (c.name !== v || Math.abs(madeAt(c.id) - Number(k.slice('unsure:'.length))) > 2 * MINUTE) continue;
+      if (c.name !== v || Math.abs(madeAt(c.id) - Number(k.split(':')[1])) > 2 * MINUTE) continue;
       if (await env.DB.prepare("SELECT 1 FROM tickets WHERE room = ?1 UNION ALL SELECT 1 FROM ticket_calls WHERE room = ?1 UNION ALL SELECT 1 FROM state WHERE k IN ('tickets_group', 'tickets_channel') AND v = ?1").bind(c.id).first()) continue;
       await drop(env, c.id, 'made twice, or for nothing');
     }
