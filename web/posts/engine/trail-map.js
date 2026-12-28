@@ -62,6 +62,9 @@
       if (Array.isArray(p.jumps)) panel.jumps = p.jumps.filter(q => Array.isArray(q) && q.length === 7 && q.every(v => isFinite(num(v)))).slice(0, MAX_JUMPS)
         .map(q => ({ x0: q[0], y0: q[1], x1: q[2], y1: q[3], beacon: q[4] === 1, blink: q[4] === 2, from: panel.pageMs + q[5] * 1000, to: panel.pageMs + q[6] * 1000 }));
       if (Math.abs(num(p.fixed)) <= 180) panel.fixed = p.fixed;
+      // (2026-12-28) Where a place of the game's log (x, z in metres) lies on this panel: a x + b z + c, d x + e z + f. Only
+      // when the log's places and the path agree far better than chance (TrailWide.CheckLog).
+      if (Array.isArray(p.at) && p.at.length === 6 && p.at.every(v => isFinite(num(v)))) panel.at = p.at.slice();
       panels.push(panel);
     }
     if (!panels.length) return null;
@@ -95,6 +98,7 @@
       const all = q => { const o = []; for (let i = 0; i + 1 < q.length; i += 2) o.push(...at(q[i], q[i + 1])); return o; };
       const o = Object.assign({}, p, { x, y: 0, w, h, pieces: p.pieces.map(all), joins: p.joins.map(all), start: p.start && at(...p.start), end: p.end && at(...p.end) });
       if (p.doors) o.doors = p.doors.map(d => { const m = at(d.x, d.y); return Object.assign({}, d, { x: m[0], y: m[1], turn: d.turn + t }); });
+      if (p.at) { const z = at(p.at[2], p.at[5]), u = at(p.at[2] + p.at[0], p.at[5] + p.at[3]), v = at(p.at[2] + p.at[1], p.at[5] + p.at[4]); o.at = [u[0] - z[0], v[0] - z[0], z[0], u[1] - z[1], v[1] - z[1], z[1]]; }
       if (p.jumps) o.jumps = p.jumps.map(j => { const a = at(j.x0, j.y0), b = at(j.x1, j.y1); return Object.assign({}, j, { x0: a[0], y0: a[1], x1: b[0], y1: b[1] }); });
       delete o.mx; delete o.my; return o;   // (the names on hover know only the kept way round)
     });
@@ -250,7 +254,7 @@
   }
   // (2026-12-25, the owner: "an option to show event data correlated to where the player is on the map ... based on the
   // mission type") What the log says happened (log.events: [{ at (ms), kind, text, who (downs and revives: you, mate, companion or unknown), owner (a companion's: you, mate; none: not known) }], chosen by the mission's type where
-  // the log is read) where the player was then: { placed: [{ n, panel, x, y, at, kind, text }], rest: [{ n, at, kind,
+  // the log is read) at the thing's own place where the log gives one and agrees with the map, else where the player was then: { placed: [{ n, panel, x, y, at, kind, text }], rest: [{ n, at, kind,
   // text }] }, numbered in order of time. rest: the place at that time is not known; never a guess.
   const EVENT_GAP = 3000, MAX_EVENTS = 200;
   // Each type of event: its name in the legend, its colour and its icon, the same on the map and beside it. A type is
@@ -275,10 +279,10 @@
     ['netracell', 'Netracell', [BOX, [-.5, -.05, .5, -.05]], GOLD, /\bNetracell\b/i],
     ['search-terminal', 'Search terminal', SCREEN, BLUE, /^Search terminal/i],
     ['keyglyph', 'Keyglyph', GEM, GOLD, /^Keyglyph/i],
-    ['escort', 'Escort', WALK, VIOLET, /^(The engineer moves on|The convoy moves again|Engineer Defense: escort)/i, /^(Convoy \d+ delivered|Engineer Defense complete)/i, null, 'Escort done'],
+    ['escort', 'Escort', WALK, VIOLET, /^(The engineer moves on|The convoy moves again|Hostage freed: lead|Engineer Defense: escort)/i, /^(Convoy \d+ delivered|Engineer Defense complete)/i, null, 'Escort done'],
     ['escort-stop', 'Defend the engineer', [SHIELD], VIOLET, /^The engineer stopped/i, /^Point \d+ defended/i, null, 'Point defended'],
     ['md-terminal', 'Terminal', SCREEN, BLUE, /^Terminal \d+ of \d+ started/i, /^Terminal \d+ of \d+ done/i, /terminal was destroyed/i, 'Terminal done', 'Terminal lost'],
-    ['defense-target', 'Defense target', [SHIELD], VIOLET, /^The defense targets moved/i, null, null, 'Target defended', 'Target lost'],
+    ['defense-target', 'Defense target', [SHIELD], VIOLET, /^The defense targets moved/i, /^The defense is done/i, null, 'Target defended', 'Target lost'],
     ['exodamper', 'Exodamper under attack', PILLAR, VIOLET, /^Exodamper \w+ is under attack/i, /^Exodamper \w+ held/i, /^Exodamper \w+ (was )?lost/i, 'Exodamper held', 'Exodamper lost'],
     ['exolizer', 'Exolizer corrupt', PILLAR, VIOLET, /^An exolizer turned corrupt/i, /^An exolizer cleansed/i, null, 'Exolizer cleansed'],
     ['rupture', 'Void rupture', [BOLT, .75], VIOLET, null, /^Fracture closed/i, null, 'Rupture sealed'],
@@ -306,18 +310,25 @@
     ['thrax', 'Thrax', [.55, [0, -.35, 0, .35]], VIOLET, /\bThrax\b/i],
     ['vault-code', 'Vault code console', [BOX, [-.2, -.1, -.2, .2], [0, -.1, 0, .2], [.2, -.1, .2, .2]], BLUE, /^(You|A squad mate) pressed a code console/i],
     ['console', 'Console hacked', SCREEN, BLUE, /\bhacked a console\b/i],
-    ['tower', 'Tower taken', [[-.4, .6, 0, -.55, .4, .6], [-.22, .15, .22, .15]], BLUE, /^The squad took (Alpha|Bravo|Charlie|Delta)/i, null, null, null, 'Tower lost'],
+    ['tower', 'Tower taken', [[-.4, .6, 0, -.55, .4, .6], [-.22, .15, .22, .15]], BLUE, /^The enemy took (Alpha|Bravo|Charlie|Delta)/i, null, /^The squad took (Alpha|Bravo|Charlie|Delta)/i, null, 'Tower lost'],   // (the words of missions kept before events had marks: Pantheon had the sides the other way round then)
     ['mirror-side', 'Side changed', [[-.6, -.2, .5, -.2, .25, -.45], [.6, .2, -.5, .2, -.25, .45]], VIOLET, null],
     ['bypass', 'Bypass key', GEM, GOLD, /\b(Bypass key dropped|Security Bypass)\b/i],
-    ['crucible', 'Crucible', [[-.5, -.45, -.35, .5, .35, .5, .5, -.45], [-.42, 0, .42, 0]], GOLD, /^Crucible \d+/i],
+    ['crucible', 'Crucible', [[-.5, -.45, -.35, .5, .35, .5, .5, -.45], [-.42, 0, .42, 0]], GOLD, /^Mixing:/i, /^Crucible \d+/i, null, 'Crucible done'],
+    ['scanner', 'Scanner', [[-.5, .5, -.5, -.1], [.5, .5, .5, -.1], .3, [-.6, .5, .6, .5]], BLUE, /^Scanner chosen/i, /^Scanner charged/i, /^Scanner (given up|no longer needed)/i, 'Scanner charged', 'Scanner no longer needed'],
+    ['bounty-stage', 'Bounty stage', [[-.3, .65, -.3, -.6, .5, -.3, -.3, 0]], GOLD, /^Stage \d+ begins/i, /^Stage \d+ done:/i, /^Stage \d+ failed/i, 'Bounty stage done', 'Bounty stage failed'],
     ['reactor', 'Reactor', [.6, BOLT], ORANGE, null],
     ['sabotage-step', 'Sabotage step', [BOX, BOLT], ORANGE, /^(Coolant cell removed|Fuel cell in)/i],
     ['scrubber', 'Hell-Scrubber', PILLAR, BLUE, null, null, null, null, 'Hell-Scrubber overtaken'],
     ['archon-gateway', 'Deacon or helmet', PILLAR, GOLD, /^(Helmet placed|Deacon killed|A Deacon stands here)/i],
+    ['netracell-drones', 'Netracell drones', [[-.6, -.2, .6, -.2], [-.6, .1, -.6, -.45], [.6, .1, .6, -.45], [0, -.3, -.2, 0, .45, .3, -.2]], RED, /^Drone phase/i, /^Drones done/i, null, 'Drones destroyed'],
     ['treasurer', 'Aristocrat Treasurer', [.6, .25], GOLD, /\bTreasurer\b/i],
     ['kalymos', 'Kalymos tracking', [[0, 0, -.6, .5, .4, -.5, .4], .85], BLUE, /^Kalymos is tracking/i],
     ['acolyte', 'Acolyte or Stalker', SKULL, VIOLET, null, null, null, 'Acolyte or Stalker gone'],
     ['rogue-necramech', 'Necramech', SKULL, RED, null, null, null, 'Necramech stopped'],
+    ['prison-cell', 'Prison cell', [BOX, [-.2, -.35, -.2, .45], [.2, -.35, .2, .45]], GOLD, /^(This cell is empty|The hostage.s cell)/i],
+    ['warden-alarm', 'Wardens coming', [.6, BOLT], RED, /^Wardens are coming/i],
+    ['rocket-launcher', 'Rocket launcher', [[-.55, .35, .3, -.4], [0, .55, -.6, .1, -.45, .4, -.15]], GOLD, /^A rocket launcher was dropped/i],
+    ['gruzzling', 'Gruzzling', SKULL, 'rgb(255,170,80)', null, null, null, 'Gruzzling gone'],
     ['extraction-open', 'Extraction', [[0, -.5, -.5, -.5, -.5, .5, 0, .5], [-.15, 0, .6, 0], [.35, -.25, .6, 0, .35, .25]], GREEN, /^Extraction is open|\breached the way out$/i]];
   const TYPES = [
     { key: 'demolyst-end', name: 'Demolyst killed', word: /^Demolyst killed/i, mark: 'demolisher', step: 'end', colour: GREEN, icon: [.5, [-.25, 0, -.05, .2, .3, -.2]] },
@@ -358,8 +369,9 @@
     { key: 'other', name: 'Other', kind: 'other', colour: 'rgb(200,210,225)', icon: [.25] }];
   // e's type; mission: the mission type's name ("Rescue"), for what has no better name of its own.
   function typeOf(e, mission) {
-    // Words that say more than the mark: an excavator without power, an engineer's stop (to the log a terminal like any other).
-    const said = e.mark && TYPES.find(o => /^(excavator-power|escort-stop)/.test(o.key) && o.word && o.word.test(e.text)); if (said) return said;
+    // Words that say more than the mark: an excavator without power, an engineer's stop (to the log a terminal like any other), a capsule used.
+    const said = e.mark && TYPES.find(o => /^(excavator-power|escort-stop|air-used|scanner-lost)/.test(o.key) && o.word && o.word.test(e.text)); if (said) return said;
+    if (e.mark === 'kill-zone' && e.step === 'once') return TYPES.find(o => o.key === (/^Drones done/i.test(e.text) ? 'netracell-drones-end' : 'netracell-drones'));   // (before the log's reader told the drones from the zone)
     const named = e.mark ? TYPES.filter(o => o.mark === e.mark) : [];   // (a mark's end or loss without a look of its own has the start's)
     if (named.length) return named.find(o => (o.step || '') === (e.step === 'end' || e.step === 'lost' ? e.step : '')) || named.find(o => !o.step) || named[0];
     if (e.boss === 'own') return TYPES.find(o => o.key === 'boss-fight');
@@ -417,27 +429,66 @@
     return null;
   }
   // Until when each mark that lasts stood (ev.until, as ev.at): the first end or loss after it, of the same one where the log
-  // says which, else of the one longest there. One whose end was not told does not count as lasting.
-  const SEVERAL = /^(excavator|exodamper|exolizer|conduit|kuva-siphon|demolisher|adversary)$/;   // more than one can run at once; of the others a new one ends the one before
+  // says which (its number, else its own place), else of the one longest there. One whose end was not told stands until extraction opens, else to
+  // the mission's end.
+  const SEVERAL = /^(excavator|exodamper|exolizer|conduit|kuva-siphon|demolisher|scanner|adversary)$/;   // more than one can run at once; of the others a new one ends the one before (a bounty's stage too: a left bounty tells no end)
   function lasting(all) {
     const open = [], close = i => (i >= 0 ? open.splice(i, 1)[0] : {});
     for (const e of all) {
       const mark = e.type.mark; if (!mark) continue;
       if (mark === 'escort' || mark === 'escort-stop') close(open.findIndex(o => o.type.mark !== mark && /^escort/.test(o.type.mark))).until = e.at;   // it walks or it stands
-      if (e.type.lasts && e.step !== 'once') { if (!SEVERAL.test(mark) && !e.of) close(open.findIndex(o => o.type.mark === mark)).until = e.at; open.push(e); continue; }
+      if (e.type.lasts && e.step !== 'once') { if (mark === 'bounty-stage' || (!SEVERAL.test(mark) && !e.of)) close(open.findIndex(o => o.type.mark === mark)).until = e.at; open.push(e); continue; }
       if (!e.type.step) continue;
-      close(open.findIndex(o => o.type.mark === mark && (!o.of || !e.of || o.of === e.of))).until = e.at;
+      const near = (o, far) => !!(o.spot && e.spot) && Math.hypot(...o.spot.map((v, k) => v - e.spot[k])) <= far, same = o => o.type.mark === mark && (!o.of || !e.of || o.of === e.of);
+      const done = close(open.findIndex(o => same(o) && (o.spot && e.spot ? near(o, 3) : true))); done.until = e.at;
+      // The log never says where an excavator is. The player stood at it as it was set down, and may be anywhere when its dig ends.
+      if (mark === 'excavator' && !e.spot && done.panel !== undefined) Object.assign(e, { panel: done.panel, x: done.x, y: done.y });
     }
+    for (const e of open) { const out = all.find(o => o.type.mark === 'extraction-open' && o.at >= e.at); e.until = out ? out.at : Infinity; }
+  }
+  // A place of the log (pos: metres) on the map: { panel, x, y }, or null. was: where the player was then, on another level's
+  // map it says nothing.
+  function spotAt(path, pos, was) {
+    const panel = path.panels.findIndex(p => p.at); if (!pos || panel < 0 || (was && was.panel !== panel)) return null;
+    const p = path.panels[panel], a = p.at, x = a[0] * pos[0] + a[1] * pos[2] + a[2], y = a[3] * pos[0] + a[4] * pos[2] + a[5];
+    return x >= p.x && y >= p.y && x <= p.x + p.w && y <= p.y + p.h ? { panel, x, y } : null;
+  }
+  // (2026-12-28) A Netracell's kill zone: the log says when it charges, never where it is. The player fights in it, so it is
+  // taken from their own path between its start and its end, without the drones' phases (they come elsewhere): its middle, and
+  // as far round as three quarters of that time were spent. An estimate, drawn as a broken ring (zone: its radius).
+  function zones(path, all) {
+    const list = all.slice().sort((a, b) => a.at - b.at);
+    for (const e of list) {
+      if (e.type.mark !== 'kill-zone' || !e.until || e.panel === undefined) continue;
+      const from = e.at + (path.clock || 0), to = Math.min(e.until + (path.clock || 0), from + 3600000), off = []; let went = null;
+      for (const o of list) {
+        if (o.type.mark !== 'netracell-drones' || o.at < e.at || o.at > e.until) continue;
+        if (o.type.step) { if (went !== null) off.push([went, o.at]); went = null; } else if (went === null) went = o.at;
+      }
+      if (went !== null) off.push([went, e.until]);
+      const pts = [];
+      for (let t = from; t <= to; t += 500) { if (off.some(q => t - (path.clock || 0) >= q[0] && t - (path.clock || 0) <= q[1])) continue; const q = placeAt(path, t); if (q && q.panel === e.panel) pts.push(q); }
+      if (pts.length < 20) continue;
+      const mid = v => v.sort((a, b) => a - b)[Math.floor(v.length / 2)], x = mid(pts.map(q => q.x)), y = mid(pts.map(q => q.y)), far = pts.map(q => Math.hypot(q.x - x, q.y - y)).sort((a, b) => a - b);
+      Object.assign(e, { x, y, zone: Math.max(path.dot * 2, far[Math.floor(far.length * .75)]) });
+    }
+  }
+  function drawZone(ctx, path, panel, e, dx, dy) {
+    ctx.save(); ctx.strokeStyle = e.type.colour; ctx.lineWidth = Math.max(1.5, path.line * .8); if (ctx.setLineDash) ctx.setLineDash([path.dot * 1.2, path.dot]);
+    ctx.beginPath(); ctx.arc(e.x - panel.x + (dx || 0), e.y - panel.y + (dy || 0), e.zone, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
   }
   function eventsOf(path, log, mission) {
     const list = (log && Array.isArray(log.events) ? log.events : []).filter(e => e && num(e.at) > 0 && typeof e.text === 'string' && e.text.trim()).slice(0, MAX_EVENTS).sort((a, b) => a.at - b.at);
-    const out = { placed: [], rest: [] };
+    const out = { placed: [], rest: [] }; let digs = 0;
     list.forEach((e, i) => {
-      const ev = { n: i + 1, at: e.at, kind: typeof e.kind === 'string' ? e.kind : 'other', text: e.text.trim().slice(0, 80), who: typeof e.who === 'string' ? e.who : '', owner: typeof e.owner === 'string' ? e.owner : '', mark: typeof e.mark === 'string' ? e.mark : '', step: typeof e.step === 'string' ? e.step : '', of: e.n === undefined || e.n === null ? '' : String(e.n).slice(0, 8), boss: e.boss === 'own' ? 'own' : '' }, place = placeAt(path, e.at + (path.clock || 0));
-      ev.type = typeOf(ev, mission);
+      const ev = { n: i + 1, at: e.at, kind: typeof e.kind === 'string' ? e.kind : 'other', text: e.text.trim().slice(0, 80), who: typeof e.who === 'string' ? e.who : '', owner: typeof e.owner === 'string' ? e.owner : '', mark: typeof e.mark === 'string' ? e.mark : '', step: typeof e.step === 'string' ? e.step : '', of: e.n === undefined || e.n === null ? '' : String(e.n).slice(0, 8), boss: e.boss === 'own' ? 'own' : '', spot: Array.isArray(e.pos) && e.pos.length === 3 && e.pos.every(Number.isFinite) ? e.pos : null }, was = placeAt(path, e.at + (path.clock || 0)), place = spotAt(path, ev.spot, was) || was;
+      // (Until 2026-12-28 the log's reader took a finished dig for a companion killed by one of the level's own parts.)
+      if (digs > 0 && /^A companion was killed by \/Layer\d/.test(ev.text)) Object.assign(ev, { kind: 'objective', text: 'Dig done', who: '', owner: '', mark: 'excavator', step: 'end' });
+      ev.type = typeOf(ev, mission); if (ev.type.mark === 'excavator') digs = Math.max(0, digs + (ev.type.step ? -1 : 1));
       if (place) out.placed.push(Object.assign(ev, place)); else out.rest.push(ev);
     });
-    lasting(out.placed.concat(out.rest).sort((a, b) => a.n - b.n));
+    const all = out.placed.concat(out.rest).sort((a, b) => a.n - b.n); lasting(all);
+    out.placed = all.filter(e => e.panel !== undefined); out.rest = all.filter(e => e.panel === undefined); zones(path, out.placed);
     return out;
   }
   // One panel's events as their types' icons where they happened. Those in one place stand side by side, one icon a type
@@ -445,6 +496,7 @@
   // words on hover: [{ x, y, w, h, events }].
   function drawEvents(ctx, path, panel, events, dx, dy, clockOf) {
     const r = Math.max(9, path.dot * 1.35), groups = [], hits = [], size = Math.max(11, Math.round(r * 1.05));
+    for (const e of events) if (e.zone) drawZone(ctx, path, panel, e, dx, dy);
     for (const e of events) {
       let g = groups.find(o => Math.hypot(o.x - e.x, o.y - e.y) < (clockOf ? 4 : 2.4) * r); if (!g) groups.push(g = { x: e.x, y: e.y, types: [] });
       let t = g.types.find(o => o.type.key === e.type.key); if (!t) g.types.push(t = { type: e.type, all: [] }); t.all.push(e);
@@ -611,9 +663,9 @@
     ctx.stroke(); ctx.fill(); ctx.restore();
   }
   // What is going on just now (playback's active: an excavator that runs, a kill zone): its icon in a bright ring with a wide
-  // soft one round it, so it stands out from what is over. It lies where the player was as it began.
+  // soft one round it, so it stands out from what is over.
   function drawActive(ctx, path, panel, event, dx, dy) {
-    const x = event.x - panel.x + (dx || 0), y = event.y - panel.y + (dy || 0), r = Math.max(9, path.dot * 1.35) * 1.25;
+    const x = event.x - panel.x + (dx || 0), y = event.y - panel.y + (dy || 0), r = Math.max(9, path.dot * 1.35) * 1.25; if (event.zone) drawZone(ctx, path, panel, event, dx, dy);
     ctx.save(); ctx.fillStyle = ctx.strokeStyle = event.type.colour; ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1; ctx.lineWidth = Math.max(2, path.line); ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     drawIcon(ctx, event.type, x, y, r);
@@ -632,7 +684,7 @@
     ctx.restore();
   }
 
-  const api = { finishedWords, LINE, START, END, playback, healthOf, healthSpans, healthAt, drawPlayer, drawFresh, drawActive, lasting, parse, drawPanel, colourAt, wayOf, marksOf, drawMark, DOORS, DOOR_WORDS, drawDoors, BEACON, JUMP, BLINK, drawJumps, checkedPart, uncheckedOf, eventsOf, typeKeys, typeByKey, legendOf, drawIcon, drawEvents, turned, fileName, pointAt };
+  const api = { finishedWords, LINE, START, END, playback, healthOf, healthSpans, healthAt, drawPlayer, drawFresh, drawActive, lasting, zones, parse, drawPanel, colourAt, wayOf, marksOf, drawMark, DOORS, DOOR_WORDS, drawDoors, BEACON, JUMP, BLINK, drawJumps, checkedPart, uncheckedOf, eventsOf, typeKeys, typeByKey, legendOf, drawIcon, drawEvents, turned, fileName, pointAt };
   global.PantheonTrailMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
