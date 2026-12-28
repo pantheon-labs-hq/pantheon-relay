@@ -20,6 +20,7 @@ function replayCardView(raw) {
     const m = at === null ? null : run.at(at), p = (m ? m.path : path).panels[0], now = m ? m.told.placed : told.placed, young = m ? now.filter(e => at - e.at < 1500 * pace) : [];
     g.drawImage(sheet, 0, 0, path.w, path.h); T.drawDoors(g, path, p, 0, 0); T.drawPanel(g, path, p, 0, 0, null);
     T.drawEvents(g, path, p, now.filter(e => !young.includes(e)), 0, 0, null);
+    if (m) m.active.filter(e => !young.includes(e)).forEach(e => T.drawActive(g, path, p, e, 0, 0));
     young.forEach((e, i) => T.drawFresh(g, path, p, e, (at - e.at) / (1500 * pace), i === young.length - 1 ? e.text : '', 0, 0, path.w, path.h));
     if (m && m.now) T.drawPlayer(g, path, p, m.now, 0, 0);
     clock.textContent = at === null ? span(card.s) : span((at - run.from) / 1000) + ' of ' + span(card.s);
