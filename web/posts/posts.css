@@ -81,3 +81,8 @@ textarea{width:100%;padding:8px 10px;border:1px solid var(--field);border-radius
 .steps{display:grid;gap:8px;padding-left:20px;list-style:decimal}
 @media(max-width:900px){main{display:block;max-width:680px;padding-inline:12px}.side{position:static;margin-top:20px}header{padding-inline:14px}}
 @media(max-width:480px){.two{grid-template-columns:1fr}.card{padding:14px}}
+/* A look on a post: its parts under the colors they take. */
+.look+.look{margin-top:12px}.look-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.look .swatches{gap:4px}.swatches li{position:relative;width:24px;height:16px;border-radius:3px;border:1px solid var(--line)}
+.look .wear{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 12px;margin-top:6px}.wear li{display:flex;align-items:center;gap:10px;min-width:0}.wear li>span:last-child{min-width:0;overflow-wrap:anywhere}.wear .small{display:block}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
