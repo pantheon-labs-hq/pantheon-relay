@@ -292,7 +292,7 @@
     ['resource-cache', 'Cache', [BOX, [-.5, -.05, .5, -.05], [0, -.05, 0, .18]], GOLD, /\bcache\b.*\b(found|opened)\b/i],
     ['supply-cache', 'Supply crate', [BOX, [-.5, -.35, .5, .45], [.5, -.35, -.5, .45]], GOLD, /^Supply crate: 2 minutes/i, /^Supply crate opened/i, /^Supply crate lost/i, 'Supply crate opened', 'Supply crate lost'],
     ['techrot-safe', 'Safe', [BOX, .22], GOLD, null],
-    ['vault-jester', 'Jester with the code', [[0, 0, -.6, .42, 0, 0, .6], [0, -.6, -.42, 0, 0, .6]], GOLD, /^Vault.*\b(Joker|Jester)\b/i],
+    ['vault-jester', 'Joker with the code', [[0, 0, -.6, .42, 0, 0, .6], [0, -.6, -.42, 0, 0, .6]], GOLD, /^Vault.*\b(Joker|Jester)\b/i],
     ['vault-waterfall', 'Vault console', SCREEN, BLUE, null],
     ['jester', 'Jester used', [[0, 0, -.6, .42, 0, 0, .6], [0, -.6, -.42, 0, 0, .6]], VIOLET, /^Jester (buff|weapon)/i],
     ['start-terminal', 'Console hacked', SCREEN, BLUE, /^(Alarm panel hacked|Reactor console hacked)/i],
