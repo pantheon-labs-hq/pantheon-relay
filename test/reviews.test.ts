@@ -8,7 +8,7 @@ import { setGithubKeys } from '../src/github';
 // @ts-expect-error (plain JavaScript, as the browser gets it)
 import { across, close, crossed, cut, lay, mark, moved, open, rooms, SAME, shapeOf } from '../web/mod/shape.js';
 // @ts-expect-error
-import { openTag, seen, tagMission, tagName } from '../web/mod/tags.js';
+import { isSaid, openTag, say, seen, tagMission, tagName } from '../web/mod/tags.js';
 // @ts-expect-error
 import { roomName } from '../web/mod/words.js';
 import { admin, call, E, j, T0 } from './helpers';
@@ -162,6 +162,14 @@ describe('a tile\'s lines on the page', () => {
     t.tags[1].by = 'no';
     expect((close(t as never) as O).tags).toEqual([{ ...learned, by: 'no' }, { kind: 'extraction', by: 'yes' }]);
     expect(close(open(tile({ tags: [learned] }) as never))).not.toHaveProperty('tags');
+  });
+  it('a tile is one shape at most, may be a spawn or extraction besides, and its halves have no shape', () => {
+    const tags = [openTag({ kind: 'extraction', n: 1, of: 2 })];
+    for (const k of ['big-room', 'extraction', 'hallway', 'start']) say(tags, k);
+    expect(tags.map((t: O) => t.kind + ':' + t.by).sort()).toEqual(['extraction:yes', 'hallway:yes', 'start:yes']);
+    expect((cut({ ...joined(), tags }, [105, 20], [105, 40], true) as { halves: O[] }).halves.map(x => x.tags.length)).toEqual([2, 2]);
+    for (const k of ['extraction', 'hallway', 'start']) say(tags, k);
+    expect([tags.map((t: O) => t.kind + ':' + t.by), isSaid(tags, 'extraction')]).toEqual([['extraction:'], false]);
   });
   it('says how sure a tag is, and shows a word it doesn\'t know as it is', () => {
     expect([[0, 0], [1, 1], [3, 3], [2, 5]].map(([n, of]) => seen({ n, of }))).toEqual(['', 'seen once', 'always here (3 of 3)', 'possible spot (2 of 5)']);
