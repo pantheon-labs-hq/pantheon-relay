@@ -175,9 +175,9 @@ describe('a tile\'s lines on the page', () => {
     const at = (o: number[], doors: number) => looksLike(open(tile({ outline: o, doors: Array(doors).fill([0, 0, 0, 12, 1]) }) as never));
     expect([at([0, 0, 120, 0, 0, 20, -120, 0], 2), at([0, 0, 60, 0, 0, 60, -60, 0], 2), at([0, 0, 36, 0, 0, 34, -36, 0], 2), at([0, 0, 36, 0, 0, 34, -36, 0], 1)]).toEqual(['hallway', 'big-room', 'small-connector', 'little-room']);
   });
-  it('says how sure a tag is, and shows a word it doesn\'t know as it is', () => {
+  it('says how sure a tag is, and shows a word it doesn\'t know without its hyphens', () => {
     expect([[0, 0], [1, 1], [3, 3], [2, 2]].map(([n, of]) => seen({ n, of }))).toEqual(['', 'seen once', 'always here (3 of 3)', 'possible spot (2 of 2)']);
-    expect([tagName({ kind: 'spy-vault', label: 'A' }), tagName({ kind: 'constructor' }), tagMission({ mission: 'MT_INTEL' }), tagMission({ mission: 'MT_NEW' }), tagMission({ mission: '' })]).toEqual(['Spy vault A', 'constructor', 'Spy', 'MT_NEW', 'Any mission']);
+    expect([tagName({ kind: 'spy-vault', label: 'A' }), tagName({ kind: 'made-up-word' }), tagMission({ mission: 'MT_INTEL' }), tagMission({ mission: 'MT_NEW' }), tagMission({ mission: '' })]).toEqual(['Spy vault A', 'Made up word', 'Spy', 'MT_NEW', 'Any mission']);
   });
   it('is not cut by a line that stops short, or runs outside', () => {
     expect(cut(joined(), [50, -5], [50, 15], true)).toHaveProperty('why');
