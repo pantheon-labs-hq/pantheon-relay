@@ -14,7 +14,7 @@
 // Pantheon listens to, which never leaves the PC (only the privacy notice),
 // version 18 map tiles the maintainer checks and corrects, one player's tile being enough then (only the privacy notice),
 // version 19 map tiles sent without a switch, in Europe after a yes (only the privacy notice),
-// version 20 profile pictures on the posts page (only the privacy notice; a draft until the owner approves it).
+// version 20 profile pictures and the game's pictures of items on the posts page (only the privacy notice; a draft until the owner approves it).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
@@ -260,6 +260,10 @@ and Pantheon then show the same number, and the browser gets nothing until you h
   messages or change anything else.
 - **What stays in the browser**: its key, and one cookie that keeps it signed in, for 90 days at most. The page keeps no
   posts and has no trackers. Anyone who uses that browser can read the posts until you sign out, there or in Pantheon.
+- **Pictures of items**: when a post holds a build, a loadout, a Riven, an item or a trade, the page loads the game's own
+  pictures of what is in it from Digital Extremes' server (content.warframe.com). Like any website, that server sees your
+  IP address, your browser and which pictures it loads, so it can tell which items you looked at. The page doesn't tell it
+  about the post, who wrote it or who you are.
 - **What to know**: the page's program comes from the relay each time you open it. So with it you trust the relay more than
   you do in Pantheon itself: a relay that somebody changed to do harm could read what the page opens, **your friends' posts
   included**. The same is true when a friend of yours reads your posts in a browser. An automatic check compares the page
@@ -366,7 +370,8 @@ requires.
 - **GitHub** runs the weekly program that merges map tiles (see Map tiles) and publishes the merged rooms. When your Pantheon
   looks for newer ones, or for a new version, GitHub sees your IP address, as any website does. It works under its own
   privacy policy.
-- **Digital Extremes**: the relay sends nothing to DE.
+- **Digital Extremes** (DE): the relay sends nothing to DE. A browser that shows posts loads the game's pictures of items
+  from DE's server, as described under Posts in a browser. DE works under its own privacy policy.
 
 ## The Discord server
 

@@ -24,6 +24,8 @@ import { hubFor } from '../hub';
 import { again, cookie, endBrowsers, enter, join, postsOpen, whoReads } from './browsers';
 
 const MAX_BODY = 64 * 1024;
+// The game's own pictures in posts with a build or an item (web/posts/view.js, icon). Nothing else may come from elsewhere.
+const PICTURES = 'https://content.warframe.com/PublicExport/Lotus/';
 export const isPostsHost = (env: Env, url: URL) => !!env.POSTS_ORIGIN && url.host === new URL(env.POSTS_ORIGIN).host;
 
 export async function postsSite(env: Env, req: Request, url: URL, ctx: ExecutionContext, now: number): Promise<Response> {
@@ -31,7 +33,7 @@ export async function postsSite(env: Env, req: Request, url: URL, ctx: Execution
   try { res = await answer(env, req, url, ctx, now); } catch (e) { res = errorResponse(e); }
   if (res.status === 101) return res;
   const out = new Response(res.body, res);
-  for (const [k, v] of Object.entries(pageHeaders(env.POSTS_ORIGIN))) out.headers.set(k, v);
+  for (const [k, v] of Object.entries(pageHeaders(env.POSTS_ORIGIN, { pictures: PICTURES }))) out.headers.set(k, v);
   return out;
 }
 

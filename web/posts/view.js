@@ -1,5 +1,6 @@
 // Draws the posts page. Everything is put on the page as text or as elements made here, never as HTML from a string:
-// what a friend writes is shown exactly as they wrote it, and nothing in a post is ever a link or a picture to load.
+// what a friend writes is shown exactly as they wrote it, and nothing in a post is ever a link or the address of a picture.
+// Pictures of items come from Digital Extremes' own server, at addresses from this page's own list (pictures.json).
 // What it draws has already gone through the app's own checks (engine/social-posts.js and social-cards.js, clean()).
 
 export function h(tag, props = {}, ...kids) {
@@ -36,39 +37,59 @@ function face(id, name, small, faces) {
 // ---- cards ----
 // names: { id without /Lotus/: English name }, or null while it loads. A name it doesn't have is said, never the id.
 const nameOf = (names, id) => (names && names[String(id).replace('/Lotus/', '')]) || '';
-function mods(names, list) {
+function mods(s, list) {
+  const names = s.names;
   if (!list.length) return null;
   if (!names) return h('p', { class: 'dim' }, some(list.length, 'mod'));
-  const known = list.map((m) => [nameOf(names, m.id), m.rank]).filter((x) => x[0]), rest = list.length - known.length;
-  return h('ul', {}, known.map(([n, r]) => h('li', { class: 'tag' }, n, r ? h('span', { class: 'dim' }, ` rank ${r}`) : null)), rest ? h('li', { class: 'tag dim' }, `${rest} more`) : null);
+  const known = list.map((m) => [nameOf(names, m.id), m.rank, m.id]).filter((x) => x[0]), rest = list.length - known.length;
+  return h('ul', {}, known.map(([n, r, id]) => h('li', { class: 'tag pic' }, icon(s, id), h('span', {}, n, r ? h('span', { class: 'dim' }, ` rank ${r}`) : null))), rest ? h('li', { class: 'tag dim' }, `${rest} more`) : null);
 }
-const SLOT = { frame: 'Warframe', primary: 'Primary', secondary: 'Secondary', melee: 'Melee', companion: 'Companion', companionWeapon: 'Companion weapon' };
-const goods = (title, list, mine) => (list.length ? h('div', {}, h('h3', {}, title), h('ul', {}, list.map((x) => h('li', { class: 'tag' }, x.n > 1 ? `${x.n} x ` : '', x.t, x.r ? ` (rank ${x.r})` : '', mine && x.g ? ' - to give away' : '')))) : null);
-function thing(card, names) {
+// The game's own picture of a thing, from Digital Extremes' server and nowhere else (the page's content policy allows only that
+// folder). The address comes from this page's own list, by game id: an id that isn't in it gets none, so a post can't make a
+// browser ask for anything of its writer's choosing. No referrer is sent. s.pictures: the lists of tools/make-pictures.mjs.
+const PICTURES = 'https://content.warframe.com/PublicExport/Lotus/', FILE = /^[A-Za-z0-9_\-./' ]{1,300}\.(png|jpg)!00_[A-Za-z0-9_+-]{1,80}$/;
+function icon(s, id, cls = '') {
+  const key = String(id).replace('/Lotus/', ''), box = h('span', { class: `icon ${cls}`, 'aria-hidden': 'true' });
+  const list = s.pictures.find((p) => Object.hasOwn(p.ids, key)), file = list && list.files[list.ids[key]];
+  if (typeof file !== 'string' || !FILE.test(file) || file.includes('..')) return box;
+  const img = h('img', { loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', alt: '' });
+  img.addEventListener('error', () => img.remove(), { once: true });
+  img.src = PICTURES + encodeURI(file);
+  box.append(img);
+  return box;
+}
+const SLOT = { frame: 'Warframe', primary: 'Primary', secondary: 'Secondary', melee: 'Melee', companion: 'Companion', companionWeapon: 'Companion weapon', exalted: 'Exalted', exalted2: 'Exalted', exalted3: 'Exalted' };
+const goods = (s, title, list, mine) => (list.length ? h('div', {}, h('h3', {}, title), h('ul', {}, list.map((x) => h('li', { class: 'tag pic' }, icon(s, x.i), h('span', {}, x.n > 1 ? `${x.n} x ` : '', x.t, x.r ? ` (rank ${x.r})` : '', mine && x.g ? ' - to give away' : ''))))) : null);
+function thing(card, s) {
   if (!card) return null;
-  const C = PantheonCards, box = (what, ...kids) => h('div', { class: 'thing' }, h('p', { class: 'dim small' }, what), ...kids);
+  const C = PantheonCards, names = s.names, box = (what, ...kids) => h('div', { class: 'thing' }, h('p', { class: 'dim small' }, what), ...kids);
   if (card.k === 'riven') {
     const facts = [card.mr ? `Mastery Rank ${card.mr}` : '', `rank ${card.rank}`, card.rerolls ? some(card.rerolls, 'roll') : 'never rolled'].filter(Boolean).join(', ');
-    return box('Riven', h('h3', {}, card.name), h('ul', {}, card.stats.map((s) => h('li', { class: s.curse ? 'tag curse' : 'tag' }, s.text, s.curse ? ' (curse)' : ''))), h('p', { class: 'dim small' }, facts));
+    return box('Riven', h('h3', { class: 'named' }, card.type ? icon(s, card.type, 'm') : null, card.name), h('ul', {}, card.stats.map((x) => h('li', { class: x.curse ? 'tag curse' : 'tag' }, x.text, x.curse ? ' (curse)' : ''))), h('p', { class: 'dim small' }, facts));
   }
-  if (card.k === 'item') return box('Item', h('h3', {}, card.name));
+  if (card.k === 'item') return box('Item', h('h3', { class: 'named' }, icon(s, card.id, 'l'), card.name));
   if (card.k === 'alert') return box('Alert', h('h3', {}, card.text), card.to ? h('p', { class: 'dim small' }, (card.to > Date.now() ? 'Until ' : 'Ended ') + new Date(card.to).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : null);
-  if (card.k === 'trade') return h('div', { class: 'thing' }, h('p', { class: 'dim small' }, 'Trade'), h('div', { class: card.want.length && card.have.length ? 'two' : '' }, goods('Wants', card.want), goods('Has', card.have, true)));
+  if (card.k === 'trade') return h('div', { class: 'thing' }, h('p', { class: 'dim small' }, 'Trade'), h('div', { class: card.want.length && card.have.length ? 'two' : '' }, goods(s, 'Wants', card.want), goods(s, 'Has', card.have, true)));
   if (card.k === 'loadout') {
     const l = C.loadout(card);
     return l && box('Loadout', h('h3', {}, l.name || 'Loadout', l.focus ? h('span', { class: 'dim' }, ` - ${l.focus}`) : null),
-      l.slots.map((s) => h('details', {}, h('summary', {}, h('span', { class: 'dim' }, `${SLOT[s.slot]}: `), s.name || nameOf(names, s.item) || 'an item', s.mods.length ? h('span', { class: 'dim' }, `, ${some(s.mods.length, 'mod')}`) : null), mods(names, s.mods))));
+      l.slots.map((x) => h('details', {}, h('summary', {}, icon(s, x.item, 'm'), h('span', {}, h('span', { class: 'dim' }, `${SLOT[x.slot] || 'Also'}: `), nameOf(names, x.item) || x.name || 'an item', x.mods.length ? h('span', { class: 'dim' }, `, ${some(x.mods.length, 'mod or Arcane', 'mods and Arcanes')}`) : null)), mods(s, x.mods))),
+      l.less ? h('p', { class: 'dim small' }, `${some(l.less, 'exalted item')} did not fit into the post.`) : null);
   }
   const b = C.build(card);
   if (!b) return null;
   const item = nameOf(names, b.item), kind = { W: 'Weapon build', F: 'Warframe build', G: 'Companion or vehicle build' }[b.kind];
-  return box(kind, h('h3', {}, b.name, item && !b.name.includes(item) ? h('span', { class: 'dim' }, ` - ${item}`) : null), mods(names, b.mods));
+  return box(kind, h('h3', { class: 'named' }, icon(s, b.item, 'l'), h('span', {}, b.name, item && !b.name.includes(item) ? h('span', { class: 'dim' }, ` - ${item}`) : null)), mods(s, b.mods));
 }
-export const needsNames = (list) => list.some((x) => x.post.card && (x.post.card.k === 'build' || x.post.card.k === 'loadout'));
+// Which of the page's own lists the cards among these posts need: names, and where the pictures are.
+export function needs(list) {
+  const has = (...kinds) => list.some((x) => x.post.card && kinds.includes(x.post.card.k)), more = has('item', 'trade');
+  return [has('build', 'loadout') && 'names', (more || has('build', 'loadout', 'riven')) && 'pictures', more && 'pictures-more'].filter(Boolean);
+}
 
 // ---- posts ----
 const LAST = 3;   // comments shown before "Show all"
-// x: one of PantheonPosts.timeline()'s entries. s: { me, names, open (the posts whose comments are all shown), hidden (keys), faces }.
+// x: one of PantheonPosts.timeline()'s entries. s: { me, names, pictures, open (the posts whose comments are all shown), hidden (keys), faces }.
 function post(x, s, on) {
   const p = x.post, T = PantheonThreads, name = x.mine ? 'You' : x.name;
   const about = [PantheonPosts.tagLabel(p.tag), p.edited ? 'edited' : '', p.auto ? 'posted by Pantheon' : ''].filter(Boolean).map((t) => ` \u00b7 ${t}`);
@@ -79,7 +100,7 @@ function post(x, s, on) {
   const other = (c) => (c.from === s.me.id || s.known.has(c.from) ? null : h('span', { class: 'dim small' }, ' Not your friend, ', h('span', { 'data-code-of': c.from }), ' \u00b7 '));
   return h('li', { class: 'card stack', 'data-post': p.id },
     h('div', { class: 'head' }, face(x.mine ? s.me.id : x.from, x.mine ? s.me.name || 'You' : name, false, s.faces), h('div', {}, h('b', {}, name), h('span', { class: 'dim small' }, clock(p.at), about))),
-    p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s.names),
+    p.text ? h('p', { class: 'words' }, p.text) : null, thing(p.card, s),
     counts.length ? h('p', { class: 'counts', 'aria-label': 'Reactions' }, counts) : null,
     all.length ? h('div', { class: 'thread stack' },
       all.length > shown.length ? h('button', { type: 'button', onclick: () => on.open(p.id) }, `Show all ${all.length} comments`) : null,
