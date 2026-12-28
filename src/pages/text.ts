@@ -13,13 +13,14 @@
 // version 17 map tiles merged once a week on GitHub and fetched by every Pantheon, not only with a new version, and the sound
 // Pantheon listens to, which never leaves the PC (only the privacy notice),
 // version 18 map tiles the maintainer checks and corrects, one player's tile being enough then (only the privacy notice),
-// version 19 map tiles sent without a switch, in Europe after a yes (only the privacy notice).
+// version 19 map tiles sent without a switch, in Europe after a yes (only the privacy notice),
+// version 20 the tags of a map tile: what happens in a room, in which type of mission and how often (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 19;
+export const TERMS_VERSION = 20;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -161,8 +162,8 @@ export const PRIVACY = `# Pantheon relay: privacy notice
 ## In short
 
 - **Nothing about you or your friends goes to the relay unless you make an identity and press Connect, and then only what
-  you choose.** Two other things are sent, both described below: **map tiles** (shapes of rooms; in Europe only after you
-  say yes) and **error reports** (what went wrong inside Pantheon, unless you turn them off).
+  you choose.** Two other things are sent, both described below: **map tiles** (shapes of rooms and what happens in them;
+  in Europe only after you say yes) and **error reports** (what went wrong inside Pantheon, unless you turn them off).
 - What you share with friends is **sealed**: only the friends you picked can open it. The relay passes it along and
   cannot read it. What you put in a squad search or a comment can also reach friends of that friend (see below).
 - A **public post** isn't sealed: every player who is signed in can read it, and so can the relay. A post is public only if
@@ -183,7 +184,7 @@ Also the sound your PC plays. Pantheon listens to it only in a Spy mission on Fo
 does not save it.
 
 A few things Pantheon learns from the game's log can go out, each described below: where you are playing (presence), a rare
-drop (automatic posts), and a room's name and planet (map tiles).
+drop (automatic posts), and a room's name, planet and tags (map tiles).
 
 An error report can hold a few words of what Pantheon was working on when it failed. Pantheon takes out your Windows user
 name, folders and account id before it sends one (see Error reports).
@@ -286,14 +287,16 @@ Pantheon learns the rooms of Warframe's levels from your maps, and shares them s
 sends nothing unless you say yes. You can change your answer at any time in Settings > Data and sites, and you get everyone's
 map tiles either way. Your PC decides whether to ask, by Windows' region and time zone, and sends neither.
 
-- **What is sent**: a room's outline, inner walls and doors, the tileset with its planet (such as Lua), the room's name, and how
-  good the reading is. Not your name, account or identity, your squad, your mission, when you played, your path through
-  the level, or any picture.
+- **What is sent**: a room's outline, inner walls and doors, the tileset with its planet (such as Lua), the room's name, how
+  good the reading is and how many of your missions showed it. Also the room's **tags**: what happens there (such as
+  extraction, a Spy vault or a boss fight), where in the room, in which type of mission (such as Spy), and in how many of
+  your missions of that type. Not your name, account or identity, your squad, a list of your missions, when you played, your
+  path through the level, or any picture.
 - **What the relay keeps with it**: a random tag, different for each tileset, so your PC can replace or delete what it sent;
   the day it came; and a scrambled form of the first part of your network address, also different for each tileset, used
   only to see that tiles come from different networks. The address itself is not stored.
 - **How long**: until your PC sends a better one, at most 180 days. You can delete it from Pantheon at any time: the tiles you delete are not sent again, but rooms your PC
-  learns later are. Rooms that
+  learns later are. Rooms and tags that
   several players agree on, and rooms that Pantheon's maintainer has checked and corrected, are merged into Pantheon's
   common map tiles. For a checked room one player's tile is enough, and the relay keeps a copy of what was checked, right or
   wrong, after that player's own is gone. None of these hold anything about who sent them, so they can't be taken out again.
