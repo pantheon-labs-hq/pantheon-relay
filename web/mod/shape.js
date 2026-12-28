@@ -2,7 +2,7 @@
 // drawing of the same room. A tile here is { ref, name, scale, q, full, looks, missions, outline, walls, doors }: outline a closed ring of
 // [x, y], walls open lines, doors [x, y, direction in degrees, width, missions], tags what the room is for (tags.js).
 // Lengths are map pixels.
-import { closeTag, openTag } from './tags.js';
+import { closeTag, isShape, openTag } from './tags.js';
 
 export const SMALLEST = 50, OUTLINE_MOST = 128, DOORS_MOST = 16;
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -105,7 +105,8 @@ export function cut(t, a, b, door) {
     if (nearest(at, [p.at, q.at], false).far < 4) { if (!door) halves.forEach((x) => x.doors.push([...d])); } else { const n = rings.map((r) => nearest(at, r, true).far); halves[Math.abs(n[0] - n[1]) < 0.01 ? home(at) : n[0] < n[1] ? 0 : 1].doors.push([...d]); }
   }
   // A tag with a place goes with it. One without stays on both, for the owner to take away where it doesn't belong.
-  for (const g of t.tags || []) (g.at ? [halves[home(g.at)]] : halves).forEach((x) => x.tags.push({ ...g }));
+  // The whole tile's shape (a hallway) says nothing of its halves.
+  for (const g of (t.tags || []).filter((x) => !isShape(x))) (g.at ? [halves[home(g.at)]] : halves).forEach((x) => x.tags.push({ ...g }));
   if (door) halves.forEach((x) => x.doors.push(doorOf(p.at, q.at)));
   return { halves };
 }

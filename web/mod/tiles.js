@@ -3,7 +3,7 @@
 // asks for the passkey; the weekly program then puts them into every player's map tiles. The lines come from players'
 // PCs: they are drawn from checked numbers alone, and nothing here says whose a tile is.
 import { across, box, close, crossed, cut, doorEnds, doorOf, DOORS_MOST, inside, lay, moved, nearest, open, rooms, SAME, shapeOf, SMALLEST } from './shape.js';
-import { KINDS, MISSIONS, sameTag, seen, tagMission, tagName, TAGS_MOST } from './tags.js';
+import { GENERAL, isSaid, isShape, KINDS, MISSIONS, sameTag, say, seen, tagMission, tagName, TAGS_MOST } from './tags.js';
 import { roomName, tileset } from './words.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -139,11 +139,13 @@ const ref = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Ar
 
 // ---- what the room is for ----
 function tagList(kit, w, again) {
-  const { h } = kit, many = w.parts.length > 1, all = w.parts.flatMap((p, i) => (p.keep ? p.tile.tags.map((g, n) => ({ g, i, n })) : []));
+  const { h } = kit, many = w.parts.length > 1, all = w.parts.flatMap((p, i) => (p.keep ? p.tile.tags.map((g, n) => ({ g, i, n })).filter(({ g }) => !isShape(g)) : []));
   const act = (label, run, words) => h('button', { type: 'button', 'aria-label': words, onclick: () => { change(w, run, false); on.tool = on.tool === 'place' ? 'look' : on.tool; again(); } }, label);
   const place = (i, n) => () => { on.tool = 'place'; on.placing = [i, n]; again(); };
-  return h('div', { class: 'tags' }, h('div', { class: 'row apart' }, h('h3', {}, 'What this room is for'), h('button', { type: 'button', onclick: () => tagBox(kit, w, again) }, 'Add a tag...')),
-    !all.length && h('p', { class: 'dim' }, 'No tags yet, such as extraction or a Spy vault.'),
+  const kinds = (p, i) => p.keep && h('div', { class: 'row' }, many && h('b', { class: `part${i % 4}` }, `Part ${i + 1}`), h('div', { class: 'seg', role: 'group', 'aria-label': many ? `What part ${i + 1} is` : 'What this tile is' },
+    GENERAL.map((k) => h('button', { type: 'button', 'aria-pressed': String(isSaid(p.tile.tags, k)), onclick: () => { change(w, () => { if (!isSaid(p.tile.tags, k) && p.tile.tags.length >= TAGS_MOST) { kit.tell(`A tile has at most ${TAGS_MOST} tags.`, true); return false; } say(p.tile.tags, k); }, false); if (on.tool === 'place') on.tool = 'look'; again(); } }, KINDS[k][0]))));
+  return h('div', { class: 'tags stack' }, h('h3', {}, 'What this tile is'), w.parts.map(kinds), h('div', { class: 'row apart' }, h('h3', {}, 'What happens in this room'), h('button', { type: 'button', onclick: () => tagBox(kit, w, again) }, 'Add a tag...')),
+    !all.length && h('p', { class: 'dim' }, 'No tags yet, such as a Spy vault or a defense target.'),
     all.length > 0 && h('ul', { class: 'lines' }, all.map(({ g, i, n }, k) => {
       const name = tagName(g), tags = w.parts[i].tile.tags, said = g.by === 'no' ? 'you said it is wrong' : g.by ? 'your word' : 'learned from players\' maps';
       return h('li', { class: 'row apart' }, h('span', { class: g.by === 'no' && 'struck' }, h('b', {}, `${k + 1}. ${name}`), h('div', { class: 'dim' }, [tagMission(g), many && `part ${i + 1}`, seen(g), said, g.at && 'marked on the tile'].filter(Boolean).join(', '))),
@@ -153,7 +155,7 @@ function tagList(kit, w, again) {
 }
 function tagBox(kit, w, again) {
   const { h } = kit, kept = w.parts.map((p, i) => i).filter((i) => w.parts[i].keep), option = ([v, words]) => h('option', { value: v }, words);
-  const word = h('input', { maxlength: 32, placeholder: 'boss-door' }), other = h('label', { class: 'field', hidden: true }, h('span', {}, 'Your word for it, in small letters and hyphens'), word), kind = h('select', { onchange: () => { other.hidden = kind.value !== '*'; suggest(); } }, Object.entries(KINDS).map(([k, [words]]) => option([k, words])), option(['*', 'Something else...']));
+  const word = h('input', { maxlength: 32, placeholder: 'boss-door' }), other = h('label', { class: 'field', hidden: true }, h('span', {}, 'Your word for it, in small letters and hyphens'), word), kind = h('select', { onchange: () => { other.hidden = kind.value !== '*'; suggest(); } }, Object.entries(KINDS).filter(([k]) => !isShape({ kind: k })).sort((a, b) => a[1][0].localeCompare(b[1][0])).map(([k, [words]]) => option([k, words])), option(['*', 'Something else...']));
   const mission = h('select', {}, option(['', 'Any mission']), Object.entries(MISSIONS).map(option)), label = h('input', { maxlength: 8 }), part = h('select', {}, kept.map((i) => option([i, `Part ${i + 1}`]))), mark = h('input', { type: 'checkbox' }), bad = h('p', { class: 'warn', role: 'alert', hidden: true });
   const suggest = () => { const [, ...of] = KINDS[kind.value] || []; mission.value = of.length === 1 ? of[0] : ''; }; suggest();   // (one that goes with one mission)
   const field = (words, el) => h('label', { class: 'field' }, h('span', {}, words), el), refuse = (words) => { bad.textContent = words; bad.hidden = false; };
@@ -190,7 +192,7 @@ function board(kit, r, w, again) {
         return [on.tool === 'edge' && Math.hypot(q[0] - z[0], q[1] - z[1]) > 22 * u && s('circle', { cx: (q[0] + z[0]) / 2, cy: (q[1] + z[1]) / 2, r: 4 * u, class: 'between', 'data-add': `${i} ${n}` }), s('circle', { cx: q[0], cy: q[1], r: 7 * u, class: 'point', 'data-point': `${i} ${n}` })]; }) : [])].filter(Boolean)), ...marks(u), line);
   }
   // Each tag that has a place, with its number in the list.
-  function marks(u) { return w.parts.flatMap((p) => (p.keep ? p.tile.tags : [])).flatMap((g, k) => (g.at && g.by !== 'no' ? [s('circle', { cx: g.at[0], cy: g.at[1], r: 11 * u, class: 'tag' }), s('text', { x: g.at[0], y: g.at[1], 'font-size': 13 * u, class: 'tag' }, String(k + 1))] : [])); }
+  function marks(u) { return w.parts.flatMap((p) => (p.keep ? p.tile.tags.filter((g) => !isShape(g)) : [])).flatMap((g, k) => (g.at && g.by !== 'no' ? [s('circle', { cx: g.at[0], cy: g.at[1], r: 11 * u, class: 'tag' }), s('text', { x: g.at[0], y: g.at[1], 'font-size': 13 * u, class: 'tag' }, String(k + 1))] : [])); }
   let drag = null;
   const redraw = () => { on.at = r; again(); };
   svg.addEventListener('pointerdown', (e) => {
