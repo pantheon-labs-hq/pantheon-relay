@@ -19,7 +19,7 @@ import type { Ctx } from '../router';
 
 export const MAX_TILES_BODY = 256 * 1024;
 export const TILES_KEEP_MS = 180 * DAY;
-const TILES_MAX = 64, OUTLINE_MAX = 128, WALL_POINTS = 1024, DOORS_MAX = 16, TAGS_MAX = 16, SPAN = 32767, PAGE = 20;
+const TILES_MAX = 64, OUTLINE_MAX = 128, WALL_POINTS = 1024, DOORS_MAX = 16, TAGS_MAX = 16, SPOTS_MAX = 32, SPAN = 32767, PAGE = 20;
 const SET = /^[A-Za-z][A-Za-z0-9_]{0,59}$/, NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}(\/[A-Za-z][A-Za-z0-9_]{0,79})?$/;
 // Taken without the owner opening them first (2026-12-27, "automatically"): the game's own places and level folders, as Pantheon
 // names them (Lua_Orokin). Any other name waits until the owner opens it, and one the owner closed stays closed.
@@ -44,8 +44,16 @@ const line = (v: unknown, lo: number, hi: number): v is number[] => {
 
 // What happens in a room (2026-12-28): kind (a word of Pantheon's list, app/data/tile-tags.json; the relay takes any word of that
 // shape), mission (the game's code for the type, '' for any), label (vault A), n of the "of" missions of that type that showed
-// it, at (where, as a door is given), by: a person's "yes" or "no", which only a review may carry.
-export interface Tag { kind: string, mission?: string, label?: string, n?: number, of?: number, at?: [number, number], by?: string }
+// it, at (where, as a door is given), spots (each place of it, [x, y, n]: a vault's consoles; n of the missions showed it there),
+// by: a person's "yes" or "no". Only a review may carry by, gone (places [x, y] a person called wrong) and spots with n 0
+// (set by hand).
+export interface Tag { kind: string, mission?: string, label?: string, n?: number, of?: number, at?: [number, number], spots?: number[][], gone?: number[][], by?: string }
+// A list of places, each made again: x, y and, when more is given, that last number up to `most`; null when one is out of shape.
+function places(v: unknown, size: 2 | 3, least = 0, most = 0): number[][] | null {
+  if (!Array.isArray(v) || v.length > SPOTS_MAX) return null;
+  const ok = v.every(p => Array.isArray(p) && p.length === size && int(p[0], -SPAN, SPAN) && int(p[1], -SPAN, SPAN) && (size === 2 || int(p[2], least, most)));
+  return ok ? v.map(p => [...p]) : null;
+}
 function cleanTag(v: unknown, review: boolean): Tag | null {
   const t = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, o = { kind: t.kind } as Tag;
   if (typeof t.kind !== 'string' || !/^[a-z][a-z-]{0,31}$/.test(t.kind)) return null;
@@ -55,8 +63,10 @@ function cleanTag(v: unknown, review: boolean): Tag | null {
   if (!int(n, 0, 1e5) || !int(of, 0, 1e5) || n > of) return null;
   if (of) { o.n = n; o.of = of; }
   if (t.at !== undefined) { if (!Array.isArray(t.at) || t.at.length !== 2 || !t.at.every(x => int(x, -SPAN, SPAN))) return null; o.at = [t.at[0], t.at[1]]; }
+  if (t.spots !== undefined) { const l = places(t.spots, 3, review ? 0 : 1, review ? 1e5 : n); if (!l) return null; if (l.length) o.spots = l; }
+  if (t.gone !== undefined) { const l = review ? places(t.gone, 2) : null; if (!l) return null; if (l.length) o.gone = l; }
   if (t.by !== undefined && t.by !== '') { if (!review || (t.by !== 'yes' && t.by !== 'no')) return null; o.by = t.by; }
-  return o.by || o.n ? o : null;   // (one nobody saw and nobody said is no tag)
+  return o.by || o.n || o.gone ? o : null;   // (one nobody saw and nobody said is no tag)
 }
 export interface Tile { ref: string, name: string, scale: number, outline: number[], walls: number[][], doors: number[][], q: number, full: number, looks: number, missions: number, tags?: Tag[] }
 // A tile made again from its checked fields alone, or null: a field the relay does not know is never kept.
