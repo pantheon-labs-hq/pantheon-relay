@@ -73,6 +73,19 @@ describe('map tiles', () => {
     expect(cleanTile(tile({ tags: [{ kind: 'vault', by: 'no' }, { kind: 'boss-arena', by: 'yes', at: [1, 2] }] }), true)!.tags).toEqual([{ kind: 'vault', by: 'no' }, { kind: 'boss-arena', at: [1, 2], by: 'yes' }]);
     expect(cleanTile(tile({ tags: [] }))).not.toHaveProperty('tags');
   });
+  it('takes the exact places of a tag, and wrong ones or ones set by hand only in a review', async () => {
+    const tag = { kind: 'spy-console', n: 3, of: 4, at: [5, -9], spots: [[5, -9, 3], [40, 2, 1]] };
+    expect((await send({ tiles: [tile({ tags: [tag] })] })).status).toBe(200);
+    expect(((await list()).samples[0].tiles as { tags: object[] }[])[0].tags).toEqual([tag]);
+    for (const t of [{ spots: 1 }, { spots: [[1, 2]] }, { spots: [[1, 2, 3, 4]] }, { spots: [[1.5, 2, 1]] }, { spots: [[40000, 0, 1]] }, { spots: [[1, 2, 0]] }, { spots: [[1, 2, 4]] },
+      { spots: [[1, 2, 'x']] }, { spots: Array(33).fill([1, 2, 1]) }, { gone: [[1, 2]] }]) {
+      expect((await send({ tiles: [tile({ tags: [{ ...tag, ...t }] })] })).status, JSON.stringify(t)).toBe(400);
+    }
+    const said = [{ kind: 'spy-console', spots: [[1, 2, 0]], gone: [[9, 9]], by: 'yes' }, { kind: 'terminal', n: 1, of: 2, gone: [[3, 4]] }];
+    expect(cleanTile(tile({ tags: said }), true)!.tags).toEqual(said);
+    expect(cleanTile(tile({ tags: [{ kind: 'terminal', gone: [[3, 4, 5]] }] }), true)).toBeNull();
+    expect(cleanTile(tile({ tags: [{ ...tag, spots: [] }] }))!.tags![0]).not.toHaveProperty('spots');
+  });
   it('takes the game\'s own tilesets unopened and lists them then; one the owner closed stays closed, another name waits', async () => {
     await E.DB.prepare("DELETE FROM tile_sets WHERE name IN ('Lua_Orokin', 'Hollvania_Vania')").run();
     expect((await send({ set: 'Hollvania_Vania' })).status).toBe(200);
