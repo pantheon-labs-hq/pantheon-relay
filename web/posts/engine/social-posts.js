@@ -9,7 +9,7 @@
 'use strict';
 
 (function (global) {
-  const TEXT_MAX = 1000, POSTS_MAX = 30, TOTAL_MAX = 24000, KEEP_MS = 180 * 24 * 3600 * 1000;
+  const TEXT_MAX = 1000, POSTS_MAX = 30, TOTAL_MAX = 24000, MORE_MAX = 40000, KEEP_MS = 180 * 24 * 3600 * 1000;
   // What a post is about: a fixed list, so friends can filter and a made-up tag shows as none.
   const TAGS = [{ id: 'build', label: 'Build' }, { id: 'fashion', label: 'Fashion' }, { id: 'mission', label: 'Mission' }, { id: 'riven', label: 'Riven' }, { id: 'trade', label: 'Trade' }];
   const tagLabel = id => (TAGS.find(t => t.id === id) || {}).label || '';
@@ -26,7 +26,8 @@
   // Posts newest first, within the caps. The oldest go first. A map replay is larger than all other cards together may be,
   // and the whole list travels again with every comment: only the newest two keep their map, older ones just their title.
   // (2026-12-28) A shared loadout's finished figures only use the room that is left, the newest post's first: they never
-  // push a post out.
+  // push a post out. (2026-12-29) The same for the newer details of a loadout (PantheonCards.core), which have room of their
+  // own beside TOTAL_MAX: MORE_MAX. An older Pantheon doesn't see them, so it counts as before.
   const REPLAYS_MAX = 2;
   function keep(list, now) {
     const out = [], C = global.PantheonCards;
@@ -34,15 +35,16 @@
     for (let p of list.slice().sort((a, b) => b.at - a.at)) {
       const whole = !!p.card && p.card.k === 'replay' && ++replays <= REPLAYS_MAX;
       if (p.card && p.card.k === 'replay' && !whole) p = Object.assign({}, p, { card: C.slim(p.card) });
-      const size = p.text.length + (whole ? 200 : C.size(C.bare(p.card)));
+      const size = p.text.length + (whole ? 200 : C.size(C.core(p.card)));
       if (out.length >= POSTS_MAX || now - p.at > KEEP_MS || total + size > TOTAL_MAX) break;
       total += size; out.push(p);
     }
+    let more = Math.max(0, TOTAL_MAX - total) + MORE_MAX;
     return out.map(p => {
-      const more = C.size(p.card) - C.size(C.bare(p.card));
-      if (total + more > TOTAL_MAX) return Object.assign({}, p, { card: C.bare(p.card) });
-      total += more;
-      return p;
+      if (!p.card || p.card.k !== 'loadout') return p;
+      const least = C.size(C.core(p.card)), card = [p.card, C.bare(p.card), C.core(p.card)].find(c => C.size(c) - least <= more);
+      more -= C.size(card) - least;
+      return card === p.card ? p : Object.assign({}, p, { card });
     });
   }
   // card: the post's card, with which it needs no words.
@@ -108,7 +110,7 @@
       .sort((a, b) => b.at - a.at || (a.post.id < b.post.id ? -1 : 1));
   }
 
-  const api = { TEXT_MAX, POSTS_MAX, TOTAL_MAX, KEEP_MS, TAGS, tagLabel, cleanText, checkText, add, edit, remove, part, clean, join, timeline };
+  const api = { TEXT_MAX, POSTS_MAX, TOTAL_MAX, MORE_MAX, KEEP_MS, TAGS, tagLabel, cleanText, checkText, add, edit, remove, part, clean, join, timeline };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonPosts = api;
 })(typeof window !== 'undefined' ? window : globalThis);

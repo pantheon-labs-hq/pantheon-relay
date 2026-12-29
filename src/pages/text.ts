@@ -18,12 +18,13 @@
 // version 21 profile pictures and pictures of items on the posts page, from Digital Extremes' server, and map replays in posts (only the privacy notice).
 // version 22 a loadout on a post carries the stats worked out from its items and mods (only the privacy notice).
 // version 23 a look on a post: a Warframe's cosmetic parts and colors (only the privacy notice).
+// version 24 a loadout on a post carries Archon Shards, Focus ways, Forma, slot polarities and Rivens too (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 23;
+export const TERMS_VERSION = 24;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -223,8 +224,8 @@ not where.
 friend, whose Pantheon passes it on, with your name and your identity's public key, to everyone who gets the post. They
 may not be your friends. Reactions are passed on as numbers, without names, but the post's writer sees who reacted.
 
-A post can carry a card: a build, a loadout (its items, mods and Arcanes and the stats worked out from them, without
-Rivens), a look (a Warframe's cosmetic parts and colors, no picture of yours), a Riven with its stats, an item, an alert,
+A post can carry a card: a build, a loadout (the items you chose with their mods, Arcanes, Rivens, slot polarities and
+Forma count, the Warframe's Archon Shards, the Focus ways you have on, and the stats worked out from all this), a look (a Warframe's cosmetic parts and colors, no picture of yours), a Riven with its stats, an item, an alert,
 what you want and have to trade, or a map replay: a mission's map with its name, type, length and starting minute, the way you went and what happened where, and nothing about your squad mates.
 
 **Automatic posts.** Off until you turn them on. Then Pantheon posts by itself when you finish a Prime set, reach a new
