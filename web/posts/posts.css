@@ -54,14 +54,19 @@ select{min-height:36px;margin-bottom:6px;padding:5px 10px;border:1px solid var(-
 dialog.panel{width:min(1180px,calc(100vw - 24px))}.panel>*+*{margin-top:14px}
 .panel-top{display:flex;align-items:center;gap:14px}.panel-top>div{flex:1;min-width:0}
 .items{display:flex;flex-wrap:wrap;gap:6px}.items button{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 5px;font-weight:400}
-.panel-parts{display:grid;grid-template-columns:300px minmax(0,1fr) 300px;gap:18px;align-items:start}.panel-parts.only{display:block}
+.panel-parts{display:grid;grid-template-columns:270px minmax(0,1fr) 290px;gap:16px;align-items:start}.panel-parts.folded{grid-template-columns:270px minmax(0,1fr) 58px}.panel-parts.only{display:block}
 .stats,.adds{padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--night)}
 table{width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}caption{font-weight:600;font-size:1rem;text-align:left}
 thead th{font-weight:400;color:var(--mist)}th,td{padding:4px 0 4px 8px;text-align:right}tbody th{padding-left:0;font-weight:400;text-align:left}tbody tr{border-top:1px solid var(--line)}td:nth-child(2){color:var(--bright)}td.up{color:var(--green)}.total>*{font-weight:600}
-.mod-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px}.mod-cards li{display:grid;gap:3px;align-content:start;text-align:center;overflow-wrap:anywhere;font-size:.92rem;line-height:1.3}
-.icon.card-pic{width:100%;height:104px;border:1px solid var(--line)}
-.adds>*+*{margin-top:12px}.from{display:flex;align-items:center;gap:10px}.from b,.from span span{display:block}.adds li{padding:7px 0;border-top:1px solid var(--line)}.adds .from{margin-bottom:6px}.gain{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px}
-@media(max-width:900px){.panel-parts{grid-template-columns:minmax(0,1fr)}.mod-cards{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}.icon.card-pic{height:84px}}
+/* The mods, laid out as on the app's upgrade screen; the border says the mod's rarity, as the game's cards do */
+.board{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,1fr);gap:10px;align-items:center}.board.alone{grid-template-columns:minmax(0,1fr)}
+.board .slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 10px}.board .slots.top{display:flex;justify-content:center;margin-bottom:12px}.slots.top>li{width:calc(25% - 8px)}.board .slots.beside{grid-template-columns:minmax(0,1fr)}
+.slot{display:grid;gap:2px;align-content:start;min-width:0;text-align:center;overflow-wrap:break-word;font-size:.84rem;line-height:1.25}.slot b{font-weight:600}
+.mod-pic{--edge:var(--line);display:grid;place-items:center;height:74px;border:2px solid var(--edge);border-width:3px 2px;border-radius:7px 7px 3px 3px;background:var(--night);overflow:hidden}.mod-pic img{width:100%;height:100%;object-fit:cover}
+.mod-pic.common{--edge:#b0764a}.mod-pic.uncommon{--edge:#b9c2cf}.mod-pic.rare{--edge:#dcb553}.mod-pic.legendary{--edge:#f2f6ff;box-shadow:0 0 7px #cfe0ff70}.mod-pic.riven{--edge:#a77be8}.mod-pic.empty{border-style:dashed;opacity:.6}
+.mod-pic.arcane{height:64px;border-color:transparent;background:none}.mod-pic.arcane img{object-fit:contain}
+.adds>*+*{margin-top:12px}.from{display:flex;align-items:center;gap:10px}.from b,.from span span{display:block}.adds li{padding:7px 0;border-top:1px solid var(--line)}.adds .from{margin-bottom:6px}.adds-top{display:flex;align-items:start;justify-content:space-between;gap:8px}.adds .fold{min-height:30px;padding:2px 9px}.adds.shut{padding:10px 8px;text-align:center}.adds.shut .adds-top{justify-content:center}.gain{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px}
+@media(max-width:900px){.panel-parts{grid-template-columns:minmax(0,1fr)}.panel-parts.folded{grid-template-columns:minmax(0,1fr)}.mod-pic{height:58px}}@media(max-width:520px){.board,.board .slots{column-gap:6px}.mod-pic{height:48px}.mod-pic.arcane{height:44px}.slot{font-size:.62rem}.slot .small{font-size:.62rem}}
 /* A map replay (engine/replay-card-view.js) */
 .replay-post{margin:0;display:grid;gap:8px}.replay-post-words{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .replay-post-map{display:block;max-width:100%;max-height:440px;border-radius:6px;justify-self:start}.replay-post-bar{display:flex;gap:12px;align-items:center}

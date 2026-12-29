@@ -190,11 +190,11 @@ function draw() {
   for (const x of page.querySelectorAll('[data-code-of]')) codeOf(x.dataset.codeOf).then((t) => { x.textContent = t || ''; }, () => {});
 }
 const codes = new Map(), codeOf = (id) => { if (!codes.has(id)) codes.set(id, X.fingerprint(id).then((f) => C.friendCode(f))); return codes.get(id); };
-// The page's own lists (names.json, glyphs.json, pictures.json, pictures-more.json), each fetched once, when a post first needs it.
+// The page's own lists (names.json, rarities.json, glyphs.json, pictures.json, pictures-more.json), each fetched once, when a post first needs it.
 const lists = new Map();
 function load(name) {
   if (lists.has(name)) return;
-  lists.set(name, fetch(`${name}.json`).then((r) => (r.ok ? r.json() : Promise.reject())).then((o) => { if (name === 'names' || name === 'glyphs') s[name] = o; else s.pictures.push(o); draw(); }).catch(() => { lists.delete(name); }));
+  lists.set(name, fetch(`${name}.json`).then((r) => (r.ok ? r.json() : Promise.reject())).then((o) => { if (name === 'names' || name === 'glyphs') s[name] = o; else if (name === 'rarities') s.rarities = new Map(Object.entries(o).map(([r, ids]) => [r, new Set(ids)])); else s.pictures.push(o); draw(); }).catch(() => { lists.delete(name); }));
 }
 function say(how, text) { const l = $('live'); if (l.textContent !== text) l.textContent = text; l.className = how ? `live ${how}` : 'live'; }
 setInterval(() => { for (const t of document.querySelectorAll('time[data-at]')) { const w = when(Number(t.dataset.at)); if (t.textContent !== w) t.textContent = w; } }, 60000);

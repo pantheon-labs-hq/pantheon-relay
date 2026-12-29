@@ -98,6 +98,13 @@ describe('the page\'s address', () => {
       expect(ids.filter(([id, at]) => !/^[A-Za-z0-9_/]{1,200}$/.test(id) || !o.files[at])).toEqual([]);
     }
   });
+  it('knows the rarity of mods by id, for the border of their cards, each mod once', async () => {
+    const o = await j<Record<string, string[]>>(await hit('', null, { method: 'GET', path: '/rarities.json' })), ids = Object.values(o).flat();
+    expect(Object.keys(o).sort()).toEqual(['common', 'legendary', 'rare', 'uncommon']);
+    expect(ids.length).toBeGreaterThan(1000);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter((id) => !/^[A-Za-z0-9_/]{1,200}$/.test(id))).toEqual([]);
+  });
   it('has the app\'s files as they were copied', async () => {
     const file = async (p: string) => (await hit('', null, { method: 'GET', path: '/engine/' + p })), from = await j<{ files: Record<string, string> }>(await file('from.json'));
     expect(Object.keys(from.files).length).toBeGreaterThan(5);
