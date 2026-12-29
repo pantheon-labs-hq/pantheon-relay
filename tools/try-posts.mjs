@@ -66,9 +66,13 @@ export async function link(me, friends, hide) {
 export const stop = () => mf.dispose();
 
 const up = (...ids) => ids.map((id) => [id, 5]);
-const LOADOUT = { k: 'loadout', name: 'Example set', focus: 'Zenurik', slots: {
-  frame: { i: '/Lotus/Powersuits/AntiMatter/NovaPrime', n: 'Nova Prime', m: up('Mods/Warframe/AvatarHealthMaxMod', 'Mods/Warframe/AvatarAbilityStrengthMod', 'Mods/Warframe/AvatarAbilityRangeMod'), r: up('CosmeticEnhancers/Utility/GolemArcaneRadialEnergyOnEnergyPickup'), f: { r: [['health', 1480], ['energy', 262.5], ['strength', 130], ['range', 145]] } },
-  primary: { i: '/Lotus/Weapons/Tenno/Bows/PrimeHuntingBow', n: 'Paris Prime', m: up('Mods/Rifle/WeaponDamageAmountMod', 'Mods/Rifle/WeaponCritChanceMod'), f: { n: ['Charged shot'], r: [['critChance', 112.5, 157.5], ['critMultiplier', 2.2], ['a0', 1040, 1300], ['Puncture', 832, 1040]], p: [['frame', 1, 'every', 120, 150]] } } } };
+// (With shards, Focus ways, polarities and a Riven, and what each adds: the short fields are told in engine/social-cards.js.)
+const LOADOUT = { k: 'loadout', name: 'Example set', focus: 'Madurai', fw: [['Example/ExampleWay', 3, 0, 'Example Way', '+30% physical damage']], slots: {
+  frame: { i: '/Lotus/Powersuits/AntiMatter/NovaPrime', n: 'Nova Prime', m: up('Mods/Warframe/AvatarHealthMaxMod', 'Mods/Warframe/AvatarAbilityStrengthMod', 'Mods/Warframe/AvatarAbilityRangeMod'), r: up('CosmeticEnhancers/Utility/GolemArcaneRadialEnergyOnEnergyPickup'), sh: [['Azure', 'Health', 1, '+225 health'], ['Azure', 'Health', 1, '+225 health'], 0, ['Amber', 'Casting Speed', 0, '+25% casting speed']], fo: 4, q: { m: '11240000', a: '1' },
+    f: { s: [[0, 'health', 225], [1, 'health', 225]], r: [['health', 1480], ['energy', 262.5], ['strength', 130], ['range', 145]] } },
+  primary: { i: '/Lotus/Weapons/Tenno/Bows/PrimeHuntingBow', n: 'Paris Prime', m: up('Mods/Rifle/WeaponDamageAmountMod', 'Mods/Rifle/WeaponCritChanceMod'), fo: 2, q: { m: '11000000' },
+    rv: { at: 2, i: '/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare', r: 8, p: '1', mr: 12, rr: 14, s: [['WeaponCritDamageMod', 1.72, 0, 1]], t: ['+172% Critical Damage'] },
+    f: { w: [[0, 'every', 60, 75, 1]], b: [['Example Ability: +50% critical chance', 'critChance', 50]], n: ['Charged shot'], r: [['critChance', 112.5, 157.5], ['critMultiplier', 2.2], ['a0', 1040, 1300], ['Puncture', 832, 1040]], p: [['frame', 1, 'every', 120, 150]] } } } };
 
 // A made-up mission's map with a walk through its rooms, as Pantheon makes it from a kept map.
 const ROOMS = [[60, 340, 300, 200], [360, 400, 160, 80], [520, 240, 360, 340], [880, 380, 180, 90], [1060, 260, 280, 320]];

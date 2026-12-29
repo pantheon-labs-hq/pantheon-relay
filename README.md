@@ -226,7 +226,7 @@ and `watch-page` compares the live page with this repository every hour from Git
 
 **The app's code in it.** `web/posts/engine/` holds copies of the app's own files for opening and checking posts, made by
 `node tools/copy-engine.mjs <the app's folder>`; the tests check that nobody edits them here. `names.json` has the game's item
-names (`tools/make-names.mjs`).
+names and `rarities.json` which mods are of which rarity, for the border of their cards (both `tools/make-names.mjs`).
 
 ## Public posts
 

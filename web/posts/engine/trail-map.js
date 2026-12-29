@@ -244,8 +244,13 @@
       if (n('spawnedAt') && to >= n('spawnedAt') - 1000 && at <= n('spawnedAt') + SPAWN_MS && (!spawn || at < spawn.at)) spawn = place();
       if (n('extractAt') && at <= n('extractAt') + 1000 && to >= n('extractAt') - EXTRACT_MS && (!exit || at >= exit.at)) exit = place();
     })));
-    const out = { start: null, end: null }, a = path.panels.findIndex(p => p.start);
-    let b = path.panels.length - 1; while (b >= 0 && !path.panels[b].end) b--;
+    const out = { start: null, end: null }, first = path.panels.findIndex(p => p.start);
+    let a = first, b = path.panels.length - 1; while (b >= 0 && !path.panels[b].end) b--;
+    // (an open world's panels are its surface and its caves, not one after the other: there the last to be on is told by the times)
+    if (path.world && a >= 0) {
+      const when = path.panels.map(p => (p.times || []).reduce((all, t) => all.concat(t.filter(v => v !== null)), []));
+      when.forEach((t, i) => { if (!t.length) return; if (!when[a].length || Math.min(...t) < Math.min(...when[a])) a = i; if (!when[b].length || Math.max(...t) > Math.max(...when[b])) b = i; });
+    }
     if (spawn) out.start = { panel: spawn.panel, x: spawn.x, y: spawn.y, text: named('Spawn', l.spawnTile), colour: START };
     else if (a >= 0) out.start = { panel: a, x: path.panels[a].start[0], y: path.panels[a].start[1], text: 'First seen', colour: START };
     if (exit) out.end = { panel: exit.panel, x: exit.x, y: exit.y, text: named('Extraction', l.extractTile), colour: END };
@@ -304,8 +309,11 @@
     ['kuva-siphon', 'Kuva Siphon', [[0, -.6, .42, .15, .25, .5, -.25, .5, -.42, .15, 0, -.6]], RED, /^(A Kuva siphon is up|Kuva siphon started)/i, /^Kuva siphon (destroyed|finished)/i, null, 'Kuva Siphon destroyed', 'Kuva Siphon escaped'],
     ['kuva-braid', 'Siphon tendril', [CROSS[0]], RED, /^Siphon tendril destroyed/i],
     ['hit-squad', 'Hit squad', [[0, -.6, -.4, 0, -.05, -.6, .3], [0, .6, -.4, .6, .3, 0, -.05]], ORANGE, /hit squad is coming/i, /^Hit squad killed/i, null, 'Hit squad killed'],
+    ['reinforcements', 'Scaldra vehicle with troops', [[-.65, .25, -.65, -.05, -.4, -.1, -.2, -.45, .3, -.45, .5, -.1, .65, -.05, .65, .25, -.65, .25], [-.35, .5, -.35, .25], [.35, .5, .35, .25]], ORANGE, /^A Scaldra (?:car|vehicle) brings troops/i],
     ['racket-kin', 'Chips delivered', [.55, .25], GOLD, /^Chips delivered/i],
     ['boss-fight', 'The mission\u2019s boss', SKULL, ORANGE, /: the fight begins$|^The Archon arrives|^The Orowyrm fight began|^All three control relays charged/i, /: beaten$|\bdefeated$|^Profit-Taker destroyed/i, null, 'Boss beaten'],
+    ['eidolon', 'Eidolon', SKULL, BLUE, /^The (Tera|Gantu|Hydro)lyst is out/i, /^(Tera|Gantu|Hydro)lyst captured/i, null, 'Eidolon captured'],
+    ['lure', 'Lure captured', [.6, [0, -.35, 0, .35], [-.35, 0, .35, 0]], BLUE, /\bcaptured a lure\b/i],
     ['void-angel', 'Void Angel', SKULL, VIOLET, /^Void Angel spawned|^The Void Angel is coming/i, /^Void Angel killed/i, null, 'Void Angel killed'],
     ['thrax', 'Thrax', [.55, [0, -.35, 0, .35]], VIOLET, /\bThrax\b/i],
     ['vault-code', 'Vault code console', [BOX, [-.2, -.1, -.2, .2], [0, -.1, 0, .2], [.2, -.1, .2, .2]], BLUE, /^(You|A squad mate) pressed a code console/i],
