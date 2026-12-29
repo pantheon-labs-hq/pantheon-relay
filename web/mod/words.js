@@ -49,7 +49,7 @@ const FOLDERS = { Infestation: 'Infested Ship', EntratiLab: 'Albrecht\'s Laborat
 const apart = (s) => s.replace(/([a-z])(?=[A-Z])/g, '$1 ').replace(/_/g, ' ');
 export function tileset(name) {
   const m = /^([A-Za-z0-9]+)_(.+)$/.exec(name), folder = m ? m[2] : name;
-  return { place: m ? apart(m[1]).replace(/^Hollvania$/, 'H\u00f6llvania') : 'No planet', kind: FOLDERS[folder] || apart(folder) };
+  return { place: m ? apart(m[1]).replace(/^Hollvania$/, 'H\u00f6llvania').replace(/^Albrechts Labs$/, 'Albrecht\'s Labs') : 'No planet', kind: FOLDERS[folder] || apart(folder) };
 }
 
 // What a room's code begins with, in words, as Pantheon has them (its app/data/labels.json, "rooms"; the longest beginning

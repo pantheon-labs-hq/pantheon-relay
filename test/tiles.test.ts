@@ -87,8 +87,9 @@ describe('map tiles', () => {
     expect(cleanTile(tile({ tags: [{ ...tag, spots: [] }] }))!.tags![0]).not.toHaveProperty('spots');
   });
   it('takes the game\'s own tilesets unopened and lists them then; one the owner closed stays closed, another name waits', async () => {
-    await E.DB.prepare("DELETE FROM tile_sets WHERE name IN ('Lua_Orokin', 'Hollvania_Vania')").run();
+    await E.DB.prepare("DELETE FROM tile_sets WHERE name IN ('Lua_Orokin', 'Hollvania_Vania', 'AlbrechtsLabs_EntratiLab')").run();
     expect((await send({ set: 'Hollvania_Vania' })).status).toBe(200);
+    expect((await send({ set: 'AlbrechtsLabs_EntratiLab' })).status).toBe(200);
     for (const set of ['MadeUp_Orokin', 'Lua_MadeUp', 'Lua', 'Lua_', '_Orokin', 'Lua_Orokin_Orokin']) expect([400, 404], set).toContain((await send({ set })).status);
     const { sets } = await j<{ sets: { name: string, open: number, pcs: number }[] }>(await admin('tilesets', { close: ['Lua_Orokin'] }));
     expect(sets).toContainEqual(expect.objectContaining({ name: 'Hollvania_Vania', open: 1, pcs: 1 }));
