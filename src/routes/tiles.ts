@@ -24,7 +24,7 @@ const SET = /^[A-Za-z][A-Za-z0-9_]{0,59}$/, NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}(
 // Taken without the owner opening them first (2026-12-27, "automatically"): the game's own places and level folders, as Pantheon
 // names them (Lua_Orokin). Any other name waits until the owner opens it, and one the owner closed stays closed.
 const PLACES = new Set(('Mercury Venus Earth Lua Mars Deimos Phobos Ceres Jupiter Europa Saturn Uranus Neptune Pluto Sedna Eris Void KuvaFortress '
-  + 'Zariman ZarimanTenZero Hollvania Fornax Perita').split(' '));
+  + 'Zariman ZarimanTenZero Hollvania Fornax Perita AlbrechtsLabs').split(' '));
 const FOLDERS = new Set('Orokin Corpus Grineer Infestation Narmer EntratiLab TauPrequel Vania TauFornax TauHighMoon Zariman'.split(' '));
 export function knownSet(name: string): boolean { const at = name.indexOf('_'); return at > 0 && PLACES.has(name.slice(0, at)) && FOLDERS.has(name.slice(at + 1)); }
 
