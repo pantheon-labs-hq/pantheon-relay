@@ -66,7 +66,7 @@ function replay(card, post) {
   if (replays.size > 6) replays.delete(replays.keys().next().value);
   return view;
 }
-const SLOT = { frame: 'Warframe', primary: 'Primary', secondary: 'Secondary', melee: 'Melee', companion: 'Companion', companionWeapon: 'Companion weapon', exalted: 'Exalted', exalted2: 'Exalted', exalted3: 'Exalted' };
+const SLOT = { frame: 'Warframe', primary: 'Primary', secondary: 'Secondary', melee: 'Melee', companion: 'Companion', companionWeapon: 'Companion weapon', exalted: 'Exalted', exalted2: 'Exalted', exalted3: 'Exalted', archgun: 'Arch-gun', companionClaws: 'Claws', archwing: 'Archwing', archwingGun: 'Archwing gun', archwingMelee: 'Archwing melee', necramech: 'Necramech', necramechGun: 'Necramech gun', necramechExalted: 'Necramech exalted' };
 const goods = (s, title, list, mine) => (list.length ? h('div', {}, h('h3', {}, title), h('ul', {}, list.map((x) => h('li', { class: 'tag pic' }, icon(s, x.i), h('span', {}, x.n > 1 ? `${x.n} x ` : '', x.t, x.r ? ` (rank ${x.r})` : '', mine && x.g ? ' - to give away' : ''))))) : null);
 const itemName = (s, x) => nameOf(s.names, x.item) || x.name || 'an item';
 // ---- one item of a loadout, large: its stats, its mods, and what the rest of the loadout adds to it ----
@@ -79,18 +79,54 @@ function stats(rows) {
   return h('table', {}, h('caption', {}, 'Stats'), h('thead', {}, h('tr', {}, h('td', {}), h('th', { scope: 'col' }, 'Arsenal'), h('th', { scope: 'col' }, 'All on'))),
     h('tbody', {}, rows.map((r) => h('tr', { class: total(r) ? 'total' : null }, h('th', { scope: 'row' }, r.label), h('td', {}, amount(r.value, r.unit)), h('td', { class: r.full > r.value ? 'up' : null }, amount(r.full, r.unit))))));
 }
-function cards(s, x) {
-  const b = x.build, own = [[b.stance, 'Stance'], [b.aura, 'Aura'], [b.exilus, 'Exilus'], ...(b.arcanes || [b.arcane]).map((a) => [a, 'Arcane']), ...(b.mods || []).map((m) => [m, ''])].filter((m) => m[0]);
-  if (!own.length) return h('p', { class: 'dim' }, 'No mods on it.');
-  const one = ([m, what]) => h('li', {}, icon(s, m.id, 'card-pic'), h('b', {}, nameOf(s.names, m.id) || 'A mod this page doesn\'t know yet'), h('span', { class: 'dim small' }, [what, m.rank ? `rank ${m.rank}` : ''].filter(Boolean).join(', ')));
-  return [own.filter((m) => m[1]), own.filter((m) => !m[1])].filter((g) => g.length).map((g) => h('ul', { class: 'mod-cards' }, g.map(one)));
+// One slot as the game's card: the picture in the border of the mod's rarity (rarities.json), its rank, and the slot's
+// polarity by name. m: { id, rank } or nothing (an empty slot).
+const refOf = (m) => (m && typeof m === 'object' && typeof m.id === 'string' ? { id: m.id, rank: Number.isInteger(m.rank) ? m.rank : 0 } : null);
+const rarity = (s, id) => (/\/Randomized\//.test(id) ? 'riven' : ['common', 'uncommon', 'rare', 'legendary'].find((r) => s.rarities && s.rarities.has(r) && s.rarities.get(r).has(String(id).replace('/Lotus/', ''))) || 'plain');
+function slotCard(s, m, what, polarity, name) {
+  const pol = polarity ? PantheonVocab.name('polarity', polarity) : '', under = [what, pol].filter(Boolean).join(', ');
+  if (!m) return h('li', { class: 'slot' }, h('span', { class: 'mod-pic empty', role: 'img', 'aria-label': 'Empty slot' }), under ? h('span', { class: 'dim small' }, under) : null);
+  return h('li', { class: 'slot' }, h('span', { class: `mod-pic ${what === 'Arcane' ? 'arcane' : rarity(s, m.id)}` }, picture(s.pictures, m.id)), h('b', {}, name || nameOf(s.names, m.id) || (s.names ? 'A mod this page doesn\'t know yet' : 'A mod')),
+    h('span', { class: 'dim small' }, [m.rank ? `rank ${m.rank}` : '', under].filter(Boolean).join(', ')));
 }
-function added(s, l, parts) {
-  const from = l.slots.filter((o) => parts.some((p) => p.slot === o.slot));
-  return h('section', { class: 'adds' }, h('h3', {}, 'From the rest of the loadout'), from.length ? from.map((o) => h('div', {}, h('p', { class: 'from' }, icon(s, o.item, 'm'), h('span', {}, h('span', { class: 'dim small' }, SLOT[o.slot]), h('b', {}, itemName(s, o)))),
-    h('ul', {}, parts.filter((p) => p.slot === o.slot).map((p) => h('li', {}, h('b', {}, p.rank === null ? 'The item itself' : nameOf(s.names, p.id) || 'A mod'), p.rank ? h('span', { class: 'dim small' }, ` rank ${p.rank}`) : null,
-      h('span', { class: 'gain' }, h('span', { class: 'dim' }, p.label), h('span', {}, more(p.arsenal, p.unit), p.allOn !== p.arsenal ? h('span', { class: 'dim' }, ` (all on ${more(p.allOn, p.unit)})`) : null)))))))
-    : h('p', { class: 'dim' }, 'Nothing else in this loadout changes these stats.'));
+// The mods as the app's upgrade screen lays them out: stance or aura and Exilus on top, the mods in rows of four, and the
+// Arcanes (with a gun's Exilus) beside them. b: a build; riven: its Riven, opened (social-cards.js), or null.
+function board(s, b, riven) {
+  const P = b.polarities || {}, Q = P.mods || [], list = Array.isArray(b.mods) ? b.mods.slice(0, 12).map(refOf) : [], frame = !!b.frame, weapon = !!b.weapon;
+  while (list.length < 8 || list.length % 4) list.push(null);
+  const top = [frame ? slotCard(s, refOf(b.aura), 'Aura', P.aura) : null, refOf(b.stance) ? slotCard(s, refOf(b.stance), 'Stance', P.stance) : null, frame || (b.stance && b.exilus) ? slotCard(s, refOf(b.exilus), 'Exilus', P.exilus) : null].filter(Boolean);
+  const arcanes = (frame ? (Array.isArray(b.arcanes) ? b.arcanes.slice(0, 2) : []) : [b.arcane, b.arcane2]).map(refOf).filter(Boolean);
+  const beside = [...arcanes.map((a) => slotCard(s, a, 'Arcane')), weapon && !b.stance && b.exilus ? slotCard(s, refOf(b.exilus), 'Exilus', P.exilus) : null].filter(Boolean);
+  const card = (m, i) => (riven && m && /\/Randomized\//.test(m.id) ? slotCard(s, { id: m.id, rank: riven.rank }, 'Riven', Q[i]) : slotCard(s, m, '', Q[i]));
+  return h('div', { class: beside.length ? 'board' : 'board alone' }, h('div', {}, top.length ? h('ul', { class: 'slots top' }, top) : null, h('ul', { class: 'slots' }, list.map(card))), beside.length ? h('ul', { class: 'slots beside' }, beside) : null);
+}
+const shardName = (z) => `${z.tauforged ? 'Tauforged ' : ''}${z.colour} Archon Shard`;
+// Under the mods: what else the item carries.
+function carried(x) {
+  const b = x.build, line = (what, words) => h('p', { class: 'small' }, h('span', { class: 'dim' }, `${what}: `), words), evo = (b.perks || []).filter(Boolean);
+  return [x.riven ? line('Riven', x.riven.stats.map((t) => t.text + (t.curse ? ' (curse)' : '')).join(', ')) : null, b.helminth && b.helminth.ability ? line('Helminth', String(b.helminth.ability)) : null,
+    evo.length ? line('Evolutions', evo.join(', ')) : null, b.valence && b.valence.percent > 0 ? line('Bonus element', `+${amount(b.valence.percent, '%')} ${b.valence.element}`) : null, x.forma ? line('Forma', String(x.forma)) : null];
+}
+// What the rest of the loadout adds, by the item it comes from, with each mod, Arcane, shard, ability or Focus way under it.
+// Folded away, the mods get its room; that lasts while the page is open.
+let folded = false;
+function added(s, l, x) {
+  const f = x.figures, frame = l.slots.find((o) => o.slot === 'frame');
+  const gain = (c) => h('span', { class: 'gain' }, h('span', { class: 'dim' }, c.label), h('span', {}, c.arsenal || c.allOn === c.arsenal ? more(c.arsenal, c.unit) : null, c.allOn !== c.arsenal ? h('span', { class: 'dim' }, c.arsenal ? ` (all on ${more(c.allOn, c.unit)})` : `all on ${more(c.allOn, c.unit)}`) : null));
+  // One entry a thing, however many of the numbers it changes.
+  const things = (list, keyOf, titleOf, note) => { const by = new Map(); for (const c of list) by.set(keyOf(c), [...(by.get(keyOf(c)) || []), c]); return h('ul', {}, [...by.values()].map((cs) => h('li', {}, h('b', {}, titleOf(cs[0])), note ? h('span', { class: 'dim small' }, note(cs[0])) : null, cs.map(gain)))); };
+  const from = (o, what) => h('p', { class: 'from' }, icon(s, o.item, 'm'), h('span', {}, h('span', { class: 'dim small' }, what), h('b', {}, itemName(s, o))));
+  const groups = l.slots.filter((o) => f.parts.some((p) => p.slot === o.slot) || (o === frame && x !== frame && (f.shards.length || f.buffs.length))).map((o) => h('div', {}, from(o, SLOT[o.slot] || 'Item'),
+    things(f.parts.filter((p) => p.slot === o.slot), (p) => `${p.id} ${p.rank}`, (p) => (p.rank === null ? 'The item itself' : nameOf(s.names, p.id) || 'A mod'), (p) => (p.rank ? ` rank ${p.rank}` : '')),
+    o === frame && x !== frame ? [f.shards.length ? things(f.shards, (c) => frame.shards.indexOf(c.shard), (c) => shardName(c.shard), (c) => ` ${c.shard.words || c.shard.stat}`) : null,
+      f.buffs.length ? [h('p', { class: 'dim small' }, 'Its abilities, while they are up. Not counted in the stats.'), things(f.buffs, (c) => c.name, (c) => c.name)] : null] : null));
+  // (Shards of one kind stand together, with what one of them gives.)
+  const alike = (z) => `${shardName(z)} ${z.words || z.stat}`, kinds = x === frame ? [...new Set(x.shards.filter(Boolean).map(alike))].map((k) => x.shards.filter((z) => z && alike(z) === k)) : [];
+  if (kinds.length) groups.push(h('div', {}, h('h4', {}, 'Archon Shards'), h('ul', {}, kinds.map((zs) => h('li', {}, h('b', {}, shardName(zs[0]), zs.length > 1 ? ` \u00d7${zs.length}` : ''), h('span', { class: 'dim small' }, ` ${zs.length > 1 ? 'each ' : ''}${zs[0].words || zs[0].stat}`), f.shards.filter((c) => c.shard === zs[0]).map(gain))))));
+  if (f.ways.length) groups.push(h('div', {}, h('p', { class: 'from' }, h('span', {}, h('span', { class: 'dim small' }, 'Focus school'), h('b', {}, l.focus || 'Focus'))), things(f.ways, (c) => c.way.id, (c) => c.way.name, (c) => (c.whileUp ? ' while it is up, not counted in the stats' : ''))));
+  const fold = h('button', { type: 'button', class: 'fold', 'aria-expanded': String(!folded), 'aria-label': `${folded ? 'Show' : 'Fold away'} what the rest of the loadout adds`, onclick: () => { folded = !folded; const now = added(s, l, x); box.closest('.panel-parts').classList.toggle('folded', folded); box.replaceWith(now); now.querySelector('.fold').focus(); } }, folded ? '\u00ab' : '\u00bb');
+  const box = h('section', { class: folded ? 'adds shut' : 'adds' }, h('div', { class: 'adds-top' }, folded ? null : h('h3', {}, 'From the rest of the loadout'), fold), folded ? h('p', { class: 'dim small' }, `${groups.length}`) : groups.length ? groups : h('p', { class: 'dim' }, 'Nothing else in this loadout changes these stats.'));
+  return box;
 }
 export function itemPanel(l, slot, s, who) {
   const box = h('dialog', { class: 'panel', 'aria-labelledby': 'panel-title', onclose: () => box.remove() });
@@ -98,12 +134,17 @@ export function itemPanel(l, slot, s, who) {
     const x = l.slots.find((o) => o.slot === key), f = x.figures;
     box.replaceChildren(h('div', { class: 'panel-top' }, icon(s, x.item, 'l'), h('div', {}, h('h2', { id: 'panel-title' }, itemName(s, x)), h('p', { class: 'dim' }, `${SLOT[key]}, in "${l.name || 'Loadout'}"`)), h('button', { type: 'button', onclick: () => box.close() }, 'Close')),
       l.slots.length > 1 ? h('div', { class: 'items', role: 'group', 'aria-label': 'Items of this loadout' }, l.slots.map((o) => h('button', { type: 'button', 'aria-pressed': String(o.slot === key), 'data-slot': o.slot, onclick: () => show(o.slot, true) }, icon(s, o.item, 's'), itemName(s, o)))) : null,
-      h('div', { class: f ? 'panel-parts' : 'panel-parts only' }, f ? h('section', { class: 'stats' }, stats(f.rows)) : null, h('section', { class: 'stack' }, cards(s, x)), f ? added(s, l, f.parts) : null),
-      h('p', { class: 'dim small' }, f ? `Worked out by ${who} Pantheon. Rivens, Archon shards, Focus and ability buffs are not counted. "All on" is with every effect that has to be earned in play at its highest.` : 'This loadout came without stats: it is from an older Pantheon, or they did not fit into the post.'));
+      h('div', { class: f ? (folded ? 'panel-parts folded' : 'panel-parts') : 'panel-parts only' }, f ? h('section', { class: 'stats' }, stats(f.rows)) : null, h('section', { class: 'stack' }, board(s, x.build, x.riven), carried(x)), f ? added(s, l, x) : null),
+      h('p', { class: 'dim small' }, f ? `Worked out by ${who} Pantheon${l.whole ? '' : ', an older one: Rivens, Archon Shards and Focus are not counted'}. Each figure at the right is the difference when only that part is taken away. "All on" is with every effect that has to be earned in play at its highest.` : 'This loadout came without stats: it is from an older Pantheon, or they did not fit into the post.'));
     box.scrollTop = 0;
     if (focus) box.querySelector(`[data-slot=${key}]`).focus();
   };
   show(slot); document.body.append(box); box.showModal();
+}
+// A Warframe build's Archon Shards, in a line. What a friend's code holds is checked here: only known colors, short words.
+function shardLine(b) {
+  const colors = PantheonVocab.list('shardColour').map((c) => c.name), all = (Array.isArray(b.shards) ? b.shards.slice(0, 5) : []).filter((z) => z && colors.includes(z.colour) && typeof z.stat === 'string');
+  return all.length ? h('p', { class: 'small' }, h('span', { class: 'dim' }, 'Archon Shards: '), all.map((z) => `${shardName(z)} (${z.stat.slice(0, 60).replace(/ Max$/, '')})`).join(', ')) : null;
 }
 // A look: its parts under the colors they take, as the app groups them (engine/fashion.js). The page has no list of the game's
 // palettes, so a color is shown with its place in the game's menu and its hex value. A part's name comes with the post.
@@ -138,12 +179,12 @@ function thing(card, s, post, who) {
   const b = C.build(card);
   if (!b) return null;
   const item = nameOf(names, b.item), kind = { W: 'Weapon build', F: 'Warframe build', G: 'Companion or vehicle build' }[b.kind];
-  return box(kind, h('h3', { class: 'named' }, icon(s, b.item, 'l'), h('span', {}, b.name, item && !b.name.includes(item) ? h('span', { class: 'dim' }, ` - ${item}`) : null)), mods(s, b.mods));
+  return box(kind, h('h3', { class: 'named' }, icon(s, b.item, 'l'), h('span', {}, b.name, item && !b.name.includes(item) ? h('span', { class: 'dim' }, ` - ${item}`) : null)), s.names ? board(s, b.build, null) : mods(s, b.mods), shardLine(b.build));
 }
 // Which of the page's own lists the cards among these posts need: names, and where the pictures are.
 export function needs(list) {
   const has = (...kinds) => list.some((x) => x.post.card && kinds.includes(x.post.card.k)), more = has('item', 'trade', 'fashion');
-  return [has('build', 'loadout', 'fashion') && 'names', (more || has('build', 'loadout', 'riven')) && 'pictures', more && 'pictures-more'].filter(Boolean);
+  return [has('build', 'loadout', 'fashion') && 'names', has('build', 'loadout') && 'rarities', (more || has('build', 'loadout', 'riven')) && 'pictures', more && 'pictures-more'].filter(Boolean);
 }
 
 // ---- posts ----

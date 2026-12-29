@@ -1,12 +1,13 @@
 // Writes web/posts/pictures.json and web/posts/pictures-more.json: where Digital Extremes' own server keeps the picture of
-// each game thing, by game id: node tools/make-pictures.mjs <folder of the npm package warframe-public-export-plus>
+// each game thing, by game id: node tools/make-pictures.mjs <folder of the npm package warframe-public-export-plus> [<folder of the game's lists>]
 // The first holds what a build or loadout can hold (the same things as names.json), the second everything else that a post
 // about an item or a trade can name. The page loads a file only when a post needs it, and builds a picture's address from it
-// alone, never from words in a post. Run it again after a game update, together with make-names.mjs: a picture that the game
-// changed gets a new address.
+// alone, never from words in a post. Run it again after a game update, after make-names.mjs: a picture that the game changed
+// gets a new address. A second folder, with Digital Extremes' own ExportManifest.json (as in make-names.mjs), adds the
+// pictures of what is newer than the package.
 // web/posts/glyphs.json holds the glyphs that players wear as profile pictures, in the same form.
 // The form: { files: [address after PICTURES in view.js], ids: { id without /Lotus/: place in files } }.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,7 +40,17 @@ function gather(lists, only = () => true) {
   }
   return out;
 }
-write('pictures', gather(BUILDS));
+const builds = gather(BUILDS);
+// What is newer than the package, from the game's own lists: only what make-names.mjs has a name for.
+const newer = process.argv[3] && join(process.argv[3], 'ExportManifest.json');
+if (newer && existsSync(newer)) {
+  const names = JSON.parse(readFileSync(fileURLToPath(new URL('../web/posts/names.json', import.meta.url)), 'utf8'));
+  for (const x of JSON.parse(readFileSync(newer, 'utf8')).Manifest) {
+    const id = String(x.uniqueName), file = String(x.textureLocation).replaceAll('\\', '/');
+    if (id.startsWith('/Lotus/') && Object.hasOwn(names, id.slice(7)) && !all.has(id) && ADDRESS.test(file) && !file.includes('..')) { all.set(id, file.slice(7)); builds.push([id, file.slice(7)]); }
+  }
+}
+write('pictures', builds);
 const more = gather(MORE);
 // A blueprint shows what it makes, as in the app.
 for (const [id, x] of Object.entries(read('ExportRecipes'))) {
