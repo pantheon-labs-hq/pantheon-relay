@@ -294,5 +294,5 @@ export function door(why) {
     h('p', {}, 'You sign in from Pantheon on your PC. There is no password.'),
     h('ul', { class: 'steps' }, h('li', {}, 'In Pantheon, open Mitra, then the You tab.'), h('li', {}, 'Under "Posts in your browser", press "Open in this PC\'s browser", or "Show a code for my phone" and point your phone\'s camera at it.')),
     h('p', { class: 'dim' }, 'You stay signed in here until you sign out, until 30 days pass without a visit, or for 90 days at most.'),
-    h('p', { class: 'dim' }, 'No Pantheon yet? ', h('a', { href: 'https://pantheon-labs-hq.com/download' }, 'Get it here'), '.'));
+    h('p', { class: 'dim' }, 'No Pantheon yet? ', h('a', { href: 'https://www.pantheon-labs-hq.com/download' }, 'Get it here'), '.'));
 }

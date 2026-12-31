@@ -10,7 +10,7 @@ This repository also holds two smaller programs. Each of the three has its own d
 |---|---|---|---|
 | `src/` | the relay, and two pages of its own: posts ("The posts page") and moderation ("The moderation page") | `relay.`, `posts.` and `mod.pantheon-labs-hq.com` | `deploy` |
 | `bot/` | the Discord bot and its dashboard (`bot/README.md`) | `bot.pantheon-labs-hq.com` | `deploy-bot` |
-| `site/` | the website: download, help, news, guides, support, Discord, player forms (`site/README.md`) | `pantheon-labs-hq.com` | `deploy-site` |
+| `site/` | the website: download, help, news, guides, support, Discord, player forms (`site/README.md`) | `www.pantheon-labs-hq.com` | `deploy-site` |
 
 ## What the relay holds, and what it can't see
 
@@ -325,7 +325,7 @@ side by side: the workflow has its own matcher.
 
 ## The website
 
-`site/` holds pantheon-labs-hq.com: the front page, the download, the help, the news, the feature pages and guides, the Support page, the Discord page and the two player forms. Plain files, and a small Worker that sends the clips in parts, with their own deploy (`deploy-site`). See `site/README.md`.
+`site/` holds www.pantheon-labs-hq.com: the front page, the download, the help, the news, the feature pages and guides, the Support page, the Discord page and the two player forms. Plain files, and a small Worker that sends the clips in parts, with their own deploy (`deploy-site`). See `site/README.md`.
 
 ## What runs by itself
 

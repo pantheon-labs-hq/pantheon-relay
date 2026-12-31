@@ -1,6 +1,6 @@
 // The bot's longer texts. The help answers follow the public README, INSTALL.md and docs/security.md: change them together.
 const REPO = 'https://github.com/pantheon-labs-hq/pantheon';
-export const SITE = 'https://pantheon-labs-hq.com';
+export const SITE = 'https://www.pantheon-labs-hq.com', BARE_SITE = 'https://pantheon-labs-hq.com';   // the bare one only leads to the first
 export const FORMS = { report: `${SITE}/report`, idea: `${SITE}/idea` };
 
 const DOWNLOAD: [string, string] = ['Download', `${SITE}/download`], ANSWERS: [string, string] = ['All answers', `${SITE}/help`];

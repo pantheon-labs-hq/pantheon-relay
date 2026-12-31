@@ -2,7 +2,7 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import worker from '../src/index';
-import { ONCE, shownName, thanksCard } from '../src/supporters';
+import { ONCE, shownName, supporters, thanksCard } from '../src/supporters';
 import { DAY, env, MIN, World } from './world';
 
 let w: World, n = 0;
@@ -74,7 +74,8 @@ test('a release names who is active then, each once, and the website gets the sa
   await w.pass(ONCE + DAY, DAY); await release('0.2.1');
   expect(w.said('20').at(-1)).not.toContain('keep the fire lit');
   expect(await list('0.2.0')).toMatchObject({ names: ['Ada', '*Ben*'] });   // that post stays as it was
-  const r = await ask('/supporters/0.2.0'); expect(r.headers.get('Access-Control-Allow-Origin')).toBe('https://pantheon-labs-hq.com');
+  const r = await ask('/supporters/0.2.0'); expect(r.headers.get('Access-Control-Allow-Origin')).toBe('https://www.pantheon-labs-hq.com');
+  expect((await supporters(new Request('https://bot.test/supporters/now', { headers: { Origin: 'https://pantheon-labs-hq.com' } }), env, 'now', Date.now())).headers.get('Access-Control-Allow-Origin')).toBe('https://pantheon-labs-hq.com');
   for (const odd of ['9.9.9', 'x', "0.2.0'", '']) expect(await list(odd)).toEqual({ names: [], others: false });
   expect((thanksCard({ names: Array.from({ length: 60 }, (_, i) => `${i} ${'*'.repeat(37)}`), others: true }) as { description: string }).description.length).toBeLessThan(4096);
 }, 60_000);

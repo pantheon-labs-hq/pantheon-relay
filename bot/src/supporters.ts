@@ -23,7 +23,7 @@ import { getState, setState } from './state';
 import { sha } from './signin';
 import { noticed } from './staff/area';
 import { openChannel } from './tickets/rooms';
-import { SITE } from './text';
+import { BARE_SITE, SITE } from './text';
 
 /** Names are kept and the channel is made only once the privacy notice says so. */
 export const NOTICE_WITH_SUPPORTERS = 25;
@@ -134,7 +134,9 @@ export const releasedAt = (env: Env, version: string, at: number, message?: stri
 /** GET /supporters/<version> for the website's news pages, and GET /supporters/now for its wall. */
 export async function supporters(req: Request, env: Env, version: string, now: number): Promise<Response> {
   const kept = req.method === 'GET' && /^\d{1,4}(\.\d{1,4}){1,3}$/.test(version) ? await getState(env, `thanked:${version}`) : null;
-  const headers = { 'Access-Control-Allow-Origin': SITE, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' };
+  // The address without www led to the website itself until 2026-12-31. It is still let in, for the time around a deploy.
+  const from = req.headers.get('Origin') === BARE_SITE ? BARE_SITE : SITE;
+  const headers = { 'Access-Control-Allow-Origin': from, Vary: 'Origin', 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' };
   if (req.method === 'GET' && version === 'now') {
     const [active, first, g] = await Promise.all([activeAt(env, now), founders(env), goal(env)]);
     return Response.json({ ...active, founders: first, goal: g && { title: g.title, dollars: g.target / 100, percent: shownPercent(g) } }, { headers });
