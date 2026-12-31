@@ -119,7 +119,7 @@ test('switched off, nothing is posted, also not later; a deleted channel is made
 
 test('the goal: milestones are posted once, founders are those who paid before it was reached, and their names stay', async () => {
   const goal = async () => (await list('now') as { goal: object, founders: string[] });
-  expect((await goal()).goal).toMatchObject({ dollars: 120, percent: 0 });
+  expect((await goal()).goal).toMatchObject({ dollars: 120, percent: 1 });
   await kofi({ amount: '29.00' }); await kofi({ amount: '29.00', message_id: 'again' }); await kofi({ amount: '29.00', message_id: 'again' }); await kofi({ amount: '50.00', currency: 'EUR', from_name: 'Eva' });
   await w.minute(); await w.minute();
   expect(wall().filter((x) => x.includes('% of the way'))).toHaveLength(1); expect(wall().at(-1)).toContain('25% of the way'); expect(wall().at(-1)).toContain('**Ada**, **Eva**');
