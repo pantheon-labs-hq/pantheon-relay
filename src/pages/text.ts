@@ -344,17 +344,16 @@ it would send.
 
 Once a week the relay copies part of its database, so that a mistake found late can be repaired.
 
-- **What is in a copy**: your card, the public keys of your PCs and when each was added or removed, your name in the name
-  directory, who you block and whether you take friend requests, reports with the send-log entries they hold, moderation actions, the moderation log and the
-  moderators' names, the key log, error reports, and the map tiles that were checked.
+- **What is in a copy**: your card and name, your PCs' public keys and when each was added or removed, who you block and
+  whether you take friend requests, reports with the send-log entries they hold, moderation actions, the moderation log and
+  the moderators' names, the key log, error reports, and checked map tiles.
 - **What is not**: mail, what you share with friends and who may read it, public posts, sign-ins, browsers, daily counts,
   and the map tiles your PC sent.
-- **Where it is, and who can see it**: in private storage at Cloudflare. Only Pantheon's maintainer can open it, and takes it
-  out only to repair the relay.
-- **How long**: 4 weeks. What you delete is gone from every copy within 30 days, and a copy keeps nothing longer than the
+- **Who can see it**: only Pantheon's maintainer. It is in private storage at Cloudflare, and is taken out only to repair the relay.
+- **How long**: 4 weeks. What you delete is gone from every copy within 30 days. No copy keeps anything longer than the
   times above allow.
-- **If we ever have to use one**, we first take out everyone who has pressed "Forget me" since. Other things you changed
-  after the copy was made, such as who you block, may then be as they were before.
+- **If we use one**, we first take out everyone who pressed "Forget me" since. Other things you changed since, such as who
+  you block, may be as they were before.
 
 Cloudflare can also take the whole database back to any moment of the last 7 days.
 
