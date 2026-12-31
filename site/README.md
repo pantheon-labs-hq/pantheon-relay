@@ -57,5 +57,6 @@ No font is loaded: the pages use those of the visitor's device. The drawings are
 
 ## Credit for players in a news post
 
-When a player's idea or report led to a change, end that line with "Idea by Ada.", "Found by Ada." or "Map by Ada." Only names from
-the bot's `/credits` list may be used: those players chose them (bot/README.md, "Thanking players who help").
+When a player's idea or report led to a change, end that line with "Idea by Ada.", "Found by Ada." or "Map by Ada." Only names
+that players chose for this may be used: those on the bot's `/credits` list (bot/README.md, "Thanking players who help") and those
+given in the forms' question "What name may we thank you by, if this leads to a change?"
