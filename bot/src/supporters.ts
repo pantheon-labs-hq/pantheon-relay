@@ -112,6 +112,8 @@ interface Goal { id: number; title: string; target: number; raised: number; said
 const goal = (env: Env) => env.DB.prepare(`SELECT * FROM goals WHERE id = ${NOW_GOAL}`).first<Goal>();
 /** Rounded down, so that 100 means reached. */
 const percent = (g: Goal) => Math.min(100, Math.floor(g.raised * 100 / g.target));
+/** For the website: rounded, as on Ko-fi's own page, but 100 only when the goal is reached. */
+const shownPercent = (g: Goal) => percent(g) === 100 ? 100 : Math.min(99, Math.round(g.raised * 100 / g.target));
 /** "**Ada**, **Ben** and 3 more", in a length that fits any card. */
 function listed(names: string[], others = ''): string {
   const more = names.length - MOST, who = names.slice(0, MOST).map((n) => `**${plain(n)}**`);
@@ -135,7 +137,7 @@ export async function supporters(req: Request, env: Env, version: string, now: n
   const headers = { 'Access-Control-Allow-Origin': SITE, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' };
   if (req.method === 'GET' && version === 'now') {
     const [active, first, g] = await Promise.all([activeAt(env, now), founders(env), goal(env)]);
-    return Response.json({ ...active, founders: first, goal: g && { title: g.title, dollars: g.target / 100, percent: percent(g) } }, { headers });
+    return Response.json({ ...active, founders: first, goal: g && { title: g.title, dollars: g.target / 100, percent: shownPercent(g) } }, { headers });
   }
   return Response.json(kept ? await activeAt(env, (JSON.parse(kept) as { at: number }).at) : { names: [], others: false }, { headers });
 }
