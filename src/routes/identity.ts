@@ -12,6 +12,7 @@ import { deviceAuth, dropSessionCache, openSession, sessionAuth, DeviceCaller } 
 import { hubFor } from '../hub';
 import { endBrowsers } from '../posts/browsers';
 import { forgetPublic } from './public';
+import { markGone } from '../backup';
 import type { Ctx } from '../router';
 
 export const COOL_MS = 72 * 3600 * 1000;
@@ -318,4 +319,5 @@ export async function eraseKey(env: Env, fp: string, now: number) {
   await hubFor(c.env, fp).closeSockets(fp);
   await hubFor(c.env, fp).dropVersions(['m:' + fp, 'f:' + fp]);
   await appendLog(c.env, 'forget', fp, await sha256Hex(''), c.now);
+  await markGone(env, fp, now);
 }

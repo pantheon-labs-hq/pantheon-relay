@@ -65,7 +65,8 @@ The tests use made-up players and the published RFC 8032 test keys. No real play
 | `src/mod/`, `web/mod/` | the moderation page: its server side and its files (below) |
 | `src/posts/`, `web/posts/` | the posts page, where players read friends' posts in a browser: its server side and its files (below) |
 | `src/klog.ts` | the transparency log: a hash chain, heads signed every 10 minutes |
-| `src/cron.ts` | every 10 minutes: sign the log head; on the hour: delete what has expired |
+| `src/cron.ts` | every 10 minutes: sign the log head; on the hour: delete what has expired; once a day: is a weekly copy due? |
+| `src/backup.ts` | the weekly copy of the database ("The weekly copy") |
 | `migrations/` | the D1 schema |
 
 Storage: D1 for rows, R2 for bodies over 4 KB (stored under the SHA-256 of the envelope, so the same bytes always have the same name), and Durable Objects for push. It all fits Cloudflare's free plan for a few thousand players.
@@ -131,6 +132,25 @@ Merging publishes nothing. Actions > the workflow from the table at the top > Ru
   `npx wrangler d1 time-travel info <database> --timestamp=<time> --cwd ..`, then the same with `restore` in place of `info`. The time is written like `2026-12-26T10:00:00Z`.
   `--cwd ..` matters for every `--remote` or time-travel command here: `wrangler.jsonc` holds a stand-in for the database's id, and outside this folder Wrangler finds the database by its name.
   Migrations only go forward. A rolled-back program must still work with the newer tables.
+  For a mistake older than 7 days there is the weekly copy.
+
+### The weekly copy
+
+Once a week the relay writes part of its database as a file of SQL into the private R2 bucket `pantheon-relay-backups`, as
+`copy/<day>.sql` (`src/backup.ts`, which lists each table and why it is copied or left out). A copy is deleted after 4 weeks,
+by the relay and by a rule on the bucket. The privacy notice says what is in it ("Weekly copies"): change both together.
+
+- **It doesn't help when the Cloudflare account itself is lost:** the copies are in the same account.
+- **To put something back:**
+  1. In the dashboard (R2 > pantheon-relay-backups), download the copy, and write the names of the files under `gone/` into a
+     text file. Each marks an identity that was deleted, as a hash.
+  2. `node tools/clean-copy.mjs <copy.sql> <marks.txt> <clean.sql>` takes those identities out. For one that an admin erased
+     (its row in `actions` says so), take out its closed reports by hand too.
+  3. Pick the lines you need. Each row replaces the one with the same key. All of it: make an empty database, apply
+     `migrations`, then `npx wrangler d1 execute <database> --remote --cwd .. --file <full path of clean.sql>`. Into the live
+     database it brings back what was deleted since and overwrites what was changed since, but removes nothing.
+  4. After a loss of everything, moderators need a new link each: their passkeys are not in a copy.
+  5. Delete the downloaded files.
 
 ### A new version of the terms or the privacy notice
 
@@ -141,7 +161,7 @@ Merging publishes nothing. Actions > the workflow from the table at the top > Ru
 
 ### Once, before the first deploy (the owner, in the Cloudflare dashboard or with Wrangler signed in)
 
-1. Make the D1 database `pantheon-relay` and the R2 bucket `pantheon-relay-blobs` (Storage & Databases).
+1. Make the D1 database `pantheon-relay` and the R2 buckets `pantheon-relay-blobs` and `pantheon-relay-backups` (Storage & Databases). Give neither a public address, and `pantheon-relay-backups` a lifecycle rule that deletes after 28 days.
 2. Set the Worker's two secrets. Either can be done from this folder once Wrangler is signed in:
    - `node tools/make-key.mjs log | npx wrangler secret put LOG_KEY`. The key goes straight into Cloudflare and is never shown.
    - `npx wrangler secret put IP_SALT`, then type a long random text.
@@ -313,6 +333,7 @@ side by side: the workflow has its own matcher.
 |---|---|---|
 | the relay's clean-up | every 10 minutes | `wrangler.jsonc` |
 | the bot's reminders, tickets, news and ended bans | every minute and every 10 minutes | `bot/wrangler.jsonc` |
+| the weekly copy of the relay's database | once a week, looked at daily at 03:10 UTC | `src/backup.ts` |
 | the weekly copy of the bot's database | once a week, on the bot's own run | `bot/src/backup.ts` |
 | `watch-page`: is the posts page the one in this repository? | every hour | `.github/workflows/watch-page.yml` |
 
