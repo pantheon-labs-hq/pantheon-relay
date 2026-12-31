@@ -2,6 +2,7 @@
 // Staff commands are shown only to people with View Audit Log, which each staff role holds and players don't.
 // That only hides them: whether a person may really use one is decided in src/roles.ts, on every use.
 import { HELP } from './text';
+import { CHOICES } from './votes';
 
 const VIEW_AUDIT_LOG = String(1 << 7);
 const STRING = 3, INTEGER = 4, BOOLEAN = 5, USER = 6, SUB = 1;
@@ -11,7 +12,7 @@ const reason = { type: STRING, name: 'reason', description: 'Why. The person see
 const staff = (name: string, description: string, options: object[]) => ({ name, description, options, default_member_permissions: VIEW_AUDIT_LOG, contexts: [0] });
 const open = (name: string, description: string, options: object[] = []) => ({ name, description, options, contexts: [0] });
 
-export const REPORT = 'Report to moderators';
+export const REPORT = 'Report to moderators', SUGGEST = 'Suggest for the spotlight';
 export const TIMEOUTS: Record<string, number> = { '10 minutes': 10, '1 hour': 60, '1 day': 1440, '1 week': 10080, '4 weeks (the longest)': 40310 };
 export const BAN_DAYS: Record<string, number> = { '1 day': 1, '1 week': 7, '30 days': 30, 'For good': 0 };
 export const MARKS = ['Answered', 'Planned', 'Fixed', 'Released', 'Closed'];
@@ -28,8 +29,10 @@ export const COMMANDS = [
   open('status', 'The newest version, known problems, and whether the server is up'),
   open('notify', 'Be mentioned when a new version is out, or stop that'),
   open('ticket', 'Talk to the staff in a private room'),
+  open('credit', 'What you helped Pantheon with, and whether update posts name you'),
   { name: REPORT, type: 3, contexts: [0] },
   { name: REPORT, type: 2, contexts: [0] },
+  { name: SUGGEST, type: 3, contexts: [0] },
 
   staff('warn', 'Warn someone', [user(), reason]),
   staff('timeout', 'Stop someone from writing for a while (Helpers: up to 1 hour)', [user(), { type: INTEGER, name: 'length', description: 'For how long', required: true, choices: pick(TIMEOUTS) }, reason]),
@@ -53,6 +56,14 @@ export const COMMANDS = [
     { type: STRING, name: 'kind', description: 'What it is', required: true, choices: ABOUT },
     { type: STRING, name: 'where', description: 'Where it was missed', required: true, choices: [{ name: 'Voice', value: 'voice' }, { name: 'Written chat', value: 'chat' }, { name: 'Both', value: 'both' }] },
     { type: STRING, name: 'reason', description: 'Why it belongs there. Please name nobody.', required: true, min_length: 3, max_length: 300 }]),
+  staff('thank', 'Thank a player who helped: gives a role, and asks for a name for the update post', [user(),
+    { type: STRING, name: 'kind', description: 'How they helped', required: true, choices: pick({ 'An idea (Idea maker)': 'idea', 'Found a bug (Bug hunter)': 'bug', 'Maps (Map maker)': 'map' }) },
+    { type: STRING, name: 'what', description: 'With what, in a few words. The person sees this, and others may too.', required: true, min_length: 3, max_length: 150 }]),
+  staff('credits', 'Who is still to be named in an update post', [{ type: STRING, name: 'used', description: 'The numbers that are in a post now', max_length: 200 }]),
+  staff('vote', 'Let everyone vote on a small next feature, in the news channel', [
+    { type: STRING, name: 'question', description: 'The question', required: true, min_length: 5, max_length: 300 },
+    ...CHOICES.map((name, n) => ({ type: STRING, name, description: `The ${name} choice`, required: n < 2, min_length: 1, max_length: 55 })),
+    { type: INTEGER, name: 'days', description: 'For how many days; left out, a week', min_value: 1, max_value: 14 }]),
   staff('known', 'The known problems /status shows', [
     { type: SUB, name: 'add', description: 'Add one', options: [{ type: STRING, name: 'text', description: 'In one line', required: true, min_length: 5, max_length: 200 }] },
     { type: SUB, name: 'remove', description: 'Remove one', options: [{ type: INTEGER, name: 'number', description: 'Its number in /status', required: true, min_value: 1 }] }]),

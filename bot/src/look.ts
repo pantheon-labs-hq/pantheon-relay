@@ -20,11 +20,14 @@ function cut(s: string, max: number): string {
 }
 /** One note as one line: what it is about in bold, then its first sentence. */
 function line(note: string): string {
-  const s = note.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+  const whole = note.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+  // Who had the idea or found it stands at the end of a note, and is never cut off (src/thanks.ts).
+  const credit = /[.!?] ((?:Idea|Found|Map) by [^.!?]{2,120}\.?)$/.exec(whole)?.[1] ?? '';
+  const s = whole.slice(0, whole.length - credit.length).trim(), end = credit && ` ${credit}`;
   const lead = /^([^:.]{2,60}): (.+)$/.exec(s);
   const first = (t: string) => cut(/^(.+?[.!?])(\s|$)/.exec(t)?.[1] ?? t, LONGEST);
-  if (!lead) return `- ${first(s)}`;
-  return `- **${lead[1]}:** ${first(lead[2])}`;
+  if (!lead) return `- ${first(s)}${end}`;
+  return `- **${lead[1]}:** ${first(lead[2])}${end}`;
 }
 
 export interface Post { text: string; image?: string; clip?: string }

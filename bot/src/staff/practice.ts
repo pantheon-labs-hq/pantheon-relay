@@ -33,6 +33,9 @@ export function practice(env: Env, name: string, a: Ask): string {
       case 'case': return `I would open a post about ${them} in the cases forum, with what the staff did about them before.`;
       case 'mark': return `I would mark the post as ${a.get<string>('as')} and tell its author. For real, use it inside a help or ideas post.`;
       case 'known': return 'I would change the list of known problems that /status shows.';
+      case 'thank': return `I would give ${them} a role for helping, thank them, and ask for a name for the update post.`;
+      case 'credits': return 'I would list who is still to be named in an update post.';
+      case 'vote': return 'I would start a vote in the news channel.';
       case 'role': return `I would ${a.sub} ${them} the ${a.get<string>('role') === 'moderator' ? 'Moderator' : 'Helper'} role.`.replace('take', 'take from');
       default: return 'I would run it.';
     }
