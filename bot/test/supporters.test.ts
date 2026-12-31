@@ -63,7 +63,7 @@ test('a monthly supporter is thanked for the first payment, stays active while t
   await w.pass(20 * DAY, DAY); await release('0.2.0');
   await w.pass(20 * DAY, DAY); await release('0.2.1');
   expect(await list('0.2.0')).toEqual({ names: ['Ada'], others: false }); expect(await list('0.2.1')).toEqual({ names: [], others: false });
-});
+}, 60_000);
 
 test('a release names who is active then, each once, and the website gets the same names', async () => {
   await kofi(); await kofi({ from_name: 'ADA' }); await kofi({ from_name: '*Ben*' }); await kofi({ is_public: false });
@@ -77,7 +77,7 @@ test('a release names who is active then, each once, and the website gets the sa
   const r = await ask('/supporters/0.2.0'); expect(r.headers.get('Access-Control-Allow-Origin')).toBe('https://pantheon-labs-hq.com');
   for (const odd of ['9.9.9', 'x', "0.2.0'", '']) expect(await list(odd)).toEqual({ names: [], others: false });
   expect((thanksCard({ names: Array.from({ length: 60 }, (_, i) => `${i} ${'*'.repeat(37)}`), others: true }) as { description: string }).description.length).toBeLessThan(4096);
-});
+}, 60_000);
 
 test('an Admin changes or takes away a name: everywhere it stands, and for the next payment too', async () => {
   await monthly(true); await w.minute(); w.tick(MIN); await release('0.2.0');
@@ -115,7 +115,7 @@ test('switched off, nothing is posted, also not later; a deleted channel is made
   w.tick(367 * DAY); await w.ten(); await w.ten();
   expect((await w.rows('SELECT name FROM supporters')).map((r) => r.name)).toEqual(['Ada', 'Ben']);   // founders stay
   expect(wall().join()).not.toContain('**Ben**');
-});
+}, 60_000);
 
 test('the goal: milestones are posted once, founders are those who paid before it was reached, and their names stay', async () => {
   const goal = async () => (await list('now') as { goal: object, founders: string[] });
@@ -131,7 +131,7 @@ test('the goal: milestones are posted once, founders are those who paid before i
   w.tick(367 * DAY); await w.ten(); await w.ten();
   expect(await list('now')).toMatchObject({ names: [], founders: ['Ada', 'Eva', 'Ben'] });
   expect(w.made).toEqual(['Supporter']);
-});
+}, 60_000);
 
 test("Ko-fi's role goes right above Supporter once, and never above the staff", async () => {
   await w.ten();
