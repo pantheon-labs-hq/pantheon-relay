@@ -132,3 +132,21 @@ test('the goal: milestones are posted once, founders are those who paid before i
   expect(await list('now')).toMatchObject({ names: [], founders: ['Ada', 'Eva', 'Ben'] });
   expect(w.made).toEqual(['Supporter']);
 });
+
+test("Ko-fi's role goes right above Supporter once, and never above the staff", async () => {
+  await w.ten();
+  const id = (await w.rows("SELECT v FROM state WHERE k = 'supporters_role'"))[0].v as string, start = w.ladder;
+  const run = async (kofiAt: number, supporterAt: number, room = 0) => {
+    await E.DB.prepare("DELETE FROM state WHERE k = 'supporters_order'").run();
+    w.ladder = start.map((r) => ({ ...r, position: r.position + (r.position > 2 ? room : 0) }));
+    w.ladder.push({ id, name: 'Supporter', position: supporterAt, permissions: '0' }, { id: '20', name: 'Ko-fi Bot', position: kofiAt, permissions: '0', tags: { bot_id: '77' } });
+    w.tick(600_000); await w.ten();
+    const p = (x: string) => w.ladder.find((r) => r.id === x)!.position;
+    return { ok: p('20') > p(id) && p('20') < p('11') && p('11') < p('12') && p('12') < p('900r') && p('900r') < p('13'), done: (await w.rows("SELECT v FROM state WHERE k = 'supporters_order'")).length };
+  };
+  for (const [k, s, room] of [[1, 1, 0], [1, 2, 3], [1, 1, 3], [6, 1, 3], [2, 1, 0]]) expect({ k, s, ...await run(k, s, room) }).toEqual({ k, s, ok: true, done: 1 });
+  expect(await run(12, 1, 3)).toEqual({ ok: false, done: 0 });   // above the bot: it can't be moved
+  await E.DB.prepare("INSERT INTO state (k, v) VALUES ('supporters_order', 'x') ON CONFLICT DO UPDATE SET v = 'x'").run();
+  w.ladder.find((r) => r.id === '20')!.position = 1; await w.ten();
+  expect(w.ladder.find((r) => r.id === '20')!.position).toBe(1);   // once: afterwards the order is the owner's
+});

@@ -180,6 +180,36 @@ export async function supporterRole(env: Env): Promise<void> {
   } catch (e) { if (!(e instanceof DiscordError && e.status === 403)) throw e; }
 }
 
+/**
+ * Ko-fi can only hand out a role that stands below its own, so its role goes directly above Supporter. Done once.
+ * It stays below the staff's roles, or Ko-fi could hand those out too.
+ */
+export async function kofiAboveSupporter(env: Env): Promise<void> {
+  const supporter = await getState(env, 'supporters_role');
+  if (!on(env, 'SUPPORT') || !supporter || await getState(env, 'supporters_order')) return;
+  const g = `/guilds/${env.GUILD_ID}/roles`;
+  // From the bottom up. Discord may give two roles the same place; then the older one counts as the higher.
+  const older = (a: string, b: string) => a.length - b.length || (a < b ? -1 : 1);
+  const roles = (await call<PlacedRole[]>(env, 'GET', g)).filter((r) => r.id !== env.GUILD_ID).sort((a, b) => a.position - b.position || older(b.id, a.id));
+  const at = (test: (r: PlacedRole) => boolean) => roles.findIndex(test);
+  const own = at((r) => r.tags?.bot_id === env.APP_ID), helper = at((r) => r.id === env.ROLE_HELPER);
+  const low = at((r) => r.id === supporter), high = at((r) => !!r.tags?.bot_id && /^ko-?fi\b/i.test(r.name));
+  // Ko-fi isn't on the server, or it stands above this bot, which then can't move it, or Supporter stands above the staff.
+  if (high < 0 || low < 0 || high > own || helper < 0 || low > Math.min(own, helper)) return;
+  const kofiRole = roles[high], under = roles[low];
+  let now = roles;
+  if (kofiRole.position <= under.position || kofiRole.position >= roles[helper].position) {
+    const below = roles.slice(0, own).filter((r) => r !== kofiRole);
+    below.splice(below.indexOf(under) + 1, 0, kofiRole);
+    // Every role gets a place of its own, if there is room for that below this bot's role.
+    const places = below.length < roles[own].position ? below.map((r, i) => ({ id: r.id, position: i + 1 })) : [{ id: kofiRole.id, position: under.position + 1 }];
+    now = await call<PlacedRole[]>(env, 'PATCH', g, places, 'so that Ko-fi can hand out the role Supporter');
+  }
+  const placeOf = (id: string) => now.find((r) => r.id === id)?.position;
+  await setState(env, 'supporters_order', `Ko-fi ${placeOf(kofiRole.id)}, Supporter ${placeOf(supporter)}, Helper ${placeOf(env.ROLE_HELPER)}`);
+}
+interface PlacedRole { id: string; name: string; position: number; tags?: { bot_id?: string } }
+
 /** After the thank-yous: the goal's milestones. When one tip passes several, only the highest is posted. */
 async function milestones(env: Env, channel: string, now: number): Promise<void> {
   const g = await goal(env);
