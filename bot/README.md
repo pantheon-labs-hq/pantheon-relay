@@ -209,7 +209,8 @@ is version 25 (`NOTICE_WITH_HELPERS`).
   direct message.
 - **Credit by name:** the person chooses a name with the button there or with `/credit`, and can change it or take it out. `/credits` lists
   what no update post has named yet, in the words to use: "Idea by Ada.", "Found by Ada." or "Map by Ada." Put them **at the end of
-  the note** about that change; the short release post keeps them (`src/look.ts`). Whoever has no name there must not be named. Once the
+  the note** about that change; the short release post keeps them (`src/look.ts`). Whoever has no name there must not be named,
+  unless they gave one in a form: "Report a problem" and "Share an idea" ask for it, and the answer is in the forms' Google Sheet. Once the
   post is out, `/credits used: 1 2` takes those numbers off the list.
 - **Kept for a year:** who was thanked and for what. The name goes with the last of it.
 - **Spotlight** (`src/spotlight.ts`): anyone suggests a message, from channels that everyone can read. An Admin picks one a month; the bot
