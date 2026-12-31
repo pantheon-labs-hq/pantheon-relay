@@ -8,9 +8,9 @@ This repository also holds two smaller programs. Each of the three has its own d
 
 | Folder | What it is | Address | Deploy workflow |
 |---|---|---|---|
-| `src/` | the relay | `relay.pantheon-labs-hq.com` | `deploy` |
+| `src/` | the relay, and two pages of its own: posts ("The posts page") and moderation ("The moderation page") | `relay.`, `posts.` and `mod.pantheon-labs-hq.com` | `deploy` |
 | `bot/` | the Discord bot and its dashboard (`bot/README.md`) | `bot.pantheon-labs-hq.com` | `deploy-bot` |
-| `site/` | the website: download, help, Discord, player forms (`site/README.md`) | `pantheon-labs-hq.com` | `deploy-site` |
+| `site/` | the website: download, help, news, guides, support, Discord, player forms (`site/README.md`) | `pantheon-labs-hq.com` | `deploy-site` |
 
 ## What the relay holds, and what it can't see
 
@@ -305,7 +305,18 @@ side by side: the workflow has its own matcher.
 
 ## The website
 
-`site/` holds pantheon-labs-hq.com: the front page, the download, the help, the Discord page and the two player forms. Plain files, with their own deploy (`deploy-site`). See `site/README.md`.
+`site/` holds pantheon-labs-hq.com: the front page, the download, the help, the news, the feature pages and guides, the Support page, the Discord page and the two player forms. Plain files, and a small Worker that sends the clips in parts, with their own deploy (`deploy-site`). See `site/README.md`.
+
+## What runs by itself
+
+| What | When | Where it is set |
+|---|---|---|
+| the relay's clean-up | every 10 minutes | `wrangler.jsonc` |
+| the bot's reminders, tickets, news and ended bans | every minute and every 10 minutes | `bot/wrangler.jsonc` |
+| the weekly copy of the bot's database | once a week, on the bot's own run | `bot/src/backup.ts` |
+| `watch-page`: is the posts page the one in this repository? | every hour | `.github/workflows/watch-page.yml` |
+
+The weekly set of shared map tiles is made in the app's repository (`tiles.yml` there), which reads players' tiles from this relay. Nothing here deploys by itself.
 
 ## Licence
 
