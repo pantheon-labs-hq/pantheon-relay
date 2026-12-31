@@ -1,4 +1,5 @@
-// What can't wait ten minutes. Every minute: whether many people join at once, and whether the voice bot went away.
+// What can't wait ten minutes. Every minute: whether many people join at once, whether the voice bot went away, and thanks
+// to new supporters (src/supporters.ts).
 // Who joins is hidden from the bot (that needs a privileged right it doesn't have), so it compares the server's size, which
 // Discord gives as a number. A join and a leave in the same minutes cancel each other out there.
 import { HOUR, MINUTE, type Env, type Interaction } from './env';
@@ -10,6 +11,7 @@ import { MODERATOR, rank } from './roles';
 import { limit, on, withSettings } from './settings';
 import { getState, setState } from './state';
 import { status } from './voice';
+import { thank } from './supporters';
 
 const WINDOW = 10 * MINUTE, QUIET = HOUR, PAUSE = HOUR;
 /** How long the voice bot may be silent before the staff hear of it: a restart takes less. */
@@ -100,7 +102,7 @@ export async function duty(env: Env, now: number): Promise<void> {
 export async function everyMinute(plain: Env, now: number): Promise<void> {
   if (!plain.APP_ID || !plain.GUILD_ID || !plain.DISCORD_TOKEN) return;
   const env = await withSettings(plain);
-  for (const [job, name] of [[raid, 'raid alert'], [duty, 'voice bot on duty']] as const) {
+  for (const [job, name] of [[raid, 'raid alert'], [duty, 'voice bot on duty'], [thank, 'thanks to supporters']] as const) {
     try { await job(env, now); } catch (e) { await failed(env, name, e); }
   }
 }

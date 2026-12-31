@@ -21,6 +21,7 @@ import * as spotlight from './spotlight';
 import * as answers from './ask';
 import { everyTenMinutes } from './watch';
 import * as minute from './minute';
+import * as support from './supporters';
 import { on, withSettings, type SwitchName } from './settings';
 import { failed, tally } from './metrics';
 import { link } from './signin';
@@ -90,6 +91,7 @@ async function answer(plain: Env, ctx: ExecutionContext, i: Interaction, now: nu
   if (no) return say(no);
   if (i.type === 2) return command(env, ctx, i, now, origin);
   if (i.type === 3 && i.data.custom_id?.startsWith('raid:')) return minute.pressed(env, ctx, i, now);
+  if (i.data.custom_id?.startsWith('supporter:')) return support.pressed(env, ctx, i, now);
   if (i.type === 3 && i.data.custom_id === 'handled') return players.handled(env, i);
   if (i.type === 3 && i.data.custom_id?.startsWith('answer:')) return answers.chosen(env, i);
   if (i.type === 3 && staff.isStaffs(i.data.custom_id)) return staff.pressed(env, ctx, i, now);
@@ -114,6 +116,8 @@ export default {
     const { pathname, origin } = new URL(req.url);
     if (pathname.startsWith('/dashboard/api/')) return dashboard(req, env, pathname.slice('/dashboard/api/'.length), origin);
     if (pathname.startsWith('/voice/')) return voice.voice(req, await withSettings(env), pathname.slice('/voice/'.length), Date.now());
+    if (pathname === '/support/kofi') return support.paid(req, env, Date.now());
+    if (pathname.startsWith('/supporters/')) return support.supporters(req, env, pathname.slice('/supporters/'.length), Date.now());
     if (req.method !== 'POST' || pathname !== '/discord') return new Response('Not found', { status: 404 });
     // Anything Discord didn't send is turned away before its body is read.
     const now = Date.now();

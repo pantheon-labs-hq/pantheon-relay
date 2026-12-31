@@ -33,7 +33,7 @@ const words = (text) => text.split('\n\n').map((part) => {
   return m ? `<h2>${esc(m[1])}</h2>${m[2] ? toHtml(m[2]) : ''}` : toHtml(part);
 }).join('\n');
 
-const page = ({ at, title, about, heading, line, main }) => `<!DOCTYPE html>
+const page = ({ at, title, about, heading, line, main, script = '' }) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -54,11 +54,11 @@ const page = ({ at, title, about, heading, line, main }) => `<!DOCTYPE html>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/art/temple.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/site.css">${script}
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
-<nav class="bar" aria-label="Site"><a class="home" href="/"><img src="/art/temple.svg" alt="">Pantheon</a><a href="/download">Download</a><a href="/news" aria-current="page">News</a><a href="/help">Help</a><a href="/discord">Discord</a><a href="/report">Report a problem</a><a href="/idea">Share an idea</a></nav>
+<nav class="bar" aria-label="Site"><a class="home" href="/"><img src="/art/temple.svg" alt="">Pantheon</a><a href="/download">Download</a><a href="/news" aria-current="page">News</a><a href="/help">Help</a><a href="/discord">Discord</a><a href="/report">Report a problem</a><a href="/idea">Share an idea</a><a href="/support">Support us</a></nav>
 <header>
 <div class="key"></div>
 <div class="top">
@@ -71,7 +71,7 @@ const page = ({ at, title, about, heading, line, main }) => `<!DOCTYPE html>
 ${main}
 </main>
 <footer>
-<p><a href="https://relay.pantheon-labs-hq.com/privacy">Privacy notice</a> · <a href="https://github.com/pantheon-labs-hq/pantheon">Code on GitHub</a> · <a href="https://ko-fi.com/pantheonlabshq">Support Pantheon on Ko-fi</a> · <a href="mailto:contact@pantheon-labs-hq.com">contact@pantheon-labs-hq.com</a></p>
+<p><a href="https://relay.pantheon-labs-hq.com/privacy">Privacy notice</a> · <a href="https://github.com/pantheon-labs-hq/pantheon">Code on GitHub</a> · <a href="/support">Support Pantheon</a> · <a href="mailto:contact@pantheon-labs-hq.com">contact@pantheon-labs-hq.com</a></p>
 <p>This website keeps nothing about you and sets no cookies.</p>
 <p>Pantheon is a free, fan-made companion for Warframe. Warframe and its art belong to Digital Extremes Ltd. Pantheon is not affiliated with or endorsed by them.</p>
 </footer>
@@ -80,6 +80,9 @@ ${main}
 `;
 const get = `<p class="first"><a class="get" href="/download">Download for Windows</a></p>
 <p class="said">Free, for Windows 10 or 11.`;
+
+/** From 0.1.98 on, the bot remembers who supported Pantheon when a version came out; public/supporters.js fills in the names. */
+const thanked = (version) => version.localeCompare('0.1.97', 'en', { numeric: true }) > 0;
 
 export function newsPages() {
   const list = releases(), out = {};
@@ -102,8 +105,9 @@ ${get} New versions are announced on <a href="/discord">Discord</a> too.</p>`
     const near = [list[i - 1] && `Next: <a href="/news/${list[i - 1].version}">${list[i - 1].version}</a>`, list[i + 1] && `Before: <a href="/news/${list[i + 1].version}">${list[i + 1].version}</a>`, '<a href="/news">All news</a>'].filter(Boolean).join(' · ');
     out[`news/${r.version}.html`] = page({
       at: `news/${r.version}`, title: `Pantheon ${r.version}: ${r.title}`, about: `What is new in Pantheon ${r.version}, the free Warframe companion for Windows. ${r.line}`, heading: r.title, line: `Pantheon ${r.version}. ${r.line}`,
+      ...(thanked(r.version) && { script: '\n<script src="/supporters.js" defer></script>' }),
       main: `${day(r.date)}
-${words(r.text)}
+${words(r.text)}${thanked(r.version) ? `\n<section data-thanks="${r.version}" hidden><h2>They keep the fire lit</h2><p></p></section>` : ''}
 <p><a href="${NOTES}/tag/v${r.version}">Every change, one by one</a></p>
 ${get} Already have Pantheon? Open <b>Settings</b>, then <b>Update</b>.</p>
 <p>${near}</p>`
