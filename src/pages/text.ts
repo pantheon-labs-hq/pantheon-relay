@@ -21,12 +21,13 @@
 // version 24 a loadout on a post carries Archon Shards, Focus ways, Forma, slot polarities and Rivens too (only the privacy notice).
 // version 25 the names of supporters on the Discord server and the website, Ko-fi and PayPal, and thanks to players who help,
 // the monthly spotlight and votes there (only the privacy notice).
+// version 26 a name given in the two forms, to be thanked by in an update post, and GitHub among the places that show it (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 25;
+export const TERMS_VERSION = 26;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -372,10 +373,12 @@ requires.
 - **Tally and Google** handle the forms "Report a problem" and "Share an idea". They get something only if you open a
   form. The link carries Pantheon's version number. What you write or attach goes to Tally when you send it. A copy goes
   to a private Google Sheet of Pantheon's maintainer, and a problem report also goes to the maintainer's Gmail inbox. An
-  email address is optional. Google's reCAPTCHA checks that a person, not a program, sends the form: for that, Google
-  gets your IP address and details of your browser and of how you use the page, and may set a cookie. Tally also sees
-  your IP address, as any website does. Both work under their own privacy policies. We keep answers until we delete
-  them; write to us to have yours deleted.
+  email address is optional, and so is a name to thank you by. If you give a name and what you sent leads to a change, the
+  update post about it may show that name to everyone on Discord, GitHub, Ko-fi and our website. Without one, we don't name
+  you for it. A name in a post stays there until you ask us to take it out. Google's reCAPTCHA checks that a person, not
+  a program, sends the form: for that, Google gets your IP address and details of your browser and of how you use the
+  page, and may set a cookie. Tally also sees your IP address, as any website does. Both work under their own privacy
+  policies. We keep answers until we delete them; write to us to have yours deleted.
 - **Ko-fi and PayPal** handle tips. Our website and our Discord server only link to our Ko-fi page. If you tip, Ko-fi gets
   what you enter there, and PayPal takes the payment, also when you use a card. We see what they show the one who is paid,
   such as your name, email address, message and amount. Both work under their own privacy policies.
@@ -432,9 +435,9 @@ identity on the relay.
   sees your IP address, as any website does. The bot does not store it.
 - **If the staff thank you for helping**, with an idea, a bug report or maps, the bot gives you a role and keeps your Discord
   id and what you helped with for a year. The thank-you stands in the channel where it was given, if everyone can read that
-  channel. Update posts on Discord, Ko-fi and our website name you only if you choose a name with the bot. You can change it or
-  take it out at any time with /credit; posts that are already out keep it unless you ask us. The bot deletes the name when it
-  deletes the last thing you helped with.
+  channel. Update posts on Discord, GitHub, Ko-fi and our website name you only if you choose a name with the bot, or give one
+  in a form (see Tally and Google). You can change the name you chose with the bot, or take it out, at any time with /credit;
+  posts that are already out keep it unless you ask us. The bot deletes the name when it deletes the last thing you helped with.
 - **If someone suggests your message for the monthly spotlight**, the staff get its words and its picture, and who suggested it,
   in a private channel, for up to a year. The bot asks you before it is shown to everyone, and shows it only if you say yes.
 - **Votes** on the server are Discord's own polls. Others can see what you voted for. The bot does not keep it.
