@@ -25,6 +25,7 @@ import { care, desk } from './tickets/index';
 import { voiceCare } from './voice';
 import { callsOver } from './tickets/calls';
 import { nearLimit } from './newcomers';
+import { forgetHelpers } from './thanks';
 
 export async function registerCommands(env: Env): Promise<void> {
   const body = JSON.stringify(COMMANDS);
@@ -53,7 +54,7 @@ export const ABOUT = `Keeper of the Pantheon server.
 - **/notify**: hear about new versions
 - **/ticket**: a private room with the staff
 
-It helps the moderators keep order. It doesn't read messages, except one that somebody reports.
+It helps the moderators keep order. It doesn't read messages, except one that somebody reports or suggests for the spotlight.
 ${SITE}`;
 export async function setAbout(env: Env): Promise<void> {
   if ((await getState(env, 'about')) === ABOUT) return;
@@ -147,7 +148,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 // Their names as the dashboard shows them: a function's own name does not survive the build.
 const JOBS = new Map<(env: Env, now: number) => Promise<void>, string>([
   [registerCommands, 'commands list'], [setPicture, 'own picture'], [setAbout, 'own description'], [writeEverywhere, 'rights in channels'], [serverPosts, "server's posts"], [endBans, 'timed bans'], [newRelease, 'new release'],
-  [relayUp, 'relay check'], [nearLimit, 'new players near the limit'], [boostArt, 'boost art'], [waiting, 'ban requests'], [desk, 'talk-to-staff'], [callsOver, 'voice rooms'], [care, 'tickets'], [meetingCare, 'staff meetings'], [libraryCare, 'word library'], [voiceCare, 'voice alerts'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [measure, 'server size'], [readDownloads, 'downloads'], [cleanUp, 'clean-up'], [weeklyCopy, 'weekly copy']
+  [relayUp, 'relay check'], [nearLimit, 'new players near the limit'], [boostArt, 'boost art'], [waiting, 'ban requests'], [desk, 'talk-to-staff'], [callsOver, 'voice rooms'], [care, 'tickets'], [meetingCare, 'staff meetings'], [libraryCare, 'word library'], [voiceCare, 'voice alerts'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [forgetHelpers, 'old thanks'], [measure, 'server size'], [readDownloads, 'downloads'], [cleanUp, 'clean-up'], [weeklyCopy, 'weekly copy']
 ]);
 /** No further job begins after so many outside requests: one of them may need a dozen. */
 const FULL = 30;
