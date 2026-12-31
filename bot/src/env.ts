@@ -17,6 +17,8 @@ export interface Env {
   CAT_STAFF: string; CH_CASES: string; CH_TRAINING: string; CH_ADMIN: string; CH_GUIDE_HELPER: string; CH_GUIDE_MODERATOR: string; CH_GUIDE_ADMIN: string; CH_WELCOME: string; CH_STAFF_VOICE: string;
   RELEASES_REPO: string; NOTICE_WITH_VOICE: string; RELAY_INFO: string; CONTACT: string;
   DISCORD_TOKEN?: string;
+  /** Ko-fi's own token for its notices, a secret (src/supporters.ts). Without it none are taken. */
+  KOFI_TOKEN?: string;
   /** What the owner changed in the dashboard (src/settings.ts). Without it everything has its default. */
   set?: Settings;
   /** Outside requests in this run so far (src/discord.ts). */

@@ -64,5 +64,6 @@
     "RELAY_INFO": "https://relay.pantheon-labs-hq.com/v1/info",
     "CONTACT": "contact@pantheon-labs-hq.com"
   }
-  // Secret (set with `wrangler secret put DISCORD_TOKEN`, never in this file): the bot's token.
+  // Secrets (set in Cloudflare or with `wrangler secret put`, never in this file): DISCORD_TOKEN, the bot's token, and
+  // KOFI_TOKEN, with which Ko-fi's notices prove themselves (src/supporters.ts).
 }

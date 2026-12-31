@@ -12,6 +12,7 @@ The pages on `pantheon-labs-hq.com`:
 | `/builds`, `/rivens`, `/missions`, `/map`, `/goals`, `/overlay` | One page for each thing players look for, to be found by a search |
 | `/forma`, `/sell`, `/drops`, `/mastery`, `/resets`, `/eelog`, `/allowed` | Guides: questions players ask about the game itself, answered whether or not they use Pantheon |
 | `/discord` | The Discord server: its rooms, and the way in |
+| `/support` | How to tip (Ko-fi, with a card or PayPal), the goal, and the wall of supporters |
 | `/report` | The form "Report a problem in Pantheon" |
 | `/idea` | The form "Share an idea for Pantheon" |
 | anything else | "Not found", with a way back |
@@ -20,6 +21,7 @@ The pages on `pantheon-labs-hq.com`:
 - **The help page is written by a script.** `tools/make-help.mjs` makes `public/help.html` from the Discord bot's answers (`bot/src/answers.ts`), so both say the same. It is not committed: the tests and the deploy make it. Where an answer names a bot command, the script holds the website's words for it, and stops when they no longer fit.
 - **The news pages are written by a script** too, `tools/make-news.mjs`, from the short texts in `site/news`. They are not committed.
 - **What the pages say must be true of the public version**, not of one still being worked on.
+- **Supporters.** `public/supporters.js` asks the Discord bot who supports Pantheon (`/supporters/now` and `/supporters/<version>`): for the wall and the goal on `/support`, and for the names in the post of each update from 0.1.98 on. The names never stand in this repository, so one can be taken away at any time. There is no direct PayPal button on purpose: PayPal shows the owner's legal name on it.
 - **The feature pages** each answer one question, say how to use the feature, and say what it can't do. A new page also goes into `sitemap.xml`; the tests check that. Their pictures (`fight`, `missions`, `riven`, `bests`) show a made-up account in the look of 0.1.95 (`riven`: 0.1.96, without the line about the weapon); `map.mp4` is a real mission without a name, played in the app's own viewer and filmed frame by frame, with captions added; it left out the lines about standing, gear, challenges and companions. `builds.mp4` and `goals.mp4` show the real pages of 0.1.96 with a made-up account, filmed the same way, with parts moved closer together or left out.
 - **The guides** answer the question first and show Pantheon after it. Their numbers come from the sources linked at the foot of each, read in December 2026: look at them again when the game changes its rules (reset times, Mastery points, trading, the policy on outside tools). `forma`, `sell`, `mastery` and `resets` show the real pages of 0.1.95 with a made-up account; the prices in `sell` are made up too, and the page says so.
 - **What a search result and a shared link show:** every page has its own title (up to 70 letters), description (up to 165) and preview picture, and the tests check them. The pictures under `public/art/cards` are drawn from each page's heading by `tools/make-cards.mjs`; run it again when a heading changes. The front page also carries a few facts for search engines (`application/ld+json`), which run nothing.
@@ -33,7 +35,7 @@ The forms themselves run at Tally, in a frame. Answers go to Tally and never pas
 
 - **Files only, but for the clips.** Cloudflare hands out files whole, while Discord and Safari ask for a clip in parts. So `src/index.mjs` runs for `/art/*.mp4` alone and answers with the part. Playing a clip uses a few of the free daily requests that the relay and the bot share; no other visit does.
 - **The look.** `public/site.css` holds the page's colours. The colours inside the form are set at Tally (Customize, theme "Custom"): background `#141C36` (the same as `.sheet`, or a seam shows), text `#F3EDE0`, button and accent `#C9A24A`, button text `#171204`. Change both together. The look is Pantheon's default one: gold is for what can be pressed and for the figures, and the serif face is only for the name and a page's title.
-- **What a page may load** is in `public/_headers`: only this site, Tally, Discord's box, and GitHub's list of releases.
+- **What a page may load** is in `public/_headers`: only this site, Tally, Discord's box, GitHub's list of releases, and the bot's list of supporters.
 - **When Tally's script can't load,** `public/form.js` shows the form in a tall plain frame, and the link under it opens the form at Tally.
 
 Try it: `npx wrangler dev --config site/wrangler.jsonc`. Check it: `npm run test:site`.

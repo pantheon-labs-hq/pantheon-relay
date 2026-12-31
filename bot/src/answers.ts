@@ -55,7 +55,7 @@ Live mission tracking reads the game's log on the PC, so it needs Warframe runni
   a('cost', 'Is Pantheon free; paying, premium, ads, tipping or donating',
     'Is Pantheon free?', 'cost, price of pantheon, pay, paid, subscription, donate, donation, tip, ko-fi, kofi, support pantheon, premium, money, license, commercial, ads, how much does it cost, how much does pantheon cost',
     `Yes. Pantheon is free and non-commercial. One person makes it. It is not affiliated with or endorsed by Digital Extremes.
-If you want to help keep it going, you can leave a tip on [Ko-fi](https://ko-fi.com/pantheonlabshq). Tips are optional and unlock nothing.`, README),
+If you want to help keep it going, the [Support page](https://pantheon-labs-hq.com/support) shows how. Tips are optional and unlock nothing.`, README),
   a('ban', 'Is Pantheon allowed by Digital Extremes and its rules; can my Warframe account get banned for using it',
     'Can I get banned for using Pantheon?', 'bannable, allowed, against the rules, terms of service, tos, eula, cheat, cheating, is it legal, does DE allow it, account safe, risk, third party software, anti cheat, get in trouble',
     `Pantheon never clicks, types or reads the game's memory. It reads files on your PC (AlecaFrame's inventory file and the game's log, read only) and can look at a picture of the game's window.
