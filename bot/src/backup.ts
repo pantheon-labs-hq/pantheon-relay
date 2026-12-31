@@ -15,6 +15,7 @@ const A_YEAR = 'at > ?';
 /** Each table that is copied, with which of its rows. A new table belongs here or in LEFT_OUT: a test asks for it. */
 export const COPIED: Record<string, string> = {
   cases: A_YEAR, open_cases: A_YEAR, ban_asks: A_YEAR, tickets: A_YEAR, ticket_calls: A_YEAR, posts: A_YEAR, changes: A_YEAR, news: A_YEAR,
+  supporters: `(founding = 1 AND name IS NOT NULL) OR ${A_YEAR}`, goals: '',
   news_kept: `kind <> 'draft' OR ${A_YEAR}`,
   bans: '', known: '', state: "k NOT IN ('voice_library', 'voice_library_id')", settings: '', answers: '', staff_docs: '', nominations: '', releases: '', server_posts: '', ticket_blocks: '',
   // What the voice bot listens for is left out too: the PC sends it again by itself.

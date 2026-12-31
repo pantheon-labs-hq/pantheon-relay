@@ -39,7 +39,7 @@ export async function sweep(env: Env, channels: () => Promise<Listed[]>): Promis
     // Only one of exactly this name, made at that moment, and not in use.
     for (const c of await channels()) {
       if (c.name !== v || Math.abs(madeAt(c.id) - Number(k.split(':')[1])) > 2 * MINUTE) continue;
-      if (await env.DB.prepare("SELECT 1 FROM tickets WHERE room = ?1 UNION ALL SELECT 1 FROM ticket_calls WHERE room = ?1 UNION ALL SELECT 1 FROM state WHERE k IN ('tickets_group', 'tickets_channel') AND v = ?1").bind(c.id).first()) continue;
+      if (await env.DB.prepare("SELECT 1 FROM tickets WHERE room = ?1 UNION ALL SELECT 1 FROM ticket_calls WHERE room = ?1 UNION ALL SELECT 1 FROM state WHERE k IN ('tickets_group', 'tickets_channel', 'supporters_channel') AND v = ?1").bind(c.id).first()) continue;
       await drop(env, c.id, 'made twice, or for nothing');
     }
     await env.DB.prepare('DELETE FROM state WHERE k = ?').bind(k).run();
@@ -101,11 +101,13 @@ export async function exists(env: Env, room: string): Promise<boolean> {
   try { await call(env, 'GET', `/channels/${room}`); return true; } catch (e) { if (gone(e)) return false; throw e; }
 }
 
-/** The public channel with the button. Everyone sees it, only the bot writes there. It stands beside welcome. */
-export async function deskChannel(env: Env): Promise<string> {
+/** A public channel that everyone sees and only the bot writes in, beside welcome. */
+export async function openChannel(env: Env, name: string, topic: string, reason: string): Promise<string> {
   const beside = env.CH_WELCOME ? (await call<{ parent_id?: string | null }>(env, 'GET', `/channels/${env.CH_WELCOME}`)).parent_id : null;
   return create(env, {
-    name: '🕯️・talk-to-staff', type: TEXT, ...(beside ? { parent_id: beside } : {}), topic: 'A private room with the staff',
+    name, type: TEXT, ...(beside ? { parent_id: beside } : {}), topic,
     permission_overwrites: [over(env.GUILD_ID, ROLE, VIEW, SEND | IN_THREADS), over(env.APP_ID, PERSON, VIEW | SEND)]
-  }, 'where tickets are opened');
+  }, reason);
 }
+/** The one with the button. */
+export const deskChannel = (env: Env): Promise<string> => openChannel(env, '🕯️・talk-to-staff', 'A private room with the staff', 'where tickets are opened');

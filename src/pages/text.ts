@@ -19,12 +19,14 @@
 // version 22 a loadout on a post carries the stats worked out from its items and mods (only the privacy notice).
 // version 23 a look on a post: a Warframe's cosmetic parts and colors (only the privacy notice).
 // version 24 a loadout on a post carries Archon Shards, Focus ways, Forma, slot polarities and Rivens too (only the privacy notice).
+// version 25 the names of supporters on the Discord server and the website, Ko-fi and PayPal, and thanks to players who help,
+// the monthly spotlight and votes there (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 24;
+export const TERMS_VERSION = 25;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -374,6 +376,9 @@ requires.
   gets your IP address and details of your browser and of how you use the page, and may set a cookie. Tally also sees
   your IP address, as any website does. Both work under their own privacy policies. We keep answers until we delete
   them; write to us to have yours deleted.
+- **Ko-fi and PayPal** handle tips. Our website and our Discord server only link to our Ko-fi page. If you tip, Ko-fi gets
+  what you enter there, and PayPal takes the payment, also when you use a card. We see what they show the one who is paid,
+  such as your name, email address, message and amount. Both work under their own privacy policies.
 - **GitHub** runs the weekly program that merges map tiles (see Map tiles) and publishes the merged rooms. When your Pantheon
   looks for newer ones, or for a new version, GitHub sees your IP address, as any website does. It works under its own
   privacy policy.
@@ -383,7 +388,8 @@ requires.
 ## The Discord server
 
 **Discord** hosts Pantheon's server, under its own privacy policy. Pantheon's bot there works only when someone uses a
-command or a button. It does not read or store the server's messages, and, apart from the message about the limit
+command or a button, or tips. It does not read or store the server's messages, except one that somebody reports or suggests
+for the monthly spotlight, and, apart from the message about the limit
 described under Near the limit, it is not connected to your Pantheon or your
 identity on the relay.
 
@@ -416,6 +422,22 @@ identity on the relay.
   your voice out of their clips, turn off "Use my voice in others' Clips" in your Discord settings, under Data & Privacy.
 - **Our website's Discord page** shows a box made by Discord, with who is online on the server: the name and picture
   they use there. Discord gets your IP address when you open that page, as any website does.
+- **If you tip on Ko-fi**, Ko-fi tells our bot, which thanks you in a public channel. If your tip is public on Ko-fi, the
+  bot shows the name you gave there: in that channel, in the posts about new versions that come out while you support
+  Pantheon, and on our website. If your tip is private, no name is shown or kept. The bot keeps the name, when you tipped and
+  whether monthly, for a year. The names of founding supporters, who tipped before our first goal was reached, stay on our
+  website until they ask us to remove them. The bot adds the amount to one total and does not keep it, your message or your
+  email address. A name in a post about a new version stays there until you ask us to remove it. You can do that at any time.
+- **Our website's Support page and posts about new versions** get these names from our bot's address, on Cloudflare, which
+  sees your IP address, as any website does. The bot does not store it.
+- **If the staff thank you for helping**, with an idea, a bug report or maps, the bot gives you a role and keeps your Discord
+  id and what you helped with for a year. The thank-you stands in the channel where it was given, if everyone can read that
+  channel. Update posts on Discord, Ko-fi and our website name you only if you choose a name with the bot. You can change it or
+  take it out at any time with /credit; posts that are already out keep it unless you ask us. The bot deletes the name when it
+  deletes the last thing you helped with.
+- **If someone suggests your message for the monthly spotlight**, the staff get its words and its picture, and who suggested it,
+  in a private channel, for up to a year. The bot asks you before it is shown to everyone, and shows it only if you say yes.
+- **Votes** on the server are Discord's own polls. Others can see what you voted for. The bot does not keep it.
 - **If you ask the bot a question**, an AI model at Cloudflare picks which of our written answers fits. It gets your
   question, but not your name or Discord id. Cloudflare does not keep the question or train on it, and neither does the
   bot. For two days, the bot keeps how many questions you asked.
