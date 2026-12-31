@@ -40,7 +40,7 @@ export class World {
   fault: (c: Call) => Fault = () => undefined;
   incidents: Record<string, string | null> = {};
   emojis = [{ id: '71', name: 'owl' }];
-  release = 'v0.1.9'; relayOk = true; strangers = 0;
+  release = 'v0.1.9'; relayOk = true; strangers = 0; made: string[] = []; notice = 15;
   /** Outside requests of the run that is going on, and the most in any run so far. */
   outside = 0; most = 0;
   private last = 0n;
@@ -69,6 +69,7 @@ export class World {
   async start(): Promise<this> {
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
     for (const t of [...Object.keys(COPIED), ...LEFT_OUT]) await env.DB.exec(`DELETE FROM ${t}`);
+    await env.DB.exec("INSERT INTO goals (id, title, target, raised) VALUES (1, 'Seal', 12000, 100)");
     await env.BACKUPS!.delete((await env.BACKUPS!.list()).objects.map((o) => o.key));
     env.AI = undefined; env.PERSON_BURST = env.STAFF_BURST = env.SERVER_BURST = undefined; reopen();
     vi.useFakeTimers({ toFake: ['Date'], now: this.now });
@@ -180,12 +181,12 @@ export class World {
   /** Presses a button that is known by its id, such as one in an answer only that person sees. */
   pressId = (who: string, room: string, custom_id: string) => this.send(who, room, 3, { custom_id });
   /** Fills in the form that an answer opened. */
-  async fill(who: string, room: string, form: { type: number, data: any }, fields: Record<string, string>): Promise<string> {
+  async fill(who: string, room: string, form: { type: number, data: any }, fields: Record<string, string>, message?: Post): Promise<string> {
     expect(form.type, `a form, not ${JSON.stringify(form)}`).toBe(9);
     return (await this.send(who, room, 5, { custom_id: form.data.custom_id, components: form.data.components.map((l: any) => {
       const c = l.component, v = fields[c.custom_id];
       return { component: { custom_id: c.custom_id, ...(c.type === 3 ? { values: [v ?? c.options.find((o: any) => o.default)?.value] } : { value: v }) } };
-    }) })).text;
+    }) }, message)).text;
   }
   /** Opens a ticket the way a player does, and gives back its room. */
   async ticket(who: string, kind = 'report', words = 'Somebody keeps shouting at me'): Promise<{ text: string, room?: Room }> {
@@ -244,14 +245,14 @@ export class World {
     if (url.endsWith('/releases/latest')) return new Response(null, { status: 302, headers: { Location: `https://github.com/x/y/releases/tag/${this.release}` } });
     if (url.includes('/releases?per_page=')) return Response.json([]);
     if (url.includes('/releases/tags/')) return Response.json({ body: '- **Better:** more', published_at: new Date(this.now).toISOString(), assets: [] });
-    if (url === env.RELAY_INFO) return Response.json({ termsVersion: 15 }, { status: this.relayOk ? 200 : 503 });
+    if (url === env.RELAY_INFO) return Response.json({ termsVersion: this.notice }, { status: this.relayOk ? 200 : 503 });
     throw new Error(`an unknown address: ${url}`);
   }
   private discord(c: Call, files: { name: string, text: string }[]): Response {
     const ok = (x: unknown) => Response.json(x), done = () => new Response(null, { status: 204 }), no = (status: number, code: number) => Response.json({ code }, { status });
     const { method: m, body: b } = c, at = c.path.split('?')[0].split('/').slice(1);
     const out = (x: Room) => ({ id: x.id, name: x.name, type: x.type, parent_id: x.parent_id, permission_overwrites: x.permission_overwrites, owner_id: x.owner_id, applied_tags: x.applied_tags, available_tags: x.available_tags });
-    const message = (x: Post) => ({ id: x.id, type: 0, author: { id: x.author, username: this.people.get(x.author)?.username }, content: '', timestamp: new Date(x.at).toISOString(), attachments: x.files.map((f) => ({ filename: f.name, url: `https://files.test/${x.id}` })) });
+    const message = (x: Post) => ({ id: x.id, type: 0, author: { id: x.author, username: this.people.get(x.author)?.username }, content: '', embeds: x.embeds, timestamp: new Date(x.at).toISOString(), attachments: x.files.map((f) => ({ filename: f.name, url: `https://files.test/${x.id}` })) });
     const post = (into: Room, x: any): Post => {
       this.checkMessage(x);
       if (!x.content && !x.embeds?.length && !files.length) throw new Error('an empty message');
@@ -331,6 +332,7 @@ export class World {
       if (rest[0] === 'incident-actions') { this.incidents = { ...this.incidents, ...b }; return ok(b); }
       if (rest[0] === 'emojis') return ok(this.emojis);
       if (rest[0] === 'widget' || rest[0] === 'welcome-screen') return ok({ enabled: true });
+      if (rest[0] === 'roles' && m === 'POST') { this.made.push(b.name); return ok({ ...b, id: this.id() }); }
       if (rest[0] === 'roles') return ok([{ id: '1', name: '@everyone', position: 0, permissions: EVERYONE }, ...[['13', 'Admin', 9], ['12', 'Moderator', 4], ['11', 'Helper', 3], ['10', 'News', 1]].map(([id, name, position]) => ({ id, name, position, permissions: '0' })), { id: '900r', name: 'Pantheon', position: 5, permissions: '268435456', tags: { bot_id: '900' } }]);
       if (rest[0] === 'channels') {
         if (m === 'GET') return ok([...this.rooms.values()].filter((x) => x.type !== 11).map(out));

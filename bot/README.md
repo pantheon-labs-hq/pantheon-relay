@@ -96,6 +96,20 @@ notes, where GitHub does not show them:
 -->
 ```
 
+## Supporters
+
+`src/supporters.ts` thanks those who tip. Ko-fi's own Discord integration only hands out roles, so the bot does the rest.
+
+- **How it hears of a tip:** Ko-fi's webhook calls `/support/kofi`. It proves itself with a token, the secret `KOFI_TOKEN`; without that secret the address doesn't exist. Tips with PayPal go through Ko-fi too.
+- **The channel supporters** is made by the bot, beside welcome, once version 25 of the privacy notice is live. Everyone reads it, only the bot writes. Each new supporter is thanked there within a minute; a monthly one only for the first payment.
+- **Active** means: 30 days after a single tip, 35 after a monthly payment (`ONCE`, `MONTHLY`). A release post names who is active at that moment, and `/supporters/<version>` gives the website the same names.
+- **Founding supporters** paid before the first goal was reached. They keep their place on the website's wall; every other row goes after a year.
+- **The goal** is a row in the table `goals`, in cents. The bot posts at 25, 50, 75 and 100%. A new goal is a new row. The total counts what Ko-fi reports in US dollars, so a refund or a tip from before the webhook has to be corrected by hand.
+- **Names:** only from a tip that is public on Ko-fi. Links, hidden characters and words from the library are left out. Each new supporter is a message in the admin room with **Change the name**: an Admin can correct a name or take it away, in every post it stands in and for later payments.
+- **What is kept:** the name, whether it is monthly, and when. Never the amount of a single tip, its words or an e-mail address.
+- **The role Supporter** is made by the bot without any rights. Ko-fi hands it out, once it is picked at ko-fi.com under Discord; Ko-fi's role must stand above it.
+- The switch **Thank supporters** in the dashboard stops the posts, not the counting.
+
 ## The dashboard
 
 `https://bot.pantheon-labs-hq.com/dashboard`, for the server's owner only: the server's and the bot's numbers, and what the
@@ -282,7 +296,7 @@ and the outcome. For 30 days it also holds the corrections of a call and the sum
 posts, tickets, ban requests, reports and mod-log lines are deleted after a year.
 
 For the dashboard it also holds the owner's settings and changed answers, daily totals and the server's size each hour (400
-days), the voice bot's settings with the owner's own words and the lists of what it listens for (until changed), which voice alerts are open (14 days, without
+days), who supports Pantheon (see Supporters), the voice bot's settings with the owner's own words and the lists of what it listens for (until changed), which voice alerts are open (14 days, without
 what was said), open sign-ins as hashes with the owner's Discord id (12 hours), and the change log, news posts and drafts written there (a year)
 and the owner's news templates (until deleted).
 
@@ -298,6 +312,8 @@ and the owner's news templates (until deleted).
 4. The token: on the portal's **Bot** page press **Reset Token**, and paste it straight into Cloudflare: Workers >
    pantheon-bot > Settings > Variables and Secrets > add the secret `DISCORD_TOKEN`. Keep no other copy. If it is ever
    seen by anyone, press Reset Token again and replace it.
+   The same way, `KOFI_TOKEN`: the verification token from ko-fi.com/manage/webhooks (under Advanced). There, set the webhook's
+   address to `https://bot.pantheon-labs-hq.com/support/kofi`.
 5. Portal > General Information > **Interactions Endpoint URL**: `https://bot.pantheon-labs-hq.com/discord`. Discord
    tests it when you save.
 6. Add the bot to the server, with the Application ID in place of APP_ID:
