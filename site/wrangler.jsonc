@@ -7,7 +7,9 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [ { "pattern": "pantheon-labs-hq.com", "custom_domain": true } ],
+  // www is the website's address. A redirect rule in Cloudflare (Rules, "Redirects") sends the bare name there before this
+  // Worker is reached; the bare name stays listed here, because the rule needs its DNS entry.
+  "routes": [ { "pattern": "www.pantheon-labs-hq.com", "custom_domain": true }, { "pattern": "pantheon-labs-hq.com", "custom_domain": true } ],
   // The help page is written from the bot's answers before every deploy and `wrangler dev`.
   "build": { "command": "npm run build:site" },
   // /report is served from report.html. An unknown address gets 404.html.

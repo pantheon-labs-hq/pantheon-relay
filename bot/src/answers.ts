@@ -3,7 +3,7 @@
 // The website's help page is made from these too (site/tools/make-help.mjs); `npm run test:site` says when its words need a change.
 // "covers" is one line for the model that picks an answer (ask.ts). "also" holds other words people use for the same
 // question, for the bot's own search (search.ts). Neither is shown.
-const REPO = 'https://github.com/pantheon-labs-hq/pantheon', SITE = 'https://pantheon-labs-hq.com';   // no import: the website's tool reads this file as it is
+const REPO = 'https://github.com/pantheon-labs-hq/pantheon', SITE = 'https://www.pantheon-labs-hq.com';   // no import: the website's tool reads this file as it is
 const DOC = `${REPO}/blob/master/`;
 const guide = (part: string) => ({ name: 'User guide', url: `${DOC}docs/user-guide.md#${part}` });
 const TROUBLE = { name: 'Troubleshooting', url: `${DOC}docs/troubleshooting.md` };
@@ -55,7 +55,7 @@ Live mission tracking reads the game's log on the PC, so it needs Warframe runni
   a('cost', 'Is Pantheon free; paying, premium, ads, tipping or donating',
     'Is Pantheon free?', 'cost, price of pantheon, pay, paid, subscription, donate, donation, tip, ko-fi, kofi, support pantheon, premium, money, license, commercial, ads, how much does it cost, how much does pantheon cost',
     `Yes. Pantheon is free and non-commercial. One person makes it. It is not affiliated with or endorsed by Digital Extremes.
-If you want to help keep it going, the [Support page](https://pantheon-labs-hq.com/support) shows how. Tips are optional and unlock nothing.`, README),
+If you want to help keep it going, the [Support page](https://www.pantheon-labs-hq.com/support) shows how. Tips are optional and unlock nothing.`, README),
   a('ban', 'Is Pantheon allowed by Digital Extremes and its rules; can my Warframe account get banned for using it',
     'Can I get banned for using Pantheon?', 'bannable, allowed, against the rules, terms of service, tos, eula, cheat, cheating, is it legal, does DE allow it, account safe, risk, third party software, anti cheat, get in trouble',
     `Pantheon never clicks, types or reads the game's memory. It reads files on your PC (AlecaFrame's inventory file and the game's log, read only) and can look at a picture of the game's window.

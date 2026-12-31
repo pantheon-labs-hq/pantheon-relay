@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://pantheon-labs-hq.com/sitemap.xml
+Sitemap: https://www.pantheon-labs-hq.com/sitemap.xml

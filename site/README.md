@@ -1,6 +1,6 @@
 # Pantheon's website
 
-The pages on `pantheon-labs-hq.com`:
+The pages on `www.pantheon-labs-hq.com`. The address without www leads to the same page there and must keep doing so: released copies of Pantheon and old posts use it. A redirect rule in Cloudflare does that (Rules, "Redirects"), so every page of ours names the www address.
 
 | Address | What it is |
 | --- | --- |

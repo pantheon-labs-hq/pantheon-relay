@@ -45,7 +45,7 @@ const BOT_WORDS = /\*\*\/(?!\*)|\bthis bot\b|\bthis Discord\b|\bI (?:don't|have|
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // A link to the website itself becomes one inside it.
-const link = (whole) => { const url = whole.replace(/^https:\/\/pantheon-labs-hq\.com(?=\/)/, ''); if (!/^(https:\/\/|\/[a-z]+$)/.test(url)) throw new Error(`help page: odd link ${url}`); return esc(url); };
+const link = (whole) => { const url = whole.replace(/^https:\/\/www\.pantheon-labs-hq\.com(?=\/)/, ''); if (!/^(https:\/\/|\/[a-z]+$)/.test(url)) throw new Error(`help page: odd link ${url}`); return esc(url); };
 
 // The little Markdown the answers use: **bold**, `code`, [words](link), "- " and "1. " lists.
 export function toHtml(text) {
@@ -92,10 +92,10 @@ export function helpPage() {
 <meta property="og:site_name" content="Pantheon">
 <meta property="og:title" content="Help with Pantheon, the Warframe companion">
 <meta property="og:description" content="Answers about Pantheon, the free Warframe companion for Windows: installing it, loading your account, builds, goals, missions, and what it sends.">
-<meta property="og:image" content="https://pantheon-labs-hq.com/art/card.jpg">
-<meta property="og:url" content="https://pantheon-labs-hq.com/help">
+<meta property="og:image" content="https://www.pantheon-labs-hq.com/art/card.jpg">
+<meta property="og:url" content="https://www.pantheon-labs-hq.com/help">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://pantheon-labs-hq.com/help">
+<link rel="canonical" href="https://www.pantheon-labs-hq.com/help">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/art/temple.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">

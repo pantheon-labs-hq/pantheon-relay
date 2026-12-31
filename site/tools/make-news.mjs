@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { toHtml } from './make-help.mjs';
 
 const from = new URL('../news/', import.meta.url), to = new URL('../public/', import.meta.url);
-const SITE = 'https://pantheon-labs-hq.com', NOTES = 'https://github.com/pantheon-labs-hq/pantheon/releases';
+const SITE = 'https://www.pantheon-labs-hq.com', NOTES = 'https://github.com/pantheon-labs-hq/pantheon/releases';
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function read(name) {
