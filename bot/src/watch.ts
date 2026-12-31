@@ -26,6 +26,7 @@ import { voiceCare } from './voice';
 import { callsOver } from './tickets/calls';
 import { nearLimit } from './newcomers';
 import { forgetHelpers } from './thanks';
+import { activeAt, forgetSupporters, releasedAt, supporterRole, supportersChannel, thanksCard } from './supporters';
 
 export async function registerCommands(env: Env): Promise<void> {
   const body = JSON.stringify(COMMANDS);
@@ -74,7 +75,7 @@ function newer(a: string, b: string): boolean {
  * The newest version comes from where GitHub's "latest release" page leads. Its API is asked only for the notes of a new
  * one: the API's hourly limit counts by address, and this bot shares its address with many others.
  */
-export async function newRelease(env: Env): Promise<void> {
+export async function newRelease(env: Env, now: number): Promise<void> {
   const page = `https://github.com/${env.RELEASES_REPO}/releases`, headers = { 'User-Agent': 'pantheon-bot' };
   spend(env);
   const r = await fetch(`${page}/latest`, { headers, redirect: 'manual', signal: AbortSignal.timeout(8000) });
@@ -83,6 +84,7 @@ export async function newRelease(env: Env): Promise<void> {
   const seen = await getState(env, 'release_tag');
   if (seen !== null && !newer(tag, seen)) return;
   const name = `Pantheon ${tag.replace(/^v/, '')}`;
+  let message: string | undefined;
   // The first run only learns which release is the newest: it is old news.
   if (seen !== null && env.CH_NEWS && on(env, 'RELEASES')) {
     spend(env);
@@ -93,15 +95,18 @@ export async function newRelease(env: Env): Promise<void> {
     const rel: Partial<Release> = api.ok ? await api.json<Release>() : {};
     const url = `${page}/tag/${tag}`;
     const notes = releasePost(rel.body ?? ''), zip = rel.assets?.find((a) => a.name.endsWith('.zip'))?.browser_download_url;
-    await post(env, env.CH_NEWS, {
+    const thanks = on(env, 'SUPPORT') ? thanksCard(await activeAt(env, now)) : null;
+    const { id } = await post(env, env.CH_NEWS, {
       // A clip plays only as a plain link in the message itself.
       content: [env.ROLE_NEWS ? `<@&${env.ROLE_NEWS}>` : '', notes.clip ?? ''].filter(Boolean).join('\n') || undefined, roles: env.ROLE_NEWS ? [env.ROLE_NEWS] : [],
       embeds: [card(`${FIGURE.hermes} ${name} is out`, `## What's new\n${notes.text}\n-# Hermes ran all the way. To update: Settings > Update in Pantheon.`, {
         url, timestamp: rel.published_at, ...(notes.image ? { image: { url: notes.image } } : {})
-      })],
+      }), ...(thanks ? [thanks] : [])],
       components: linkButtons(...(zip ? [['Download', zip] as [string, string]] : []), ['Full notes', url], ['News', `${SITE}/news`])
     });
+    message = id;
   }
+  if (seen !== null) await releasedAt(env, tag.replace(/^v/, ''), now, message);
   await setState(env, 'release', name);
   await setState(env, 'release_tag', tag);
   await setState(env, 'release_tries', '0');
@@ -126,6 +131,7 @@ export async function relayUp(env: Env): Promise<void> {
 export async function cleanUp(env: Env, now: number): Promise<void> {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM cases WHERE at < ?').bind(now - YEAR),
+    ...forgetSupporters(env, now - YEAR),
     env.DB.prepare('DELETE FROM uses WHERE day < ?').bind(Math.floor(now / DAY) - 1),
     // The dashboard's own: old counts and sizes, ended sign-ins, old lines of its change log.
     env.DB.prepare('DELETE FROM counts WHERE day < ?').bind(Math.floor((now - KEPT) / DAY)),
@@ -148,7 +154,7 @@ export async function cleanUp(env: Env, now: number): Promise<void> {
 // Their names as the dashboard shows them: a function's own name does not survive the build.
 const JOBS = new Map<(env: Env, now: number) => Promise<void>, string>([
   [registerCommands, 'commands list'], [setPicture, 'own picture'], [setAbout, 'own description'], [writeEverywhere, 'rights in channels'], [serverPosts, "server's posts"], [endBans, 'timed bans'], [newRelease, 'new release'],
-  [relayUp, 'relay check'], [nearLimit, 'new players near the limit'], [boostArt, 'boost art'], [waiting, 'ban requests'], [desk, 'talk-to-staff'], [callsOver, 'voice rooms'], [care, 'tickets'], [meetingCare, 'staff meetings'], [libraryCare, 'word library'], [voiceCare, 'voice alerts'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [forgetHelpers, 'old thanks'], [measure, 'server size'], [readDownloads, 'downloads'], [cleanUp, 'clean-up'], [weeklyCopy, 'weekly copy']
+  [relayUp, 'relay check'], [nearLimit, 'new players near the limit'], [boostArt, 'boost art'], [waiting, 'ban requests'], [desk, 'talk-to-staff'], [callsOver, 'voice rooms'], [supportersChannel, "supporters' channel"], [supporterRole, 'supporter role'], [care, 'tickets'], [meetingCare, 'staff meetings'], [libraryCare, 'word library'], [voiceCare, 'voice alerts'], [reminders, 'case reminders'], [guides, 'staff handbook'], [openDoors, 'invite and widget'], [forget, 'old cases'], [forgetHelpers, 'old thanks'], [measure, 'server size'], [readDownloads, 'downloads'], [cleanUp, 'clean-up'], [weeklyCopy, 'weekly copy']
 ]);
 /** No further job begins after so many outside requests: one of them may need a dozen. */
 const FULL = 30;

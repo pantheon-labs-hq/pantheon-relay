@@ -34,6 +34,7 @@ export const SWITCHES = {
   RELEASES: { name: 'Post new releases', about: 'In the news channel, within ten minutes. Releases that come while this is off are not posted later.' },
   RELAY: { name: 'Post when the relay is down', about: 'After about 30 minutes, and again when it is back.' },
   NEAR: { name: 'New players near the relay\'s limit', about: 'Sends you a direct message when a new player nears the daily limit for messages. Who it is stands on the moderation page.' },
+  SUPPORT: { name: 'Thank supporters', about: 'A post in the supporters\' channel for each new one, and their names under a new release.' },
   BOOST: { name: 'Put up boost art', about: 'When the server reaches a boost level.' }
 };
 export type SwitchName = keyof typeof SWITCHES;
