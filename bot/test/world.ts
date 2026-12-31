@@ -41,6 +41,8 @@ export class World {
   incidents: Record<string, string | null> = {};
   emojis = [{ id: '71', name: 'owl' }];
   release = 'v0.1.9'; relayOk = true; strangers = 0; made: string[] = []; notice = 15;
+  /** The server's roles. A bot can only move those below its own. */
+  ladder: { id: string, name: string, position: number, permissions: string, tags?: { bot_id: string } }[] = [{ id: '1', name: '@everyone', position: 0, permissions: EVERYONE }, ...[['13', 'Admin', 9], ['12', 'Moderator', 4], ['11', 'Helper', 3], ['10', 'News', 1]].map(([id, name, position]) => ({ id: id as string, name: name as string, position: position as number, permissions: '0' })), { id: '900r', name: 'Pantheon', position: 5, permissions: '268435456', tags: { bot_id: '900' } }];
   /** Outside requests of the run that is going on, and the most in any run so far. */
   outside = 0; most = 0;
   private last = 0n;
@@ -333,7 +335,15 @@ export class World {
       if (rest[0] === 'emojis') return ok(this.emojis);
       if (rest[0] === 'widget' || rest[0] === 'welcome-screen') return ok({ enabled: true });
       if (rest[0] === 'roles' && m === 'POST') { this.made.push(b.name); return ok({ ...b, id: this.id() }); }
-      if (rest[0] === 'roles') return ok([{ id: '1', name: '@everyone', position: 0, permissions: EVERYONE }, ...[['13', 'Admin', 9], ['12', 'Moderator', 4], ['11', 'Helper', 3], ['10', 'News', 1]].map(([id, name, position]) => ({ id, name, position, permissions: '0' })), { id: '900r', name: 'Pantheon', position: 5, permissions: '268435456', tags: { bot_id: '900' } }]);
+      if (rest[0] === 'roles' && m === 'PATCH') {
+        for (const x of b as unknown as { id: string, position: number }[]) {
+          const r = this.ladder.find((y) => y.id === x.id)!;
+          if (Math.max(r.position, x.position) >= this.ladder.find((y) => y.id === '900r')!.position) return no(403, 50013);
+          r.position = x.position;
+        }
+        return ok(this.ladder);
+      }
+      if (rest[0] === 'roles') return ok(this.ladder);
       if (rest[0] === 'channels') {
         if (m === 'GET') return ok([...this.rooms.values()].filter((x) => x.type !== 11).map(out));
         this.long(b.name, 100, 'a channel name');
