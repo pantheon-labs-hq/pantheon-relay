@@ -64,7 +64,8 @@ async function monthly(env: Env, now: number): Promise<void> {
       '### To look at',
       '- **Quiet staff:** I can only see who used the commands above, not who holds a role. Compare with Server Settings > Members.',
       '- **Fairness:** read a few cases in mod-log. Would you have decided the same?',
-      '- **Roles:** does everyone still need theirs?'
+      '- **Roles:** does everyone still need theirs?',
+      `- **Spotlight:** pick this month's among the suggestions in <#${env.CH_MODERATORS}>. I ask the writer, and post it after a yes.`
     ].join('\n'))]
   }, now))) throw new Error('the Admin room takes no message');
 }

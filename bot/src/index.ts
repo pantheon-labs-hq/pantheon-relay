@@ -1,12 +1,12 @@
 // Pantheon's Discord bot: keeps order on the Pantheon server and helps its players. A Cloudflare Worker that Discord
 // calls when someone uses a command or a button. It has no connection of its own to the server, so it sees no
-// messages, except one that somebody reports. It never links a Discord account to a Pantheon identity.
+// messages, except one that somebody reports or suggests for the spotlight. It never links a Discord account to a Pantheon identity.
 import type { Env, Interaction, Option } from './env';
 import { fromDiscord, LARGEST, looksSigned, readText } from './verify';
 import { tooMany } from './limits';
 import { finish, say, type Out } from './discord';
 import { NEEDS, RANK_NAMES, rank } from './roles';
-import { COMMANDS, REPORT } from './commands';
+import { COMMANDS, REPORT, SUGGEST } from './commands';
 import type { Ask } from './moderation';
 import * as staff from './staff/index';
 import * as meetings from './staff/meetings';
@@ -16,6 +16,8 @@ import * as tickets from './tickets/index';
 import * as calls from './tickets/calls';
 import * as fixes from './tickets/fixes';
 import * as voice from './voice';
+import * as thanks from './thanks';
+import * as spotlight from './spotlight';
 import * as answers from './ask';
 import { everyTenMinutes } from './watch';
 import * as minute from './minute';
@@ -73,6 +75,8 @@ function command(env: Env, ctx: ExecutionContext, i: Interaction, now: number, o
     case 'idea': return players.idea();
     case 'status': return players.status(env);
     case 'notify': return later(env, ctx, i, players.notify(env, i));
+    case 'credit': return later(env, ctx, i, thanks.credit(env, i));
+    case SUGGEST: return later(env, ctx, i, spotlight.suggest(env, i, now));
     default: return say("I don't know that command.");
   }
 }
@@ -99,6 +103,8 @@ async function answer(plain: Env, ctx: ExecutionContext, i: Interaction, now: nu
   if (i.type === 3 && i.data.custom_id?.startsWith('voice:')) return voice.pressed(env, ctx, i, now);
   if (i.type === 5 && i.data.custom_id?.startsWith('voice:')) return later(env, ctx, i, voice.acted(env, i, now));
   if (i.type === 5 && i.data.custom_id === 'case:closed') return later(env, ctx, i, staff.outcome(env, i, now));
+  if (i.data.custom_id?.startsWith('credit:')) return thanks.pressed(env, i, now);
+  if (i.type === 3 && i.data.custom_id?.startsWith('spot:')) return spotlight.pressed(env, ctx, i, now);
   if (i.type === 5) return later(env, ctx, i, players.personReported(env, i, now));
   return say("I don't know that button.");
 }
