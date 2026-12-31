@@ -150,3 +150,11 @@ test("Ko-fi's role goes right above Supporter once, and never above the staff", 
   w.ladder.find((r) => r.id === '20')!.position = 1; await w.ten();
   expect(w.ladder.find((r) => r.id === '20')!.position).toBe(1);   // once: afterwards the order is the owner's
 });
+
+test("the channel's first post gets new words once, in place", async () => {
+  const id = w.named('🔥・supporters')[0].id, edits = () => w.calls.filter((c) => c.method === 'PATCH' && c.path.includes(`${id}/messages`)).length;
+  await w.ten(); expect(edits()).toBe(0);
+  await E.DB.prepare("DELETE FROM state WHERE k = 'supporters_words'").run();   // as before this was kept
+  await w.ten(); await w.ten();
+  expect(edits()).toBe(1); expect(wall()).toHaveLength(1); expect(wall()[0]).toContain('tick "Private message"');
+});
