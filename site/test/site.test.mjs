@@ -72,7 +72,7 @@ test('scripts and frames come only from this site, Tally and Discord', () => {
   assert.match(policy, /default-src 'none'/);
   assert.match(policy, /script-src 'self' https:\/\/tally\.so;/);
   assert.match(policy, /connect-src https:\/\/api\.github\.com https:\/\/bot\.pantheon-labs-hq\.com;/);   // the Download button, download.js; the supporters, supporters.js
-  assert.match(policy, /frame-src https:\/\/tally\.so https:\/\/discord\.com;/);
+  assert.match(policy, /frame-src https:\/\/tally\.so https:\/\/discord\.com https:\/\/ko-fi\.com;/);
   assert.match(policy, /frame-ancestors 'none'/);
   for (const page of pages) assert.doesNotMatch(read(page), /<script(?! src="\/| type="application\/ld\+json">)|\son\w+=/, `${page} has a script the policy refuses`);
 });
