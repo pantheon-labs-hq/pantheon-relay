@@ -108,7 +108,7 @@ notes, where GitHub does not show them:
 - **Active** means: 30 days after a single tip, 35 after a monthly payment (`ONCE`, `MONTHLY`). A release post names who is active at that moment, and `/supporters/<version>` gives the website the same names.
 - **Founding supporters** paid before the first goal was reached. They keep their place on the website's wall; every other row goes after a year.
 - **The goal** is a row in the table `goals`, in cents. The bot posts at 25, 50, 75 and 100%. A new goal is a new row. The total counts what Ko-fi reports in US dollars, so a refund or a tip from before the webhook has to be corrected by hand.
-- **Names:** only from a tip that is public on Ko-fi. Links, hidden characters and words from the library are left out. Each new supporter is a message in the admin room with **Change the name**: an Admin can correct a name or take it away, in every post it stands in and for later payments.
+- **Names:** the one given on Ko-fi, unless it was left blank or the message there was marked private (Ko-fi's `is_public`). Links, hidden characters and words from the library are left out. Each new supporter is a message in the admin room with **Change the name**: an Admin can correct a name or take it away, in every post it stands in and for later payments.
 - **What is kept:** the name, whether it is monthly, and when. Never the amount of a single tip, its words or an e-mail address.
 - **The role Supporter** is made by the bot without any rights. Ko-fi hands it out, once it is picked at ko-fi.com under Discord; Ko-fi's role must stand above it: the bot puts it there once, below the staff's roles.
 - The switch **Thank supporters** in the dashboard stops the posts, not the counting.
