@@ -3,6 +3,8 @@ import type { Hub } from './hub';
 export interface Env {
   DB: D1Database;
   BLOBS: R2Bucket;
+  /** Where the weekly copies of the database go (src/backup.ts). */
+  BACKUPS: R2Bucket;
   HUB: DurableObjectNamespace<Hub>;
   RELAY_NAME: string;
   RELAY_HOST: string;

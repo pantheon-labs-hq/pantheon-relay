@@ -10,6 +10,7 @@ import { expireTiles } from './routes/tiles';
 import { expireErrors } from './routes/errors';
 import { expireMod } from './mod/signin';
 import { signHead } from './klog';
+import { weeklyCopy } from './backup';
 import { dayKey, getLimits, weekKey } from './limits';
 import { expireNewcomers } from './newcomers';
 import { expireBrowsers } from './posts/browsers';
@@ -62,5 +63,7 @@ export async function expire(env: Env, now: number, daily = true): Promise<Recor
 export async function scheduled(env: Env, now: number, cron: string) {
   await signHead(env, now);
   const d = new Date(now);
+  // On a run of its own, after the day's tidying: one run may ask the database only so many things (50 on the free plan).
+  if (d.getUTCHours() === DAILY_HOUR && d.getUTCMinutes() >= 10 && d.getUTCMinutes() < 20) await weeklyCopy(env, now);
   if (d.getUTCMinutes() < 10 || cron === 'expire') await expire(env, now, cron === 'expire' || d.getUTCHours() === DAILY_HOUR);
 }
