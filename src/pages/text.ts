@@ -23,12 +23,13 @@
 // the monthly spotlight and votes there (only the privacy notice).
 // version 26 a name given in the two forms, to be thanked by in an update post, and GitHub among the places that show it (only the privacy notice).
 // version 27 Ko-fi's box on the website's Support page, and how a supporter stays unnamed (only the privacy notice).
+// version 28 the weekly copies of the relay's database (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 27;
+export const TERMS_VERSION = 28;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -339,6 +340,23 @@ it would send.
 - **Who can see it**: Pantheon's maintainer, and the tools the maintainer uses to repair Pantheon, which include an AI
   assistant (Claude, by Anthropic).
 
+## Weekly copies
+
+Once a week the relay copies part of its database, so that a mistake found late can be repaired.
+
+- **What is in a copy**: your card and name, your PCs' public keys and when each was added or removed, who you block and
+  whether you take friend requests, reports with the send-log entries they hold, moderation actions, the moderation log and
+  the moderators' names, the key log, error reports, and checked map tiles.
+- **What is not**: mail, what you share with friends and who may read it, public posts, sign-ins, browsers, daily counts,
+  and the map tiles your PC sent.
+- **Who can see it**: only Pantheon's maintainer. It is in private storage at Cloudflare, and is taken out only to repair the relay.
+- **How long**: 4 weeks. What you delete is gone from every copy within 30 days. No copy keeps anything longer than the
+  times above allow.
+- **If we use one**, we first take out everyone who pressed "Forget me" since. Other things you changed since, such as who
+  you block, may be as they were before.
+
+Cloudflare can also take the whole database back to any moment of the last 7 days.
+
 ## Reports and moderation
 
 If you report something, the moderators see the report: who it names, the reason, your note and, for a
@@ -361,7 +379,8 @@ requires.
 - **Download** everything the relay holds for your identity, from Pantheon, once a day.
 - **Delete** it, from Pantheon ("Forget me on this relay"; not in the 72 hours after a change to your PCs). Kept after
   that: moderation actions on your identity (so a ban stays), the moderation log's lines (1 year), reports you made or that name you (until 1 year after
-  they close), the send-log entries a report holds, and the key log's hashes, so the record stays whole. Deleting may
+  they close), the send-log entries a report holds, and the key log's hashes, so the record stays whole. The weekly copies
+  lose the rest within 30 days (see Weekly copies). Deleting may
   also have to wait while the relay must keep data for a report that is being looked into.
 - **Map tiles**: delete those you sent, and in the countries named under Map tiles, say yes or no to sending them.
 - **Object or ask**: write to {contact} about anything we do with your data.
