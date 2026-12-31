@@ -28,6 +28,7 @@ The pages on `pantheon-labs-hq.com`:
 - **Pictures are kept for a day** by a visitor's browser (`public/_headers`). A changed picture that must show at once needs a new name.
 - **A clip on a page:** save it as `public/art/<page>.mp4` (H.264, no sound, under 8 MB; Cloudflare refuses a file over 25 MB) with a still as `<page>-still.webp`, and put `<video src="/art/map.mp4" poster="/art/map-still.webp" controls muted loop playsinline preload="none" width="1280" height="720"></video>` in the page's first `figure`, in place of its picture. Check first that no other player's name can be read in it.
 - **The pictures of the app on the front page** (`public/art/build.webp`, `damage.webp`, and a crop of each for phones) come from the public version with no account loaded.
+- **The box on `/support`** is Ko-fi's own tip panel, in a frame. It needs privacy notice version 27.
 - **The box on `/discord`** is Discord's own server widget: who is online and the open voice channels, no messages. It needs the widget switched on for the server (the bot does that) and privacy notice version 9.
 - **Nothing about a visitor is kept,** and there are no cookies or counters. Adding one means changing the privacy notice first.
 
