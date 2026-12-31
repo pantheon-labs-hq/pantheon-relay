@@ -22,7 +22,7 @@
 // version 25 the names of supporters on the Discord server and the website, Ko-fi and PayPal, and thanks to players who help,
 // the monthly spotlight and votes there (only the privacy notice).
 // version 26 a name given in the two forms, to be thanked by in an update post, and GitHub among the places that show it (only the privacy notice).
-// version 27 Ko-fi's box on the website's Support page (only the privacy notice).
+// version 27 Ko-fi's box on the website's Support page, and how a supporter stays unnamed (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
@@ -428,9 +428,10 @@ identity on the relay.
   your voice out of their clips, turn off "Use my voice in others' Clips" in your Discord settings, under Data & Privacy.
 - **Our website's Discord page** shows a box made by Discord, with who is online on the server: the name and picture
   they use there. Discord gets your IP address when you open that page, as any website does.
-- **If you tip on Ko-fi**, Ko-fi tells our bot, which thanks you in a public channel. If your tip is public on Ko-fi, the
-  bot shows the name you gave there: in that channel, in the posts about new versions that come out while you support
-  Pantheon, and on our website. If your tip is private, no name is shown or kept. The bot keeps the name, when you tipped and
+- **If you tip on Ko-fi**, Ko-fi tells our bot, which thanks you in a public channel. The bot shows
+  the name you gave on Ko-fi: in that channel, in the posts about new versions that come out while you support Pantheon, and
+  on our website. If you leave the name blank there, or mark your message there as private, the bot shows and keeps no name.
+  Ko-fi may still show your name on our page there. The bot keeps the name, when you tipped and
   whether monthly, for a year. The names of founding supporters, who tipped before our first goal was reached, stay on our
   website until they ask us to remove them. The bot adds the amount to one total and does not keep it, your message or your
   email address. A name in a post about a new version stays there until you ask us to remove it. You can do that at any time.
