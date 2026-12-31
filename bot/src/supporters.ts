@@ -11,7 +11,7 @@
 // The role Supporter is made here and handed out by Ko-fi's own Discord integration, not by this bot.
 //
 // The notice holds far more than is needed (e-mail address, words). None of that is kept or logged. The amount is added to
-// the goal's total and forgotten. A name is kept only when the supporter left the tip public on Ko-fi.
+// the goal's total and forgotten. Ko-fi marks a tip as not public when its message is private: then no name is kept.
 import { DAY, type Env, type Interaction } from './env';
 import { call, DiscordError, enough, post, say, staffPost } from './discord';
 import { card, FIGURE, GOLD } from './look';
@@ -154,9 +154,23 @@ const staffCard = (r: Pick<Row, 'id' | 'name' | 'monthly'>) => ({
 });
 
 /** Every ten minutes: the channel, made once. Everyone sees it, only the bot writes there. */
+const INTRO = [
+  'Pantheon is free, and stays free. Some of you help to keep it going, and this is where I thank you.',
+  `- **Want to help?** [The Support page](${SITE}/support) shows how. A tip unlocks nothing in Pantheon.`,
+  '- **Your name:** I show the name you give on Ko-fi. To stay unnamed here, leave it blank, or write a message there and tick "Private message".'
+];
 export async function supportersChannel(env: Env): Promise<void> {
-  if (!on(env, 'SUPPORT') || !(await noticed(env, NOTICE_WITH_SUPPORTERS)) || await getState(env, 'supporters_intro')) return;
+  if (!on(env, 'SUPPORT') || !(await noticed(env, NOTICE_WITH_SUPPORTERS))) return;
+  const embeds = [card(`${FIGURE.torch} They keep the fire lit`, [...INTRO, `- **Change or remove it:** write to ${env.CONTACT} or talk to the staff.`].join('\n'))];
+  const words = await sha(JSON.stringify(embeds)), intro = await getState(env, 'supporters_intro');
   let channel = await getState(env, 'supporters_channel');
+  if (intro && channel) {
+    if (await getState(env, 'supporters_words') === words) return;
+    // The words changed with a new version of the bot: the same post gets them. If somebody deleted it, that stands.
+    try { await call(env, 'PATCH', `/channels/${channel}/messages/${intro}`, { embeds }); } catch (e) { if (!(e instanceof DiscordError && e.status === 404)) throw e; }
+    await setState(env, 'supporters_words', words);
+    return;
+  }
   if (!channel) {
     try { channel = await openChannel(env, '🔥・supporters', 'Those who keep the fire lit', 'where supporters are thanked'); } catch (e) {
       if (e instanceof DiscordError && e.status === 403) return;   // the right Manage Channels is missing
@@ -164,13 +178,9 @@ export async function supportersChannel(env: Env): Promise<void> {
     }
     await setState(env, 'supporters_channel', channel);
   }
-  const { id } = await post(env, channel, { embeds: [card(`${FIGURE.torch} They keep the fire lit`, [
-    'Pantheon is free, and stays free. Some of you help to keep it going, and this is where I thank you.',
-    `- **Want to help?** [The Support page](${SITE}/support) shows how. A tip unlocks nothing in Pantheon.`,
-    '- **Your name:** a public tip on Ko-fi shows the name you gave there. Make the tip private there, and no name is shown.',
-    `- **Change or remove it:** write to ${env.CONTACT} or talk to the staff.`
-  ].join('\n'))] });
+  const { id } = await post(env, channel, { embeds });
   await setState(env, 'supporters_intro', id);
+  await setState(env, 'supporters_words', words);
 }
 
 /** The role for supporters, made once: no rights, a color of its own. Who gets it is Ko-fi's work: the owner picks it there. */
