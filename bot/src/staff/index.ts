@@ -10,6 +10,8 @@ import { closed, closing, openCase } from './cases';
 import { askSecond, decided, needsSecond } from './second';
 import { start } from './meetings';
 import { nominate } from './nominate';
+import { credits, thank } from '../thanks';
+import { vote } from '../votes';
 import { AS_USUAL, practice } from './practice';
 
 /** Commands that answer at once, from words alone; undefined for the others. The rung is checked before (src/index.ts). */
@@ -25,6 +27,9 @@ export async function staff(env: Env, i: Interaction, name: string, a: Ask): Pro
   if (name === 'clear' && keptWhole(env, placeOf(i))) return "I don't delete messages here: what stands in this channel is kept.";
   if (name === 'meeting') return start(env, i, a);
   if (name === 'nominate') return nominate(env, i, a);
+  if (name === 'thank') return thank(env, a);
+  if (name === 'credits') return credits(env, a);
+  if (name === 'vote') return vote(env, a);
   if (name === 'case') { try { return await openCase(env, a); } catch (e) { await failed(env, '/case', e); return why(e); } }
   return await needsSecond(env, name, a) ? askSecond(env, a) : moderate(env, name, a);
 }

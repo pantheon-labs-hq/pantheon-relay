@@ -54,3 +54,8 @@ Deploy: the `deploy-site` workflow, started by hand from `main`, waits for the o
 The download button needs nothing: it follows the newest release by itself.
 
 No font is loaded: the pages use those of the visitor's device. The drawings are Pantheon's own.
+
+## Credit for players in a news post
+
+When a player's idea or report led to a change, end that line with "Idea by Ada.", "Found by Ada." or "Map by Ada." Only names from
+the bot's `/credits` list may be used: those players chose them (bot/README.md, "Thanking players who help").

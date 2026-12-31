@@ -5,7 +5,7 @@ database: it shares this repository with the relay, and nothing else. It has no 
 
 Discord calls it when someone uses a command or a button. It keeps no connection to the server, so it does not see
 messages, and it never asks for Discord's "Message Content" permission. The one exception is a message that somebody
-reports: Discord hands the bot that one, and the bot passes it to the moderators.
+reports or suggests for the spotlight: Discord hands the bot that one, and the bot passes it to the moderators.
 
 ## Roles
 
@@ -14,11 +14,12 @@ From top to bottom, as they must stand in Server Settings > Roles:
 | Role | In the bot | In Discord itself |
 |---|---|---|
 | Owner | everything, and the dashboard (`/dashboard`) | everything |
-| **Admin** | everything below, and `/role` (gives and takes Helper and Moderator, never Admin) | Manage Server, Roles, Channels; Kick, Ban, Time out; Manage Messages and Threads; View Audit Log |
+| **Admin** | everything below, `/role` (gives and takes Helper and Moderator, never Admin), `/vote`, and picking the spotlight | Manage Server, Roles, Channels; Kick, Ban, Time out; Manage Messages and Threads; View Audit Log |
 | *the bot's own role* | | the permissions in the invite link below |
-| **Moderator** | `/kick` `/ban` `/unban` `/untimeout` `/clear` `/pardon` `/known` `/nominate`, and timeouts up to 4 weeks | Manage Messages, Manage Threads, View Audit Log |
+| **Moderator** | `/kick` `/ban` `/unban` `/untimeout` `/clear` `/pardon` `/known` `/nominate` `/thank` `/credits`, and timeouts up to 4 weeks | Manage Messages, Manage Threads, View Audit Log |
 | **Helper** | `/warn`, `/timeout` up to 1 hour, `/history`, `/mark`, `/case`, `/meeting`, and `/sop`, `/rights`, `/training` | View Audit Log |
 | **Release news** | none; players switch it with `/notify` | none |
+| **Idea maker**, **Bug hunter**, **Map maker** | none; given with `/thank` | none |
 
 - Nobody can act on someone on their own rung or above. The bot checks this on every use (`src/roles.ts`).
 - Discord itself stops the bot from touching anyone above its role, so it can never act on an Admin.
@@ -62,6 +63,8 @@ Case posts and the second opinion need version 8 of the privacy notice or a newe
 | `/status` | the newest version, whether the relay is up, known problems (staff keep that list with `/known`) |
 | `/notify` | be mentioned for new versions, or stop |
 | `/ticket`, or the button in talk-to-staff | a private room with the staff |
+| `/credit` | what somebody is thanked for, and the name update posts may use for them |
+| right-click a message > Apps > **Suggest for the spotlight** | sends it to the moderators' channel, for the monthly spotlight |
 | right-click a message or a person > Apps > **Report to moderators** | sends it to the moderators' channel |
 
 The banner posts at the top of the channels, and "Read me first" in the forums, are the bot's own (`src/posts.ts`). Their
@@ -195,6 +198,24 @@ they are, where they were missed (voice, written chat or both), and why (`src/st
   written over. Words about hurting oneself are taken for voice only: a blocked message would hide that somebody needs help.
 - **Taking out again:** the button under the request, or the dashboard's page Voice.
 - The database holds the words, their kind and place, not who nominated them. Every decision has a line in mod-log.
+
+## Thanking players who help
+
+Nobody pays for any of this, and nobody is named in public without a yes. Thanks and the spotlight wait until the live privacy notice
+is version 25 (`NOTICE_WITH_HELPERS`).
+
+- **`/thank`** (`src/thanks.ts`): a Moderator says who helped, how (an idea, a bug, maps) and with what. The person gets the role for it,
+  which the bot makes the first time and which holds no rights, and a thank-you: in the channel when everyone can read it, else as a
+  direct message.
+- **Credit by name:** the person chooses a name with the button there or with `/credit`, and can change it or take it out. `/credits` lists
+  what no update post has named yet, in the words to use: "Idea by Ada.", "Found by Ada." or "Map by Ada." Put them **at the end of
+  the note** about that change; the short release post keeps them (`src/look.ts`). Whoever has no name there must not be named. Once the
+  post is out, `/credits used: 1 2` takes those numbers off the list.
+- **Kept for a year:** who was thanked and for what. The name goes with the last of it.
+- **Spotlight** (`src/spotlight.ts`): anyone suggests a message, from channels that everyone can read. An Admin picks one a month; the bot
+  then shows the writer the card in that channel, and posts it in news after their yes. The monthly staff check reminds of it.
+- **`/vote`** (`src/votes.ts`): Discord's own poll in news, one at a time, for everyone. The bot keeps no votes. Its role needs Create
+  Polls. A poll can't be edited: to put one right, delete its message and start again.
 
 ## Staff meetings
 
