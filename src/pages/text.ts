@@ -22,12 +22,13 @@
 // version 25 the names of supporters on the Discord server and the website, Ko-fi and PayPal, and thanks to players who help,
 // the monthly spotlight and votes there (only the privacy notice).
 // version 26 a name given in the two forms, to be thanked by in an update post, and GitHub among the places that show it (only the privacy notice).
+// version 27 Ko-fi's box on the website's Support page (only the privacy notice).
 // The owner approves each one before it is deployed.
 // They are published by TERMS_DATE in wrangler.jsonc; with it empty both answer 404, and the relay takes no map tiles and no error reports.
 // {version} {date} {host} {contact} {privacy} are filled in when served.
 // A new version: change the text, raise TERMS_VERSION, set the new TERMS_DATE.
 
-export const TERMS_VERSION = 26;
+export const TERMS_VERSION = 27;
 
 export const TERMS = `# Pantheon relay: terms of use
 
@@ -379,9 +380,11 @@ requires.
   a program, sends the form: for that, Google gets your IP address and details of your browser and of how you use the
   page, and may set a cookie. Tally also sees your IP address, as any website does. Both work under their own privacy
   policies. We keep answers until we delete them; write to us to have yours deleted.
-- **Ko-fi and PayPal** handle tips. Our website and our Discord server only link to our Ko-fi page. If you tip, Ko-fi gets
-  what you enter there, and PayPal takes the payment, also when you use a card. We see what they show the one who is paid,
-  such as your name, email address, message and amount. Both work under their own privacy policies.
+- **Ko-fi and PayPal** handle tips. Our website's Support page shows a box made by Ko-fi. When you open that page, Ko-fi, and
+  the services it loads there for payments, get your IP address, as any website does, and may set cookies, even if you don't
+  tip. Our other pages and our Discord server only link to our Support page or our Ko-fi page. If you tip, Ko-fi gets what you
+  enter there, and PayPal takes the payment, also when you use a card. We see what they show the one who is paid, such as your
+  name, email address, message and amount. Both work under their own privacy policies.
 - **GitHub** runs the weekly program that merges map tiles (see Map tiles) and publishes the merged rooms. When your Pantheon
   looks for newer ones, or for a new version, GitHub sees your IP address, as any website does. It works under its own
   privacy policy.
